@@ -8,4 +8,8 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 
 ## [Unreleased]
 
+### Added
+
+- A desktop application window titled "Noila", built with Tauri 2 and React. It has no features yet and runs only from source (`pnpm tauri dev`).
+
 [Unreleased]: https://github.com/noiladb/noila/commits/main

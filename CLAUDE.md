@@ -45,4 +45,13 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
 
 ## Commands
-(filled in T1.1)
+Recorded in T1.1. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0.
+
+| Command | What it does |
+|---|---|
+| `pnpm install` | Installs the npm dependencies of the workspace |
+| `pnpm check` | rustfmt check, clippy with `-D warnings`, `cargo test`, TypeScript type check. T1.2 adds ESLint, Prettier, Vitest, `cargo deny` and the JS license check. |
+| `pnpm check:int` | Integration tests against `noila-test` containers. Created in T2.2; does not exist yet. |
+| `pnpm tauri dev` | Runs the app with the Vite development server on port 1420 |
+| `pnpm tauri build` | Builds the release binary. Installers are off until T1.8 (ADR-0008). |
+| `pnpm tauri icon icon/app-icon.svg` | Regenerates the app icons from the SVG source (ADR-0008) |

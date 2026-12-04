@@ -1,0 +1,5 @@
+packages:
+  - apps/*
+
+# Refuse to install with a Node.js version outside the `engines` range in package.json.
+engineStrict: true

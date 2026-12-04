@@ -218,5 +218,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | 0005 | Data grid: Glide Data Grid vs TanStack Table + Virtual | planned, spike T1.6b |
 | 0006 | Self-contained dependencies: TLS, keyring backend, bundled SQLite | planned, spike T1.6c |
 | 0007 | IPC type generation: `specta` vs `ts-rs` | planned, spike T1.6d |
+| [0008](adr/0008-workspace-skeleton.md) | Workspace skeleton conventions | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

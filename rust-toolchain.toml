@@ -1,0 +1,5 @@
+# Exact Rust toolchain for this repository (ADR-0001). Changing it needs a new pinned row there.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

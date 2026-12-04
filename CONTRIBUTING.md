@@ -29,20 +29,20 @@ Noila is licensed under the [Apache License 2.0](LICENSE). Under section 5 of th
 
 The first development platform is Windows 11. You need:
 
-- Rust, stable toolchain, with the MSVC target (`x86_64-pc-windows-msvc`);
+- Rust through rustup, with the MSVC target (`x86_64-pc-windows-msvc`). The exact version is pinned in `rust-toolchain.toml`, and rustup installs it on the first build;
 - Visual Studio Build Tools with the "Desktop development with C++" workload and the Windows SDK;
 - the Microsoft Edge WebView2 Runtime (included in Windows 11);
-- Node.js, an LTS release, and pnpm;
+- Node.js 26 (`^26.14.0`) and pnpm 12.26.0 (for example `npm install --global pnpm@12.26.0`);
 - Docker, for integration tests only. The finished app never needs Docker.
 
-The application workspace is created in Phase 1. From then on, these commands are available:
+Run `pnpm install` once in the repository root. Then these commands are available:
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | Format check, clippy, Rust unit tests, ESLint, type check, Vitest, `cargo deny`, JS license check |
-| `pnpm check:int` | Integration tests against database containers (requires Docker) |
+| `pnpm check` | rustfmt check, clippy, Rust unit tests, TypeScript type check. ESLint, Prettier, Vitest, `cargo deny` and the JS license check are being added. |
+| `pnpm check:int` | Integration tests against database containers (requires Docker). Not available yet. |
 | `pnpm tauri dev` | Runs the app in development mode |
-| `pnpm tauri build` | Builds the installer |
+| `pnpm tauri build` | Builds the release binary. Installers are not configured yet. |
 
 Setup instructions for Linux and macOS will be added when CI builds on those platforms.
 

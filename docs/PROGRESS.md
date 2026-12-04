@@ -2,27 +2,28 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.1 — Workspace skeleton
-- Status: blocked; waiting for the maintainer to install Node.js v26
-- Next action: When the maintainer reports that Node.js v26 is installed:
-  1. Run `node --version` and expect v26.x.
-  2. Run `npm install --global pnpm@12` (approved at Checkpoint A), then `pnpm --version`.
-  3. Create the branch `feat/T1.1-workspace-skeleton` from `main`.
-  4. Read T1.1 in MASTER.md §13, with §5, §6 and §11.3, and plan according to §11.4.
+- Current task: T1.2 — Tooling
+- Status: not started; waiting for the maintainer's go-ahead
+- Next action: When the maintainer says to start T1.2:
+  1. Create the branch `feat/T1.2-tooling` from `main`.
+  2. Read T1.2 in MASTER.md §13, with §5, §11.1 and §11.3, and the T1.2 notes below.
+  3. Ask before installing `cargo-deny` (a global tool) and before choosing the JS license checker.
 
 ## Blockers and questions for the maintainer
-- Before T1.1: the maintainer installs Node.js v26 "Lithium" (LTS). This needs administrator rights, so the agent does not do it (Checkpoint A).
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
 - Before T1.8 is merged: decide on WebKitGTK inside the Linux AppImage, after T1.8 has checked what the AppImage bundles (ADR-0002).
 
 ### Other notes
-- Optional: Rust stable 1.100.1 is available (installed: 1.100.0); `rustup update stable`. T1.1 pins the exact toolchain.
 - The GitHub organization `noiladb` does not exist yet. The name was free on 2026-12-04 but is not reserved. The maintainer may create it at any time before Checkpoint B.
 - For Checkpoint B (no action now):
   - after creating `noiladb/noila`, enable private vulnerability reporting in the repository settings; `SECURITY.md` depends on it;
   - two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
 - From Phase 1, each task gets its own branch. Until a remote exists (Checkpoint B), branches are merged locally with `git merge --squash`, and "CI not run" is recorded (MASTER.md §10.1).
-- Proposal for T1.2: make the repository-wide R1 trademark-name check part of `pnpm check` (see the postmortem).
+- Notes for T1.2:
+  - make the repository-wide R1 trademark-name check part of `pnpm check` (see the postmortem);
+  - add the remaining §11.3 steps to `scripts/check.mjs` and close KI-3;
+  - `deny.toml` has not been run through `cargo deny` yet; `Cargo.lock` now has 406 packages across all target platforms.
+- Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:), and rustup keeps toolchains in the user profile.
 
 ## Human checkpoints
 | ID | Status | Date | Result as reported by the maintainer |
@@ -35,6 +36,32 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.1 — Workspace skeleton — 2026-12-04
+- Branch `feat/T1.1-workspace-skeleton`, merged into `main` locally with `git merge --squash` as one commit, `feat(desktop): add workspace skeleton with Tauri window`. CI not run: there is no remote until Checkpoint B.
+- Setup, run in this session:
+  - `node --version`: v26.14.0 (installed by the maintainer).
+  - `npm install --global pnpm@12`, approved at Checkpoint A; `pnpm --version`: 12.26.0. npm skipped pnpm's own install scripts (its new allow-scripts rule); pnpm works without them.
+  - `rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy`, approved by the maintainer in this session (question dialog: "1.100.1 o'rnat").
+- Acceptance criteria and evidence:
+  - **`pnpm tauri dev` opens the window.** Run in the background: Vite became ready on port 1420, Cargo ran `target/debug/noila.exe`, and the process `noila` reported the main window title "Noila". A capture of the window showed the title bar with the new icon and the page heading "Noila". The dev processes were stopped afterwards, and port 1420 was free again.
+  - **`pnpm check` passes.** Final run: PASS rustfmt, PASS clippy (`-D warnings`), PASS cargo test (3 passed: `identifier_is_the_permanent_app_identifier`, `product_name_is_noila`, `single_main_window_is_titled_noila`), PASS typecheck; exit code 0. The first run failed on a borrow error in a test: clippy and cargo test reported FAIL and the script exited with 1, which also showed that failures are reported.
+  - **Commands recorded in `CLAUDE.md`** under "Commands", with the toolchain versions.
+- Further checks:
+  - The type check fails on a deliberate type error (a temporary probe file, `TS2322`, exit 1); the probe file was removed.
+  - `pnpm tauri build`: Vite built 219.13 kB of JavaScript, and Cargo built `target/release/noila.exe` (9,004,544 bytes) in 59.8 s; no installer, by design (ADR-0008). The release binary opened the window titled "Noila" and rendered the page under the strict CSP.
+  - Licenses of the direct dependencies that the ADR-0002 survey did not list, from the crates.io API and `npm view`: `tauri-build` 2.8.0 Apache-2.0 OR MIT; `@vitejs/plugin-react` 6.3.1 MIT; `@types/react` 19.3.3 MIT; `@types/react-dom` 19.3.0 MIT. Transitive licenses are checked from T1.2 (KI-3).
+  - R1 name check over all tracked files, run last before the commit: the names occur only in `README.md` and `docs/MASTER.md`. Secret scan over the staged files: no matches.
+- Not verified or not run:
+  - `pnpm check:int`: NOT RUN. It does not exist until T2.2, and T1.1 touches no database.
+  - That the webview enforces the CSP: two probes through the WebView2 DevTools port failed because the port did not open (KI-4).
+  - Linux and macOS builds (KI-2).
+- Decisions: ADR-0008 (workspace skeleton conventions). Exact versions: ADR-0001, "Pinned versions".
+- Files:
+  - root: `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `scripts/check.mjs`;
+  - `apps/desktop/`: `package.json`, `index.html`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`, `src/main.tsx`, `src/App.tsx`, `icon/app-icon.svg`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `tauri.conf.json`, `src/main.rs`, `icons/` (6 files);
+  - docs: `CLAUDE.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `KNOWN_ISSUES.md` (KI-1 and KI-2 updated, KI-3 and KI-4 added), `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0008-workspace-skeleton.md`, this file.
+
 ### Checkpoint A — Phase 0 review — 2026-12-04
 - Result as reported by the maintainer (answers given in this session through the question dialog):
   1. Approved starting application code (Phase 1).

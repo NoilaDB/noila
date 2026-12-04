@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+# Library crates under crates/ (docs/MASTER.md section 6) are added by the task that first needs them (ADR-0008).
+members = ["apps/desktop/src-tauri"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "Apache-2.0"
+repository = "https://github.com/noiladb/noila"
+publish = false

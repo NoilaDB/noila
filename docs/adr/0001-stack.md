@@ -103,10 +103,23 @@ The stack is MASTER.md §5, unchanged:
 
 **Pinned versions**
 
-No dependency has been added yet. The first rows are added by T1.1.
+Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Cargo.toml` files (`=` requirements). Lock files pin the transitive dependencies.
 
 | Component | Version | Added in task |
 |---|---|---|
+| Rust toolchain (`rust-toolchain.toml`, with rustfmt and clippy) | 1.100.1 | T1.1 |
+| Node.js (`engines`) | ^26.14.0 | T1.1 |
+| pnpm (`packageManager`) | 12.26.0 | T1.1 |
+| `tauri` (crate) | 2.13.0 | T1.1 |
+| `tauri-build` (crate) | 2.8.0 | T1.1 |
+| `@tauri-apps/api` | 2.13.0 | T1.1 |
+| `@tauri-apps/cli` | 2.13.0 | T1.1 |
+| `react`, `react-dom` | 19.3.1 | T1.1 |
+| `@types/react` | 19.3.3 | T1.1 |
+| `@types/react-dom` | 19.3.0 | T1.1 |
+| `vite` | 8.4.1 | T1.1 |
+| `@vitejs/plugin-react` | 6.3.1 | T1.1 |
+| `typescript` | 7.0.2 | T1.1 |
 
 ## Consequences
 
