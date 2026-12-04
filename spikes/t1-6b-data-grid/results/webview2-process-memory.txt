@@ -1,0 +1,22 @@
+Spike T1.6b, 2026-12-04. Release build of the spike branch (target/release/noila.exe), started through
+File Explorer, window 1200x800 at 100 % scale on a 120 Hz display. WebView2 reports Edg/158.0.0.0.
+
+Measured with noila-mem.ps1: the sum over noila.exe and every process below it (WebView2 browser,
+GPU, utility and renderer processes) of PrivatePageCount and WorkingSetSize from Win32_Process, plus
+the private bytes of the largest renderer process. The app was restarted before each grid.
+"Mounted" is 5 s after the Show button; "scrolled" is after three bursts of 50 mouse-wheel ticks.
+
+fresh start (before glide):            7 processes, private 173.2 MB, working set 339.4 MB, largest renderer private  25.2 MB
+glide mounted:                         7 processes, private 226.8 MB, working set 360.0 MB, largest renderer private  32.5 MB
+glide after wheel scroll:              7 processes, private 275.2 MB, working set 374.8 MB, largest renderer private  38.6 MB
+
+fresh start (before tanstack-columns): 7 processes, private 173.4 MB, working set 339.4 MB, largest renderer private  24.2 MB
+tanstack-columns mounted:              7 processes, private 221.2 MB, working set 386.0 MB, largest renderer private  58.7 MB
+tanstack-columns after wheel scroll:   7 processes, private 234.7 MB, working set 400.8 MB, largest renderer private  69.8 MB
+
+fresh start (before tanstack-rows):    7 processes, private 174.1 MB, working set 339.3 MB, largest renderer private  24.2 MB
+tanstack-rows mounted:                 7 processes, private 586.8 MB, working set 751.3 MB, largest renderer private 424.2 MB
+tanstack-rows after wheel scroll:      7 processes, private 595.9 MB, working set 761.7 MB, largest renderer private 431.0 MB
+
+After the second "Run all" (tanstack-rows mounted last, earlier grids' garbage not yet collected):
+                                       7 processes, private 659.5 MB, working set 854.4 MB, largest renderer private 498.1 MB

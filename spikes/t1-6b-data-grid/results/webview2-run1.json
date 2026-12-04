@@ -1,0 +1,659 @@
+[
+  {
+    "variant": "glide",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 15,
+    "mountMs": 38,
+    "heapMb": {
+      "before": 2.3,
+      "afterMount": 3.8,
+      "end": 6.5
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 24,
+      "cellsInDom": 138,
+      "domNodes": 188
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 354,
+      "fps": 118,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 41.6,
+      "over33": 1,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 9,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.6,
+      "maxMs": 16.8,
+      "wrongRows": 1
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "999980-999999"
+    },
+    "apiLast": "999980-999999",
+    "apiMiddle": "493360-493382",
+    "cspViolations": []
+  },
+  {
+    "variant": "tanstack-rows",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 4,
+    "mountMs": 287,
+    "heapMb": {
+      "before": 6.5,
+      "afterMount": 324.4,
+      "end": 442.4
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 34,
+      "cellsInDom": 396,
+      "domNodes": 463
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.7,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 361,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.9,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 352,
+      "fps": 117.3,
+      "p50": 8.3,
+      "p95": 8.5,
+      "p99": 8.5,
+      "max": 75.1,
+      "over33": 1,
+      "over50": 1,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.4,
+      "maxMs": 18.7,
+      "wrongRows": 30
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "986873-986894"
+    },
+    "apiLast": "986873-986894",
+    "apiMiddle": "499999-500021",
+    "cspViolations": []
+  },
+  {
+    "variant": "tanstack-columns",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 3,
+    "mountMs": 16,
+    "heapMb": {
+      "before": 442.4,
+      "afterMount": 463.7,
+      "end": 25.9
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 34,
+      "cellsInDom": 396,
+      "domNodes": 463
+    },
+    "idle": {
+      "frames": 121,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 361,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.6,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 351,
+      "fps": 116.7,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 75,
+      "over33": 1,
+      "over50": 1,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.2,
+      "maxMs": 19.3,
+      "wrongRows": 30
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "986873-986894"
+    },
+    "apiLast": "986873-986894",
+    "apiMiddle": "499999-500021",
+    "cspViolations": []
+  },
+  {
+    "variant": "glide",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 13,
+    "mountMs": 18,
+    "heapMb": {
+      "before": 25.9,
+      "afterMount": 28.5,
+      "end": 8.6
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 24,
+      "cellsInDom": 138,
+      "domNodes": 188
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.8,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.6,
+      "maxMs": 16.8,
+      "wrongRows": 1
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "999980-999999"
+    },
+    "apiLast": "999980-999999",
+    "apiMiddle": "493360-493382",
+    "cspViolations": []
+  },
+  {
+    "variant": "tanstack-rows",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 3,
+    "mountMs": 321,
+    "heapMb": {
+      "before": 8.6,
+      "afterMount": 347.6,
+      "end": 427.8
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 34,
+      "cellsInDom": 396,
+      "domNodes": 463
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.4,
+      "max": 9.1,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 356,
+      "fps": 118.7,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 16.4,
+      "max": 16.8,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.1,
+      "maxMs": 21,
+      "wrongRows": 30
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "986873-986894"
+    },
+    "apiLast": "986873-986894",
+    "apiMiddle": "499999-500021",
+    "cspViolations": []
+  },
+  {
+    "variant": "tanstack-columns",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 4,
+    "mountMs": 20,
+    "heapMb": {
+      "before": 427.8,
+      "afterMount": 449.1,
+      "end": 492
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 34,
+      "cellsInDom": 396,
+      "domNodes": 463
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 119,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 17.7,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.6,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.7,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.4,
+      "maxMs": 16.9,
+      "wrongRows": 30
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "986873-986894"
+    },
+    "apiLast": "986873-986894",
+    "apiMiddle": "499999-500021",
+    "cspViolations": []
+  },
+  {
+    "variant": "glide",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 15,
+    "mountMs": 17,
+    "heapMb": {
+      "before": 492,
+      "afterMount": 494.5,
+      "end": 10.1
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 24,
+      "cellsInDom": 138,
+      "domNodes": 188
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.8,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.7,
+      "maxMs": 21,
+      "wrongRows": 1
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "999980-999999"
+    },
+    "apiLast": "999980-999999",
+    "apiMiddle": "493360-493382",
+    "cspViolations": []
+  },
+  {
+    "variant": "tanstack-rows",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 4,
+    "mountMs": 331,
+    "heapMb": {
+      "before": 10.1,
+      "afterMount": 347.5,
+      "end": 432.5
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 34,
+      "cellsInDom": 396,
+      "domNodes": 463
+    },
+    "idle": {
+      "frames": 120,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 361,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 355,
+      "fps": 118,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 16.7,
+      "max": 25,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.1,
+      "maxMs": 20.7,
+      "wrongRows": 30
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "986873-986894"
+    },
+    "apiLast": "986873-986894",
+    "apiMiddle": "499999-500021",
+    "cspViolations": []
+  },
+  {
+    "variant": "tanstack-columns",
+    "react": "19.3.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "dpr": 1,
+    "viewport": "1200x800",
+    "importMs": 4,
+    "mountMs": 17,
+    "heapMb": {
+      "before": 432.5,
+      "afterMount": 453.7,
+      "end": 484.7
+    },
+    "a11yAtMount": {
+      "gridRole": 1,
+      "ariaRowCount": "1000001",
+      "ariaColCount": "12",
+      "rowsInDom": 34,
+      "cellsInDom": 396,
+      "domNodes": 463
+    },
+    "idle": {
+      "frames": 121,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "slow": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.7,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "fast": {
+      "frames": 360,
+      "fps": 120,
+      "p50": 8.3,
+      "p95": 8.4,
+      "p99": 8.5,
+      "max": 8.5,
+      "over33": 0,
+      "over50": 0,
+      "longTasks": 0,
+      "longTaskMs": 0
+    },
+    "jumps": {
+      "jumps": 30,
+      "avgMs": 16.4,
+      "maxMs": 20,
+      "wrongRows": 30
+    },
+    "bottom": {
+      "scrollHeight": 33554432,
+      "scrollTop": 33553684,
+      "clientHeight": 749,
+      "visible": "986873-986894"
+    },
+    "apiLast": "986873-986894",
+    "apiMiddle": "499999-500021",
+    "cspViolations": []
+  }
+]

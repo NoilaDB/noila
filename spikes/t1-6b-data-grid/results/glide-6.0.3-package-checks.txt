@@ -1,0 +1,52 @@
+Spike T1.6b, 2026-12-04. Package checks with @glideapps/glide-data-grid 6.0.3 installed (before the
+switch to 6.0.4-alpha24). Output copied from the terminal.
+
+$ pnpm peers check
+Issues with peer dependencies found
+
+apps/desktop
+  ✕ unmet peer react
+    Installed: 19.3.1
+    Wanted:
+      "^16.12.0 || 17.x || 18.x":
+        @glideapps/glide-data-grid@6.0.3
+
+  ✕ unmet peer react-dom
+    Installed: 19.3.1
+    Wanted:
+      "^16.12.0 || 17.x || 18.x":
+        @glideapps/glide-data-grid@6.0.3
+
+$ pnpm check   (js licenses step)
+Checked 313 npm packages (140 in production).
+Development-only exceptions used: @isaacs/nonrecursive-glob-match (BlueOak-1.0.0), graceful-fs (BlueOak-1.0.0), lru-cache (BlueOak-1.0.0), minimatch (BlueOak-1.0.0).
+FAIL caniuse-lite@1.0.30001829: license "CC-BY-4.0" has a development-only exception, but the package is a production dependency
+FAIL unused exception for caniuse-lite (CC-BY-4.0): remove it from scripts/js-license-policy.json
+
+$ pnpm --filter @noila/desktop why caniuse-lite --prod   (shortened)
+caniuse-lite@1.0.30001829
+└─┬ browserslist@4.29.6
+  ├─┬ @babel/helper-compilation-targets@7.29.17
+  │ └─┬ @babel/core@7.29.17
+  │   ├─┬ @babel/helper-module-transforms@7.29.17
+  │   │ └─┬ @babel/plugin-transform-modules-commonjs@7.29.17
+  │   │   └─┬ @linaria/utils@4.5.3
+  │   │     ├─┬ @linaria/core@4.5.4
+  │   │     │ └─┬ @linaria/react@4.5.4
+  │   │     │   └─┬ @glideapps/glide-data-grid@6.0.3
+  │   │     │     └── @noila/desktop@0.0.0 (dependencies)
+
+Production packages each grid adds (from `pnpm list --prod --depth Infinity --json`, without react,
+react-dom and scheduler):
+  @glideapps/glide-data-grid 6.0.3:            81 (21 of them @babel/*, plus browserslist and caniuse-lite)
+  @glideapps/glide-data-grid 6.0.4-alpha24:    50 (5 @babel/* packages, no browserslist, no caniuse-lite)
+  @tanstack/react-table 9.3.1:                  4 (@tanstack/table-core, @tanstack/react-store, @tanstack/store, use-sync-external-store)
+  @tanstack/react-virtual 3.14.32:              1 (@tanstack/virtual-core)
+None of the @babel/*, browserslist or caniuse-lite code is in the built JavaScript: they are build-time
+dependencies of Linaria that Vite does not bundle.
+
+Vite production chunks (vite build, minified / gzip):
+  GlideGrid 6.0.3:          286.17 kB / 92.87 kB, plus 8.10 kB CSS and 19.51 kB of lazily loaded editor chunks
+  GlideGrid 6.0.4-alpha24:  300.47 kB / 97.14 kB, plus 8.07 kB CSS and 19.70 kB of lazily loaded editor chunks
+  TanStackGrid (Table + Virtual + the spike's grid code): 72.07 kB / 21.20 kB
+  Shared index chunk (React, React DOM, the spike page): 230.3 kB / 73.4 kB
