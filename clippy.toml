@@ -1,0 +1,5 @@
+# Clippy settings (MASTER.md §11.1). The lint levels are in the root Cargo.toml.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-dbg-in-tests = false
+allow-print-in-tests = false

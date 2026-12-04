@@ -110,7 +110,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | Rust toolchain (`rust-toolchain.toml`, with rustfmt and clippy) | 1.100.1 | T1.1 |
 | Node.js (`engines`) | ^26.14.0 | T1.1 |
 | pnpm (`packageManager`) | 12.26.0 | T1.1 |
-| `tauri` (crate) | 2.13.0 | T1.1 |
+| `tauri` (crate) | 2.13.0 | T1.1; default features without `dbus` since T1.2 (ADR-0009) |
 | `tauri-build` (crate) | 2.8.0 | T1.1 |
 | `@tauri-apps/api` | 2.13.0 | T1.1 |
 | `@tauri-apps/cli` | 2.13.0 | T1.1 |
@@ -119,7 +119,19 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `@types/react-dom` | 19.3.0 | T1.1 |
 | `vite` | 8.4.1 | T1.1 |
 | `@vitejs/plugin-react` | 6.3.1 | T1.1 |
-| `typescript` | 7.0.2 | T1.1 |
+| `typescript` | 6.0.3 | T1.1 (7.0.2); changed in T1.2 to 6.0.3, because `typescript-eslint` does not support 7 (ADR-0009) |
+| `cargo-deny` (developer tool, `cargo install`) | 0.22.3 | T1.2 |
+| `eslint` | 10.16.0 | T1.2 |
+| `@eslint/js` | 10.0.1 | T1.2 |
+| `typescript-eslint` | 8.74.0 | T1.2 |
+| `eslint-plugin-react-hooks` | 7.1.1 | T1.2 |
+| `@eslint-community/eslint-plugin-eslint-comments` | 4.8.1 | T1.2 |
+| `globals` | 17.15.0 | T1.2 |
+| `prettier` | 3.10.2 | T1.2 |
+| `vitest` | 5.1.2 | T1.2 |
+| `@testing-library/react` | 16.3.3 | T1.2 |
+| `@testing-library/dom` | 10.4.2 | T1.2 |
+| `jsdom` | 31.0.1 | T1.2 |
 
 ## Consequences
 

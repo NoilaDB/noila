@@ -1,0 +1,43 @@
+{
+  "$comment": "JS license policy (MASTER.md R2, ADR-0002, ADR-0009). `allow` must equal the allow list in deny.toml; a test checks this. Each exception is approved by the maintainer, recorded in an ADR, scoped to one package and one license, and valid only for development dependencies.",
+  "allow": [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "MPL-2.0"
+  ],
+  "devOnlyExceptions": [
+    {
+      "package": "minimatch",
+      "license": "BlueOak-1.0.0",
+      "reason": "Glob matching inside ESLint; development tool only.",
+      "adr": "ADR-0009"
+    },
+    {
+      "package": "@isaacs/nonrecursive-glob-match",
+      "license": "BlueOak-1.0.0",
+      "reason": "Dependency of minimatch inside ESLint; development tool only.",
+      "adr": "ADR-0009"
+    },
+    {
+      "package": "lru-cache",
+      "license": "BlueOak-1.0.0",
+      "reason": "Cache inside jsdom, the DOM for Vitest component tests; development tool only.",
+      "adr": "ADR-0009"
+    },
+    {
+      "package": "caniuse-lite",
+      "license": "CC-BY-4.0",
+      "reason": "Browser support data used by Babel inside eslint-plugin-react-hooks; development tool only.",
+      "adr": "ADR-0009"
+    }
+  ]
+}

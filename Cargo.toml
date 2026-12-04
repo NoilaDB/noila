@@ -10,3 +10,19 @@ rust-version = "1.100.1"
 license = "Apache-2.0"
 repository = "https://github.com/noiladb/noila"
 publish = false
+
+# Lints for every crate (MASTER.md §11.1). Crates opt in with `[lints] workspace = true`.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# No unwrap() or expect() outside tests and startup invariants; a startup invariant uses
+# #[expect(clippy::expect_used, reason = "...")]. Tests are allowed through clippy.toml.
+unwrap_used = "deny"
+expect_used = "deny"
+# No stubs on reachable paths (R4) and no debug output left behind (§11.1).
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"

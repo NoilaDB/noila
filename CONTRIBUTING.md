@@ -33,13 +33,17 @@ The first development platform is Windows 11. You need:
 - Visual Studio Build Tools with the "Desktop development with C++" workload and the Windows SDK;
 - the Microsoft Edge WebView2 Runtime (included in Windows 11);
 - Node.js 26 (`^26.14.0`) and pnpm 12.26.0 (for example `npm install --global pnpm@12.26.0`);
+- cargo-deny 0.22.3: `cargo install cargo-deny --locked --version 0.22.3`;
 - Docker, for integration tests only. The finished app never needs Docker.
 
 Run `pnpm install` once in the repository root. Then these commands are available:
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | rustfmt check, clippy, Rust unit tests, TypeScript type check. ESLint, Prettier, Vitest, `cargo deny` and the JS license check are being added. |
+| `pnpm check` | Every check a change must pass: Rust format, clippy, Rust tests, `cargo deny`, Prettier, ESLint, type check, Vitest, the JS license check and the trademark-name check |
+| `pnpm format` | Formats the code with Prettier |
+| `pnpm lint` | Runs ESLint |
+| `pnpm test` | Runs the Vitest tests |
 | `pnpm check:int` | Integration tests against database containers (requires Docker). Not available yet. |
 | `pnpm tauri dev` | Runs the app in development mode |
 | `pnpm tauri build` | Builds the release binary. Installers are not configured yet. |

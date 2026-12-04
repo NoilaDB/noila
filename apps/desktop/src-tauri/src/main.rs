@@ -6,8 +6,11 @@ fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "startup invariant: without a running event loop there is no application to fall back to"
+)]
 fn main() {
-    // Startup invariant: without a running event loop there is no application to fall back to.
     tauri::Builder::default()
         .run(context())
         .expect("the Tauri application failed to start");

@@ -69,6 +69,10 @@ The repository also contains texts taken from outside sources: the license text 
 | WebKitGTK inside the AppImage | §9.1, Linux AppImage | LGPL parts | Not our code, but possibly redistributed inside our artifact. | Check the contents of the first AppImage in T1.8, and decide before T1.8 is merged. |
 | WebView2 bootstrapper and the static C runtime | §9.1, Windows installer | Microsoft terms | Required by the spec, but outside the R2 list. | Confirm that they are accepted as platform components required by the spec. Mention them in `NOTICE` if their terms require it (not yet reviewed). |
 
+## Update in T1.2 (2026-12-04)
+
+ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintained = "all"`, the `target-lexicon` exception in `deny.toml`, the development-only npm exceptions, and Tauri's `dbus` feature being turned off. Those decisions are made there, not here.
+
 ## Maintainer decisions at Checkpoint A (2026-12-04)
 
 - **`elkjs`:** deferred to T10.2 (option c). Until then, `elkjs` must not be added.

@@ -1,0 +1,6 @@
+# Prettier also skips everything in .gitignore.
+# Lock files are written by their tools.
+pnpm-lock.yaml
+Cargo.lock
+# Markdown is edited by hand, and no tool may rewrite docs/MASTER.md (MASTER.md §10.6).
+*.md

@@ -2,12 +2,12 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.2 — Tooling
+- Current task: T1.3 — UI shell
 - Status: not started; waiting for the maintainer's go-ahead
-- Next action: When the maintainer says to start T1.2:
-  1. Create the branch `feat/T1.2-tooling` from `main`.
-  2. Read T1.2 in MASTER.md §13, with §5, §11.1 and §11.3, and the T1.2 notes below.
-  3. Ask before installing `cargo-deny` (a global tool) and before choosing the JS license checker.
+- Next action: When the maintainer says to start T1.3:
+  1. Create the branch `feat/T1.3-ui-shell` from `main`.
+  2. Read T1.3 in MASTER.md §13, with §4.1, §5, §7.6 and §11.5, and the T1.3 notes below.
+  3. T1.3 adds Tailwind CSS, shadcn/ui, Lucide, i18next and the window-state plugin: check each license with `pnpm check` and record the versions in ADR-0001.
 
 ## Blockers and questions for the maintainer
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
@@ -19,11 +19,11 @@
   - after creating `noiladb/noila`, enable private vulnerability reporting in the repository settings; `SECURITY.md` depends on it;
   - two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
 - From Phase 1, each task gets its own branch. Until a remote exists (Checkpoint B), branches are merged locally with `git merge --squash`, and "CI not run" is recorded (MASTER.md §10.1).
-- Notes for T1.2:
-  - make the repository-wide R1 trademark-name check part of `pnpm check` (see the postmortem);
-  - add the remaining §11.3 steps to `scripts/check.mjs` and close KI-3;
-  - `deny.toml` has not been run through `cargo deny` yet; `Cargo.lock` now has 406 packages across all target platforms.
-- Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:), and rustup keeps toolchains in the user profile.
+- Notes for T1.3:
+  - "system" theme on Linux: Tauri's `dbus` feature is off (ADR-0009, KI-5), so the light or dark setting must be read another way, without the system libdbus;
+  - every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
+- Notes for T1.7 (CI): CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub.
+- Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
 ## Human checkpoints
 | ID | Status | Date | Result as reported by the maintainer |
@@ -36,6 +36,53 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.2 — Tooling — 2026-12-04
+- Branch `feat/T1.2-tooling`, merged into `main` locally with `git merge --squash` as one commit, `build: add lint, format, test and license checks`. CI not run: there is no remote until Checkpoint B.
+- Maintainer decisions in this session (question dialog), recorded in ADR-0009:
+  1. TypeScript 6.0.3 for the whole workspace, because `typescript-eslint` 8.74.0 supports only TypeScript below 6.1.0 ("TS 6.0.3 ga o'tish").
+  2. The agent installs cargo-deny with `cargo install` ("cargo install").
+  3. Our own JS license checker on `pnpm licenses list` ("O'z skriptimiz").
+  4. The R1 name check becomes part of `pnpm check`, with the names stored as digests only ("Ha, qo'sh").
+  5. Tauri's `dbus` feature is turned off, so the `libdbus-sys` ban stays strict ("dbus feature'ni o'chir").
+  6. An exception for `target-lexicon` (`Apache-2.0 WITH LLVM-exception`, Linux build time only) ("Faqat shu crate'ga ruxsat").
+  7. Development-only exceptions for `minimatch`, `@isaacs/nonrecursive-glob-match`, `lru-cache` (BlueOak-1.0.0) and `caniuse-lite` (CC-BY-4.0) ("Dev-only exception").
+- Setup, run in this session: `cargo install cargo-deny --locked --version 0.22.3` (approved); `cargo deny --version`: cargo-deny 0.22.3.
+- First run of `cargo deny check`, before the decisions above: advisories ok, sources ok, bans FAILED (`libdbus-sys` through `tao` and Tauri's default `dbus` feature), licenses FAILED (`target-lexicon`). After the decisions, all four pass. Turning `dbus` off removed `dbus` and `libdbus-sys` from `Cargo.lock`.
+- Acceptance criteria and evidence:
+  - **Everything is wired into `pnpm check`.** Final run: PASS for rustfmt, clippy, cargo test (3 passed), cargo deny (advisories, bans, licenses and sources ok), prettier, eslint, typecheck, vitest (4 files, 39 tests passed), js licenses (215 npm packages, 4 in production, the 4 development-only exceptions used) and r1 names (61 text files); exit code 0.
+  - **A deliberately added disallowed license fails the check.** Temporary probes:
+    - a workspace crate `license-probe` with `GPL-3.0-only`;
+    - a local crate named `openssl-sys`, both as dependencies of the app;
+    - a local npm package `license-probe` with `GPL-3.0-only` as a production dependency of `@noila/desktop`.
+
+    `pnpm check` then failed with exit code 1:
+    - `cargo deny`: `error[rejected]` for `license-probe` (GPL-3.0-only) and `error[banned]` for `openssl-sys`;
+    - js licenses: `license-probe@file:probe/license-probe: license "GPL-3.0-only" is not allowed`;
+    - all other steps passed.
+
+    The probes were removed with `git checkout` of the committed files, plus `pnpm install` and `pnpm prune`; `git status` was clean afterwards.
+- Further checks:
+  - ESLint fails (exit 1, 5 errors) on probe files containing:
+    - an `any`;
+    - an `eslint-disable` comment without a description, which was also unused;
+    - a floating promise;
+    - an unused variable in a `.mjs` script.
+  - The R1 check fails on a probe file containing one of the names, in different case, and reports the file and line. Both probe files were removed.
+  - Stricter advisories: with `unmaintained = "all"`, `cargo deny check advisories` reports nothing, so `deny.toml` now uses `"all"` (ADR-0009).
+  - `scripts/check-js-licenses.mjs` run directly with `node`, without pnpm, prints a one-line FAIL message telling the user to run it through `pnpm check`, and exits with 1.
+- Not verified or not run:
+  - `pnpm check:int`: NOT RUN. It does not exist until T2.2, and T1.2 touches no database.
+  - The checks on Linux and macOS (T1.7 for Linux).
+  - The licenses of npm packages installed only on other operating systems (KI-6).
+- Known issues: KI-3 is closed by this task (all §11.3 steps are in `pnpm check`). Added: KI-5 (Linux color scheme), KI-6 (macOS-only npm packages), KI-7 (TypeScript held at 6.0.x).
+- Decisions: ADR-0009. Exact versions: ADR-0001, "Pinned versions". ADR-0002 points to ADR-0009.
+- Files:
+  - root: `package.json`, `pnpm-lock.yaml`, `Cargo.toml`, `Cargo.lock`, `deny.toml`, `clippy.toml`, `rustfmt.toml`, `tsconfig.base.json`, `eslint.config.mjs`, `.prettierrc.json`, `.prettierignore`, `vitest.config.mjs`;
+  - `scripts/`: `check.mjs`, `check-js-licenses.mjs`, `check-names.mjs`, `js-license-policy.json`, and in `lib/`: `pnpm.mjs`, `spdx.mjs`, `license-policy.mjs`, `restricted-names.mjs`, plus a test file for each of the last three;
+  - `apps/desktop/`: `package.json`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`, `src/test-setup.ts`, `src/App.test.tsx`, `src-tauri/Cargo.toml`, `src-tauri/src/main.rs`;
+  - docs: `CLAUDE.md`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0009-tooling.md`, this file.
+- Changelog: no user-visible change (`Changelog: skip`).
+
 ### T1.1 — Workspace skeleton — 2026-12-04
 - Branch `feat/T1.1-workspace-skeleton`, merged into `main` locally with `git merge --squash` as one commit, `feat(desktop): add workspace skeleton with Tauri window`. CI not run: there is no remote until Checkpoint B.
 - Setup, run in this session:
