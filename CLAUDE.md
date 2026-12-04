@@ -32,14 +32,14 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | Product name | Noila |
 | Long name | Noila DB |
 | License | Apache-2.0 |
-| GITHUB_OWNER | `noiladb`, a GitHub organization. It does not exist yet: the maintainer creates it at Checkpoint B. The name was free on 2026-12-04, but it is not reserved until created. |
+| GITHUB_OWNER | `noiladb`, a GitHub organization (Free plan), created by the maintainer on 2026-12-04. GitHub shows it as `NoilaDB`; GitHub names ignore case, so the lowercase URLs here work. |
 | REPO_NAME | `noila` |
-| Repository URL | `https://github.com/noiladb/noila` (not created yet) |
+| Repository URL | `https://github.com/noiladb/noila`, public, created 2026-12-04 |
 | Updater endpoint | `https://github.com/noiladb/noila/releases/latest/download/latest.json` |
 | APP_IDENTIFIER | `dev.noiladb.noila`. NEVER changes after the first public release. |
 | Copyright holder | Erkin Pardayev |
-| Security contact | GitHub private vulnerability reporting on the repository only; no email address is published. |
-| GitHub remote | None yet. It is created at Checkpoint B (before T1.7); until then, commits stay local. |
+| Security contact | GitHub private vulnerability reporting on the repository only (enabled 2026-12-04); no email address is published. |
+| GitHub remote | `origin`, `https://github.com/NoilaDB/noila.git`, since 2026-12-04: the repository part of Checkpoint B, done before T1.6 at the maintainer's request. Each task: branch, push, pull request, squash-merge, delete the branch (MASTER.md §10.1). Until CI exists (T1.7), PROGRESS records "CI not run". Branch protection, the updater signing key and GitHub Secrets stay at Checkpoint B. |
 | Docker | Available for the test harness: Docker Desktop with the Linux engine on the maintainer's Windows 11 machine. Only resources labeled `noila-test` may be touched (R3). |
 | Platforms | Windows 11 first, then Linux, then macOS |
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
