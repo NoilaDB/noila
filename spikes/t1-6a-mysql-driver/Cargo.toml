@@ -1,0 +1,26 @@
+# Spike T1.6a (MASTER.md §13): throwaway code, never merged into main. Only ADR-0004 is merged.
+[package]
+name = "spike-mysql-driver"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+# Its own workspace, so the root workspace and its Cargo.lock stay untouched.
+[workspace]
+
+[features]
+default = ["ma", "sx"]
+# mysql_async with rustls and the ring provider.
+ma = ["dep:mysql_async"]
+# sqlx with rustls, the ring provider and the OS trust store.
+sx = ["dep:sqlx"]
+# sqlx with RSA, needed for caching_sha2_password without TLS. Only for the dependency checks.
+sx-rsa = ["sx", "sqlx/mysql-rsa"]
+
+[dependencies]
+mysql_async = { version = "=0.37.1", default-features = false, features = ["default-rustls-ring"], optional = true }
+sqlx = { version = "=0.9.1", default-features = false, features = ["mysql", "runtime-tokio", "tls-rustls-ring-native-roots"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+futures-util = "0.3"
+memory-stats = "1"

@@ -1,0 +1,525 @@
+﻿# Spike T1.6a results
+
+# mysql8 (127.0.0.1:59837), setup with 1,000,000 rows took 4.3s
+
+## mysql_async 0.37.1 on mysql8
+  server_version() = (8, 4, 10), connection id() = 80
+  session after connect (driver defaults):
+    set 1: 4 column(s), 1 row(s)
+      column @@session.time_zone MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=31 length=87380
+      column @@session.sql_mode MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=31 length=87380
+      column @@session.character_set_results MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=31 length=87380
+      column VERSION() MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG) charset=45 decimals=31 length=24
+      row @@session.time_zone="SYSTEM", @@session.sql_mode="ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION", @@session.character_set_results="utf8mb4", VERSION()="8.4.10"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  dynamic result set, text protocol: SELECT * FROM spike.types ORDER BY id
+    set 1: 22 column(s), 3 row(s)
+      column id MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | PRI_KEY_FLAG | NO_DEFAULT_VALUE_FLAG | PART_KEY_FLAG) charset=63 decimals=0 length=11
+      column c_tinyint1 MYSQL_TYPE_TINY flags=ColumnFlags(0x0) charset=63 decimals=0 length=1
+      column c_bigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(0x0) charset=63 decimals=0 length=20
+      column c_ubigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=20
+      column c_decimal MYSQL_TYPE_NEWDECIMAL flags=ColumnFlags(0x0) charset=63 decimals=30 length=67
+      column c_float MYSQL_TYPE_FLOAT flags=ColumnFlags(0x0) charset=63 decimals=31 length=12
+      column c_double MYSQL_TYPE_DOUBLE flags=ColumnFlags(0x0) charset=63 decimals=31 length=22
+      column c_bit MYSQL_TYPE_BIT flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=10
+      column c_date MYSQL_TYPE_DATE flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=10
+      column c_datetime MYSQL_TYPE_DATETIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=6 length=26
+      column c_timestamp MYSQL_TYPE_TIMESTAMP flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=3 length=23
+      column c_time MYSQL_TYPE_TIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=2 length=13
+      column c_year MYSQL_TYPE_YEAR flags=ColumnFlags(UNSIGNED_FLAG | ZEROFILL_FLAG) charset=63 decimals=0 length=4
+      column c_char MYSQL_TYPE_STRING flags=ColumnFlags(0x0) charset=45 decimals=0 length=20
+      column c_varchar MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=0 length=400
+      column c_text MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG) charset=45 decimals=0 length=262140
+      column c_binary MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=16
+      column c_blob MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=65535
+      column c_json MYSQL_TYPE_JSON flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=4294967295
+      column c_enum MYSQL_TYPE_STRING flags=ColumnFlags(ENUM_FLAG) charset=45 decimals=0 length=4
+      column c_set MYSQL_TYPE_STRING flags=ColumnFlags(SET_FLAG) charset=45 decimals=0 length=20
+      column c_geom MYSQL_TYPE_GEOMETRY flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=4294967295
+      row id="1", c_tinyint1="1", c_bigint="-9223372036854775808", c_ubigint="18446744073709551615", c_decimal="12345678901234567890123456789012345.123456789012345678901234567890", c_float="3.14", c_double="2.718281828459045", c_bit=0x02AA, c_date="2024-02-29", c_datetime="2024-02-29 13:14:15.123456", c_timestamp="2024-02-29 13:14:15.123", c_time="-838:59:59.00", c_year="2024", c_char="ab", c_varchar="Salom oʻzbek — Привет 🙂", c_text="text", c_binary=0x00FF10, c_blob=0xDEADBEEF, c_json="{\"a\": [1, 2.5, \"x\"]}", c_enum="b", c_set="x,z", c_geom=0x000000000101000000000000000000F03F0000000000000040
+      row id="2", c_tinyint1="0", c_bigint="0", c_ubigint="0", c_decimal="0.000000000000000000000000000000", c_float="0", c_double="0", c_bit=0x0000, c_date="0000-00-00", c_datetime="0000-00-00 00:00:00.000000", c_timestamp="0000-00-00 00:00:00.000", c_time="00:00:00.00", c_year="0000", c_char="", c_varchar="", c_text="", c_binary=0x, c_blob=0x, c_json=NULL, c_enum="", c_set="", c_geom=NULL
+      row id="3", c_tinyint1=NULL, c_bigint=NULL, c_ubigint=NULL, c_decimal=NULL, c_float=NULL, c_double=NULL, c_bit=NULL, c_date=NULL, c_datetime=NULL, c_timestamp=NULL, c_time=NULL, c_year=NULL, c_char=NULL, c_varchar=NULL, c_text=NULL, c_binary=NULL, c_blob=NULL, c_json=NULL, c_enum=NULL, c_set=NULL, c_geom=NULL
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  empty result set: are the columns known?: SELECT * FROM spike.types WHERE 1 = 0
+    set 1: 22 column(s), 0 row(s)
+      column id MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | PRI_KEY_FLAG | NO_DEFAULT_VALUE_FLAG | PART_KEY_FLAG) charset=63 decimals=0 length=11
+      column c_tinyint1 MYSQL_TYPE_TINY flags=ColumnFlags(0x0) charset=63 decimals=0 length=1
+      column c_bigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(0x0) charset=63 decimals=0 length=20
+      column c_ubigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=20
+      column c_decimal MYSQL_TYPE_NEWDECIMAL flags=ColumnFlags(0x0) charset=63 decimals=30 length=67
+      column c_float MYSQL_TYPE_FLOAT flags=ColumnFlags(0x0) charset=63 decimals=31 length=12
+      column c_double MYSQL_TYPE_DOUBLE flags=ColumnFlags(0x0) charset=63 decimals=31 length=22
+      column c_bit MYSQL_TYPE_BIT flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=10
+      column c_date MYSQL_TYPE_DATE flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=10
+      column c_datetime MYSQL_TYPE_DATETIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=6 length=26
+      column c_timestamp MYSQL_TYPE_TIMESTAMP flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=3 length=23
+      column c_time MYSQL_TYPE_TIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=2 length=13
+      column c_year MYSQL_TYPE_YEAR flags=ColumnFlags(UNSIGNED_FLAG | ZEROFILL_FLAG) charset=63 decimals=0 length=4
+      column c_char MYSQL_TYPE_STRING flags=ColumnFlags(0x0) charset=45 decimals=0 length=20
+      column c_varchar MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=0 length=400
+      column c_text MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG) charset=45 decimals=0 length=262140
+      column c_binary MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=16
+      column c_blob MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=65535
+      column c_json MYSQL_TYPE_JSON flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=4294967295
+      column c_enum MYSQL_TYPE_STRING flags=ColumnFlags(ENUM_FLAG) charset=45 decimals=0 length=4
+      column c_set MYSQL_TYPE_STRING flags=ColumnFlags(SET_FLAG) charset=45 decimals=0 length=20
+      column c_geom MYSQL_TYPE_GEOMETRY flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=4294967295
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  multiple statements: SELECT 1 AS a; UPDATE spike.types SET c_year = c_year WHERE id = 1; SELECT 'x' AS b, 2 AS c
+    set 1: 1 column(s), 1 row(s)
+      column a MYSQL_TYPE_LONGLONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=2
+      row a="1"
+      status: affected_rows=0 last_insert_id=None warnings=0 info="Rows matched: 1  Changed: 0  Warnings: 0"
+    set 2: 0 column(s), 0 row(s)
+      status: affected_rows=0 last_insert_id=None warnings=0 info="Rows matched: 1  Changed: 0  Warnings: 0"
+    set 3: 2 column(s), 1 row(s)
+      column b MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG) charset=45 decimals=31 length=4
+      column c MYSQL_TYPE_LONGLONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=2
+      row b="x", c="2"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  multiple statements with an error in the middle: SELECT 1 AS a; SELECT * FROM spike.missing; SELECT 3 AS c
+    set 1: 1 column(s), 1 row(s)
+      column a MYSQL_TYPE_LONGLONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=2
+      row a="1"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  procedure with several result sets: CALL spike.two_sets()
+    error before the first result set: Server(ServerError { code: 1146, message: "Table 'spike.missing' doesn't exist", state: "42S02" })
+  binary protocol (prepared statement), row 1:
+      id MYSQL_TYPE_LONG = Int(1)
+      c_tinyint1 MYSQL_TYPE_TINY = Int(1)
+      c_bigint MYSQL_TYPE_LONGLONG = Int(-9223372036854775808)
+      c_ubigint MYSQL_TYPE_LONGLONG = UInt(18446744073709551615)
+      c_decimal MYSQL_TYPE_NEWDECIMAL = "12345678901234567890123456789012345.123456789012345678901234567890"
+      c_float MYSQL_TYPE_FLOAT = Float(3.14)
+      c_double MYSQL_TYPE_DOUBLE = Double(2.718281828459045)
+      c_bit MYSQL_TYPE_BIT = 0x02AA
+      c_date MYSQL_TYPE_DATE = Date(2024-02-29 00:00:00.000000)
+      c_datetime MYSQL_TYPE_DATETIME = Date(2024-02-29 13:14:15.123456)
+      c_timestamp MYSQL_TYPE_TIMESTAMP = Date(2024-02-29 13:14:15.123000)
+      c_time MYSQL_TYPE_TIME = Time(neg=true 34d 22:59:59.000000)
+      c_year MYSQL_TYPE_YEAR = Int(2024)
+      c_char MYSQL_TYPE_STRING = "ab"
+      c_varchar MYSQL_TYPE_VAR_STRING = "Salom oʻzbek — Привет 🙂"
+      c_text MYSQL_TYPE_BLOB = "text"
+      c_binary MYSQL_TYPE_VAR_STRING = 0x00FF10
+      c_blob MYSQL_TYPE_BLOB = 0xDEADBEEF
+      c_json MYSQL_TYPE_JSON = "{\"a\": [1, 2.5, \"x\"]}"
+      c_enum MYSQL_TYPE_STRING = "b"
+      c_set MYSQL_TYPE_STRING = "x,z"
+      c_geom MYSQL_TYPE_GEOMETRY = 0x000000000101000000000000000000F03F0000000000000040
+  streaming SELECT id, n, s FROM spike.big: 1000000 rows, 22730157 value bytes, 0.82 s, memory 8.1 MB -> peak 8.1 MB
+  cancel "SELECT SLEEP(60)" with KILL QUERY 81: returned 1.02s after start, 444.10µs after the kill; result: row SLEEP(60)="1"; next SELECT 1 on the same connection: Ok(Some(1))
+  cancel "SELECT COUNT(*) FROM spike.big a JOIN spike.big b ON a.n + b.n < 0" with KILL QUERY 83: returned 1.01s after start, 3.36ms after the kill; result: error Server(ServerError { code: 1317, message: "Query execution was interrupted", state: "70100" }); next SELECT 1 on the same connection: Ok(Some(1))
+  drop the future of SELECT SLEEP(5) after 1 s (timed out: true); next SELECT 1 took 4.00s: Ok(Some(0))
+  plain connection after FLUSH PRIVILEGES: ok
+  TLS (accept any certificate):
+    set 1: 2 column(s), 2 row(s)
+      column Variable_name MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG | NO_DEFAULT_VALUE_FLAG) charset=45 decimals=0 length=256
+      column Value MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=0 length=4096
+      row Variable_name="Ssl_cipher", Value="TLS_AES_256_GCM_SHA384"
+      row Variable_name="Ssl_version", Value="TLSv1.3"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  TLS verify-CA with the server's CA file (no domain check): error Io(Io(Custom { kind: InvalidData, error: InvalidCertificate(NotValidForNameContext { expected: IpAddress(V4(Ipv4Addr([127, 0, 0, 1]))), presented: [] }) }))
+
+## sqlx 0.9.1 on mysql8
+  session after connect (driver defaults):
+      column @@session.time_zone VARCHAR
+      column @@session.sql_mode VARCHAR
+      column @@session.character_set_results VARCHAR
+      column VERSION() VARCHAR
+      row @@session.time_zone="+00:00", @@session.sql_mode="PIPES_AS_CONCAT,IGNORE_SPACE,ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION", @@session.character_set_results="utf8mb4", VERSION()="8.4.10"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+  dynamic result set, text protocol (raw_sql): SELECT * FROM spike.types ORDER BY id
+      column id INT
+      column c_tinyint1 BOOLEAN
+      column c_bigint BIGINT
+      column c_ubigint BIGINT UNSIGNED
+      column c_decimal DECIMAL
+      column c_float FLOAT
+      column c_double DOUBLE
+      column c_bit BIT
+      column c_date DATE
+      column c_datetime DATETIME
+      column c_timestamp TIMESTAMP
+      column c_time TIME
+      column c_year YEAR
+      column c_char CHAR
+      column c_varchar VARCHAR
+      column c_text TEXT
+      column c_binary VARBINARY
+      column c_blob BLOB
+      column c_json JSON
+      column c_enum ENUM
+      column c_set CHAR
+      column c_geom GEOMETRY
+      row id="1", c_tinyint1="1", c_bigint="-9223372036854775808", c_ubigint="18446744073709551615", c_decimal="12345678901234567890123456789012345.123456789012345678901234567890", c_float="3.14", c_double="2.718281828459045", c_bit=0x02AA, c_date="2024-02-29", c_datetime="2024-02-29 13:14:15.123456", c_timestamp="2024-02-29 13:14:15.123", c_time="-838:59:59.00", c_year="2024", c_char="ab", c_varchar="Salom oʻzbek — Привет 🙂", c_text="text", c_binary=0x00FF10, c_blob=0xDEADBEEF, c_json="{\"a\": [1, 2.5, \"x\"]}", c_enum="b", c_set="x,z", c_geom=0x000000000101000000000000000000F03F0000000000000040
+      row id="2", c_tinyint1="0", c_bigint="0", c_ubigint="0", c_decimal="0.000000000000000000000000000000", c_float="0", c_double="0", c_bit=0x0000, c_date="0000-00-00", c_datetime="0000-00-00 00:00:00.000000", c_timestamp="0000-00-00 00:00:00.000", c_time="00:00:00.00", c_year="0000", c_char="", c_varchar="", c_text="", c_binary=0x, c_blob=0x, c_json=NULL, c_enum="", c_set="", c_geom=NULL
+      row id="3", c_tinyint1=NULL, c_bigint=NULL, c_ubigint=NULL, c_decimal=NULL, c_float=NULL, c_double=NULL, c_bit=NULL, c_date=NULL, c_datetime=NULL, c_timestamp=NULL, c_time=NULL, c_year=NULL, c_char=NULL, c_varchar=NULL, c_text=NULL, c_binary=NULL, c_blob=NULL, c_json=NULL, c_enum=NULL, c_set=NULL, c_geom=NULL
+    set 1 ended: 3 row(s); rows_affected=0 last_insert_id=0
+  empty result set: are the columns known?: SELECT * FROM spike.types WHERE 1 = 0
+    set 1 ended: 0 row(s), no column information; rows_affected=0 last_insert_id=0
+  multiple statements: SELECT 1 AS a; UPDATE spike.types SET c_year = c_year WHERE id = 1; SELECT 'x' AS b, 2 AS c
+      column a BIGINT
+      row a="1"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+    set 2 ended: 0 row(s), no column information; rows_affected=1 last_insert_id=0
+      column b VARCHAR
+      column c BIGINT
+      row b="x", c="2"
+    set 3 ended: 1 row(s); rows_affected=0 last_insert_id=0
+  multiple statements with an error in the middle: SELECT 1 AS a; SELECT * FROM spike.missing; SELECT 3 AS c
+      column a BIGINT
+      row a="1"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+      error: Database(MySqlDatabaseError { code: Some("42S02"), number: 1146, message: "Table 'spike.missing' doesn't exist" })
+  procedure with several result sets: CALL spike.two_sets()
+      column first_a BIGINT
+      column first_b VARCHAR
+      row first_a="1", first_b="one"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+      column id INT
+      column c_varchar VARCHAR
+      row id="1", c_varchar="Salom oʻzbek — Привет 🙂"
+      row id="2", c_varchar=""
+      row id="3", c_varchar=NULL
+    set 2 ended: 3 row(s); rows_affected=0 last_insert_id=0
+    set 3 ended: 0 row(s), no column information; rows_affected=1 last_insert_id=0
+  binary protocol (query with bind), row 1, raw value bytes:
+      id INT = 0x01000000
+      c_tinyint1 BOOLEAN = 0x01
+      c_bigint BIGINT = 0x0000000000000080
+      c_ubigint BIGINT UNSIGNED = 0xFFFFFFFFFFFFFFFF
+      c_decimal DECIMAL = 0x31323334353637383930313233343536373839303132333435363738393031323334352E313233343536373839303132333435363738393031323334353637383930
+      c_float FLOAT = 0xC3F54840
+      c_double DOUBLE = 0x6957148B0ABF0540
+      c_bit BIT = 0x02AA
+      c_date DATE = 0x04E807021D
+      c_datetime DATETIME = 0x0BE807021D0D0E0F40E20100
+      c_timestamp TIMESTAMP = 0x0BE807021D0D0E0F78E00100
+      c_time TIME = 0x080122000000163B3B
+      c_year YEAR = 0xE807
+      c_char CHAR = 0x6162
+      c_varchar VARCHAR = 0x53616C6F6D206FCABB7A62656B20E2809420D09FD180D0B8D0B2D0B5D18220F09F9982
+      c_text TEXT = 0x74657874
+      c_binary VARBINARY = 0x00FF10
+      c_blob BLOB = 0xDEADBEEF
+      c_json JSON = 0x7B2261223A205B312C20322E352C202278225D7D
+      c_enum ENUM = 0x62
+      c_set CHAR = 0x782C7A
+      c_geom GEOMETRY = 0x000000000101000000000000000000F03F0000000000000040
+  streaming SELECT id, n, s FROM spike.big: 1000000 rows, 22730157 value bytes, 0.32 s, memory 9.8 MB -> peak 10.0 MB
+  cancel "SELECT SLEEP(60)" with KILL QUERY 90: returned 1.01s after start, 685.70µs after the kill; result: row SLEEP(60)="1"; next SELECT 1 on the same connection: Ok(1)
+  cancel "SELECT COUNT(*) FROM spike.big a JOIN spike.big b ON a.n + b.n < 0" with KILL QUERY 92: returned 1.02s after start, 2.73ms after the kill; result: error Database(MySqlDatabaseError { code: Some("70100"), number: 1317, message: "Query execution was interrupted" }); next SELECT 1 on the same connection: Ok(1)
+  drop the future of SELECT SLEEP(5) after 1 s (timed out: true); next SELECT 1 took 3.99s: Ok(1)
+  plain connection after FLUSH PRIVILEGES: error Configuration("RSA auth backend disabled; enable feature `mysql-rsa` (or `rsa` if using sqlx-mysql directly) or use TLS.")
+  TLS (ssl_mode Required, no certificate check):
+      column Variable_name VARCHAR
+      column Value VARCHAR
+      row Variable_name="Ssl_cipher", Value="TLS_AES_256_GCM_SHA384"
+      row Variable_name="Ssl_version", Value="TLSv1.3"
+    set 1 ended: 2 row(s); rows_affected=0 last_insert_id=0
+  TLS verify-CA with the server's CA file: ok
+
+## follow-up checks on mysql8
+  mysql_async "SELECT 1 AS a; SELECT * FROM spike.missing; SELECT 3 AS c": is_empty() loop saw 1 set(s) without an error; drop_result() then returned Err(Server(ServerError { code: 1146, message: "Table 'spike.missing' doesn't exist", state: "42S02" }))
+  mysql_async next query on that connection: Ok(Some("probe"))
+  mysql_async same query, QueryResult dropped without drop_result(); next query SELECT 'probe' got: Err(Server(ServerError { code: 1146, message: "Table 'spike.missing' doesn't exist", state: "42S02" }))
+  mysql_async CALL spike.two_sets() on a fresh connection:
+    set 1: 2 column(s), 1 row(s)
+      column first_a MYSQL_TYPE_LONGLONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=2
+      column first_b MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG) charset=45 decimals=31 length=12
+      row first_a="1", first_b="one"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+    set 2: 2 column(s), 3 row(s)
+      column id MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | PRI_KEY_FLAG | NO_DEFAULT_VALUE_FLAG | PART_KEY_FLAG) charset=63 decimals=0 length=11
+      column c_varchar MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=45 decimals=0 length=400
+      row id="1", c_varchar="Salom oʻzbek — Привет 🙂"
+      row id="2", c_varchar=""
+      row id="3", c_varchar=NULL
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  mysql_async after a dropped SELECT SLEEP(5): SELECT 1 returned Ok(Some(0))
+  mysql_async after a dropped SELECT SLEEP(5): SELECT 2 returned Ok(Some(1))
+  mysql_async after a dropped SELECT SLEEP(5): SELECT 3 returned Ok(Some(2))
+  mysql_async SELECT count FROM spike.ign: Ok(())
+  sqlx default SELECT count FROM spike.ign: Ok(0)
+  mysql_async SELECT v, b FROM spike.coll (v is VARCHAR COLLATE utf8mb4_bin, b is VARBINARY):
+    set 1: 2 column(s), 1 row(s)
+      column v MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=45 decimals=0 length=40
+      column b MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=20
+      row v="Привет", b=0xD09FD180D0B8D0B2D0B5D182
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  sqlx SELECT v, b FROM spike.coll:
+      column v VARBINARY
+      column b VARBINARY
+      row v=0xD09FD180D0B8D0B2D0B5D182, b=0xD09FD180D0B8D0B2D0B5D182
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+  sqlx with pipes_as_concat(false), no_engine_substitution(false), timezone(None), found_rows(false):
+      column @@session.time_zone VARCHAR
+      column @@session.sql_mode VARCHAR
+      column @@session.character_set_results VARCHAR
+      column VERSION() VARCHAR
+      row @@session.time_zone="SYSTEM", @@session.sql_mode="IGNORE_SPACE,ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION", @@session.character_set_results="utf8mb4", VERSION()="8.4.10"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+    set 1 ended: 0 row(s), no column information; rows_affected=0 last_insert_id=0
+  sqlx SELECT count FROM spike.ign: Ok(0)
+
+# mariadb11 (127.0.0.1:59927), setup with 1,000,000 rows took 1.9s
+
+## mysql_async 0.37.1 on mariadb11
+  server_version() = (11, 8, 10), connection id() = 69
+  session after connect (driver defaults):
+    set 1: 4 column(s), 1 row(s)
+      column @@session.time_zone MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=224 decimals=39 length=24
+      column @@session.sql_mode MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=224 decimals=39 length=356
+      column @@session.character_set_results MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=224 decimals=39 length=28
+      column VERSION() MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG) charset=224 decimals=39 length=92
+      row @@session.time_zone="SYSTEM", @@session.sql_mode="STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION", @@session.character_set_results="utf8mb4", VERSION()="11.8.10-MariaDB-ubu2404"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  dynamic result set, text protocol: SELECT * FROM spike.types ORDER BY id
+    set 1: 22 column(s), 3 row(s)
+      column id MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | PRI_KEY_FLAG | NO_DEFAULT_VALUE_FLAG | PART_KEY_FLAG) charset=63 decimals=0 length=11
+      column c_tinyint1 MYSQL_TYPE_TINY flags=ColumnFlags(0x0) charset=63 decimals=0 length=1
+      column c_bigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(0x0) charset=63 decimals=0 length=20
+      column c_ubigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=20
+      column c_decimal MYSQL_TYPE_NEWDECIMAL flags=ColumnFlags(0x0) charset=63 decimals=30 length=67
+      column c_float MYSQL_TYPE_FLOAT flags=ColumnFlags(0x0) charset=63 decimals=31 length=12
+      column c_double MYSQL_TYPE_DOUBLE flags=ColumnFlags(0x0) charset=63 decimals=31 length=22
+      column c_bit MYSQL_TYPE_BIT flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=10
+      column c_date MYSQL_TYPE_DATE flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=10
+      column c_datetime MYSQL_TYPE_DATETIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=6 length=26
+      column c_timestamp MYSQL_TYPE_TIMESTAMP flags=ColumnFlags(UNSIGNED_FLAG | BINARY_FLAG) charset=63 decimals=3 length=23
+      column c_time MYSQL_TYPE_TIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=2 length=13
+      column c_year MYSQL_TYPE_YEAR flags=ColumnFlags(UNSIGNED_FLAG | ZEROFILL_FLAG) charset=63 decimals=0 length=4
+      column c_char MYSQL_TYPE_STRING flags=ColumnFlags(0x0) charset=224 decimals=0 length=20
+      column c_varchar MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=224 decimals=0 length=400
+      column c_text MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG) charset=224 decimals=0 length=262140
+      column c_binary MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=16
+      column c_blob MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=65535
+      column c_json MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=224 decimals=0 length=4294967295
+      column c_enum MYSQL_TYPE_STRING flags=ColumnFlags(ENUM_FLAG) charset=224 decimals=0 length=4
+      column c_set MYSQL_TYPE_STRING flags=ColumnFlags(SET_FLAG) charset=224 decimals=0 length=20
+      column c_geom MYSQL_TYPE_GEOMETRY flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=4294967295
+      row id="1", c_tinyint1="1", c_bigint="-9223372036854775808", c_ubigint="18446744073709551615", c_decimal="12345678901234567890123456789012345.123456789012345678901234567890", c_float="3.14", c_double="2.718281828459045", c_bit=0x02AA, c_date="2024-02-29", c_datetime="2024-02-29 13:14:15.123456", c_timestamp="2024-02-29 13:14:15.123", c_time="-838:59:59.00", c_year="2024", c_char="ab", c_varchar="Salom oʻzbek — Привет 🙂", c_text="text", c_binary=0x00FF10, c_blob=0xDEADBEEF, c_json="{\"a\": [1, 2.50, \"x\"]}", c_enum="b", c_set="x,z", c_geom=0x000000000101000000000000000000F03F0000000000000040
+      row id="2", c_tinyint1="0", c_bigint="0", c_ubigint="0", c_decimal="0.000000000000000000000000000000", c_float="0", c_double="0", c_bit=0x0000, c_date="0000-00-00", c_datetime="0000-00-00 00:00:00.000000", c_timestamp="0000-00-00 00:00:00.000", c_time="00:00:00.00", c_year="0000", c_char="", c_varchar="", c_text="", c_binary=0x, c_blob=0x, c_json=NULL, c_enum="", c_set="", c_geom=NULL
+      row id="3", c_tinyint1=NULL, c_bigint=NULL, c_ubigint=NULL, c_decimal=NULL, c_float=NULL, c_double=NULL, c_bit=NULL, c_date=NULL, c_datetime=NULL, c_timestamp=NULL, c_time=NULL, c_year=NULL, c_char=NULL, c_varchar=NULL, c_text=NULL, c_binary=NULL, c_blob=NULL, c_json=NULL, c_enum=NULL, c_set=NULL, c_geom=NULL
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  empty result set: are the columns known?: SELECT * FROM spike.types WHERE 1 = 0
+    set 1: 22 column(s), 0 row(s)
+      column id MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | PRI_KEY_FLAG | NO_DEFAULT_VALUE_FLAG | PART_KEY_FLAG) charset=63 decimals=0 length=11
+      column c_tinyint1 MYSQL_TYPE_TINY flags=ColumnFlags(0x0) charset=63 decimals=0 length=1
+      column c_bigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(0x0) charset=63 decimals=0 length=20
+      column c_ubigint MYSQL_TYPE_LONGLONG flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=20
+      column c_decimal MYSQL_TYPE_NEWDECIMAL flags=ColumnFlags(0x0) charset=63 decimals=30 length=67
+      column c_float MYSQL_TYPE_FLOAT flags=ColumnFlags(0x0) charset=63 decimals=31 length=12
+      column c_double MYSQL_TYPE_DOUBLE flags=ColumnFlags(0x0) charset=63 decimals=31 length=22
+      column c_bit MYSQL_TYPE_BIT flags=ColumnFlags(UNSIGNED_FLAG) charset=63 decimals=0 length=10
+      column c_date MYSQL_TYPE_DATE flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=10
+      column c_datetime MYSQL_TYPE_DATETIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=6 length=26
+      column c_timestamp MYSQL_TYPE_TIMESTAMP flags=ColumnFlags(UNSIGNED_FLAG | BINARY_FLAG) charset=63 decimals=3 length=23
+      column c_time MYSQL_TYPE_TIME flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=2 length=13
+      column c_year MYSQL_TYPE_YEAR flags=ColumnFlags(UNSIGNED_FLAG | ZEROFILL_FLAG) charset=63 decimals=0 length=4
+      column c_char MYSQL_TYPE_STRING flags=ColumnFlags(0x0) charset=224 decimals=0 length=20
+      column c_varchar MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=224 decimals=0 length=400
+      column c_text MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG) charset=224 decimals=0 length=262140
+      column c_binary MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=16
+      column c_blob MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=65535
+      column c_json MYSQL_TYPE_BLOB flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=224 decimals=0 length=4294967295
+      column c_enum MYSQL_TYPE_STRING flags=ColumnFlags(ENUM_FLAG) charset=224 decimals=0 length=4
+      column c_set MYSQL_TYPE_STRING flags=ColumnFlags(SET_FLAG) charset=224 decimals=0 length=20
+      column c_geom MYSQL_TYPE_GEOMETRY flags=ColumnFlags(BLOB_FLAG | BINARY_FLAG) charset=63 decimals=0 length=4294967295
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  multiple statements: SELECT 1 AS a; UPDATE spike.types SET c_year = c_year WHERE id = 1; SELECT 'x' AS b, 2 AS c
+    set 1: 1 column(s), 1 row(s)
+      column a MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=1
+      row a="1"
+      status: affected_rows=0 last_insert_id=None warnings=0 info="Rows matched: 1  Changed: 0  Warnings: 0"
+    set 2: 0 column(s), 0 row(s)
+      status: affected_rows=0 last_insert_id=None warnings=0 info="Rows matched: 1  Changed: 0  Warnings: 0"
+    set 3: 2 column(s), 1 row(s)
+      column b MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG) charset=224 decimals=39 length=4
+      column c MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=1
+      row b="x", c="2"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  multiple statements with an error in the middle: SELECT 1 AS a; SELECT * FROM spike.missing; SELECT 3 AS c
+    set 1: 1 column(s), 1 row(s)
+      column a MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=1
+      row a="1"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  procedure with several result sets: CALL spike.two_sets()
+    error before the first result set: Server(ServerError { code: 1146, message: "Table 'spike.missing' doesn't exist", state: "42S02" })
+  binary protocol (prepared statement), row 1:
+      id MYSQL_TYPE_LONG = Int(1)
+      c_tinyint1 MYSQL_TYPE_TINY = Int(1)
+      c_bigint MYSQL_TYPE_LONGLONG = Int(-9223372036854775808)
+      c_ubigint MYSQL_TYPE_LONGLONG = UInt(18446744073709551615)
+      c_decimal MYSQL_TYPE_NEWDECIMAL = "12345678901234567890123456789012345.123456789012345678901234567890"
+      c_float MYSQL_TYPE_FLOAT = Float(3.14)
+      c_double MYSQL_TYPE_DOUBLE = Double(2.718281828459045)
+      c_bit MYSQL_TYPE_BIT = 0x02AA
+      c_date MYSQL_TYPE_DATE = Date(2024-02-29 00:00:00.000000)
+      c_datetime MYSQL_TYPE_DATETIME = Date(2024-02-29 13:14:15.123456)
+      c_timestamp MYSQL_TYPE_TIMESTAMP = Date(2024-02-29 13:14:15.123000)
+      c_time MYSQL_TYPE_TIME = Time(neg=true 34d 22:59:59.000000)
+      c_year MYSQL_TYPE_YEAR = Int(2024)
+      c_char MYSQL_TYPE_STRING = "ab"
+      c_varchar MYSQL_TYPE_VAR_STRING = "Salom oʻzbek — Привет 🙂"
+      c_text MYSQL_TYPE_BLOB = "text"
+      c_binary MYSQL_TYPE_VAR_STRING = 0x00FF10
+      c_blob MYSQL_TYPE_BLOB = 0xDEADBEEF
+      c_json MYSQL_TYPE_BLOB = "{\"a\": [1, 2.50, \"x\"]}"
+      c_enum MYSQL_TYPE_STRING = "b"
+      c_set MYSQL_TYPE_STRING = "x,z"
+      c_geom MYSQL_TYPE_GEOMETRY = 0x000000000101000000000000000000F03F0000000000000040
+  streaming SELECT id, n, s FROM spike.big: 1000000 rows, 22730157 value bytes, 0.59 s, memory 10.7 MB -> peak 10.7 MB
+  cancel "SELECT SLEEP(60)" with KILL QUERY 70: returned 1.01s after start, 476.10µs after the kill; result: error Server(ServerError { code: 1317, message: "Query execution was interrupted", state: "70100" }); next SELECT 1 on the same connection: Ok(Some(1))
+  cancel "SELECT COUNT(*) FROM spike.big a JOIN spike.big b ON a.n + b.n < 0" with KILL QUERY 72: returned 1.02s after start, 971.70µs after the kill; result: error Server(ServerError { code: 1317, message: "Query execution was interrupted", state: "70100" }); next SELECT 1 on the same connection: Ok(Some(1))
+  drop the future of SELECT SLEEP(5) after 1 s (timed out: true); next SELECT 1 took 3.99s: Ok(Some(0))
+  plain connection after FLUSH PRIVILEGES: ok
+  TLS (accept any certificate):
+    set 1: 2 column(s), 2 row(s)
+      column Variable_name MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG | NO_DEFAULT_VALUE_FLAG) charset=224 decimals=0 length=256
+      column Value MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG | NO_DEFAULT_VALUE_FLAG) charset=224 decimals=0 length=16384
+      row Variable_name="Ssl_cipher", Value="TLS_AES_256_GCM_SHA384"
+      row Variable_name="Ssl_version", Value="TLSv1.3"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+
+## sqlx 0.9.1 on mariadb11
+  session after connect (driver defaults):
+      column @@session.time_zone VARCHAR
+      column @@session.sql_mode VARCHAR
+      column @@session.character_set_results VARCHAR
+      column VERSION() VARCHAR
+      row @@session.time_zone="+00:00", @@session.sql_mode="PIPES_AS_CONCAT,IGNORE_SPACE,STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION", @@session.character_set_results="utf8mb4", VERSION()="11.8.10-MariaDB-ubu2404"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+  dynamic result set, text protocol (raw_sql): SELECT * FROM spike.types ORDER BY id
+      column id INT
+      column c_tinyint1 BOOLEAN
+      column c_bigint BIGINT
+      column c_ubigint BIGINT UNSIGNED
+      column c_decimal DECIMAL
+      column c_float FLOAT
+      column c_double DOUBLE
+      column c_bit BIT
+      column c_date DATE
+      column c_datetime DATETIME
+      column c_timestamp TIMESTAMP
+      column c_time TIME
+      column c_year YEAR
+      column c_char CHAR
+      column c_varchar VARCHAR
+      column c_text TEXT
+      column c_binary VARBINARY
+      column c_blob BLOB
+      column c_json BLOB
+      column c_enum ENUM
+      column c_set CHAR
+      column c_geom GEOMETRY
+      row id="1", c_tinyint1="1", c_bigint="-9223372036854775808", c_ubigint="18446744073709551615", c_decimal="12345678901234567890123456789012345.123456789012345678901234567890", c_float="3.14", c_double="2.718281828459045", c_bit=0x02AA, c_date="2024-02-29", c_datetime="2024-02-29 13:14:15.123456", c_timestamp="2024-02-29 13:14:15.123", c_time="-838:59:59.00", c_year="2024", c_char="ab", c_varchar="Salom oʻzbek — Привет 🙂", c_text="text", c_binary=0x00FF10, c_blob=0xDEADBEEF, c_json=0x7B2261223A205B312C20322E35302C202278225D7D, c_enum="b", c_set="x,z", c_geom=0x000000000101000000000000000000F03F0000000000000040
+      row id="2", c_tinyint1="0", c_bigint="0", c_ubigint="0", c_decimal="0.000000000000000000000000000000", c_float="0", c_double="0", c_bit=0x0000, c_date="0000-00-00", c_datetime="0000-00-00 00:00:00.000000", c_timestamp="0000-00-00 00:00:00.000", c_time="00:00:00.00", c_year="0000", c_char="", c_varchar="", c_text="", c_binary=0x, c_blob=0x, c_json=NULL, c_enum="", c_set="", c_geom=NULL
+      row id="3", c_tinyint1=NULL, c_bigint=NULL, c_ubigint=NULL, c_decimal=NULL, c_float=NULL, c_double=NULL, c_bit=NULL, c_date=NULL, c_datetime=NULL, c_timestamp=NULL, c_time=NULL, c_year=NULL, c_char=NULL, c_varchar=NULL, c_text=NULL, c_binary=NULL, c_blob=NULL, c_json=NULL, c_enum=NULL, c_set=NULL, c_geom=NULL
+    set 1 ended: 3 row(s); rows_affected=0 last_insert_id=0
+  empty result set: are the columns known?: SELECT * FROM spike.types WHERE 1 = 0
+    set 1 ended: 0 row(s), no column information; rows_affected=0 last_insert_id=0
+  multiple statements: SELECT 1 AS a; UPDATE spike.types SET c_year = c_year WHERE id = 1; SELECT 'x' AS b, 2 AS c
+      column a INT
+      row a="1"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+    set 2 ended: 0 row(s), no column information; rows_affected=1 last_insert_id=0
+      column b VARCHAR
+      column c INT
+      row b="x", c="2"
+    set 3 ended: 1 row(s); rows_affected=0 last_insert_id=0
+  multiple statements with an error in the middle: SELECT 1 AS a; SELECT * FROM spike.missing; SELECT 3 AS c
+      column a INT
+      row a="1"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+      error: Database(MySqlDatabaseError { code: Some("42S02"), number: 1146, message: "Table 'spike.missing' doesn't exist" })
+  procedure with several result sets: CALL spike.two_sets()
+      column first_a INT
+      column first_b VARCHAR
+      row first_a="1", first_b="one"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+      column id INT
+      column c_varchar VARCHAR
+      row id="1", c_varchar="Salom oʻzbek — Привет 🙂"
+      row id="2", c_varchar=""
+      row id="3", c_varchar=NULL
+    set 2 ended: 3 row(s); rows_affected=0 last_insert_id=0
+    set 3 ended: 0 row(s), no column information; rows_affected=1 last_insert_id=0
+  binary protocol (query with bind), row 1, raw value bytes:
+      id INT = 0x01000000
+      c_tinyint1 BOOLEAN = 0x01
+      c_bigint BIGINT = 0x0000000000000080
+      c_ubigint BIGINT UNSIGNED = 0xFFFFFFFFFFFFFFFF
+      c_decimal DECIMAL = 0x31323334353637383930313233343536373839303132333435363738393031323334352E313233343536373839303132333435363738393031323334353637383930
+      c_float FLOAT = 0xC3F54840
+      c_double DOUBLE = 0x6957148B0ABF0540
+      c_bit BIT = 0x02AA
+      c_date DATE = 0x04E807021D
+      c_datetime DATETIME = 0x0BE807021D0D0E0F40E20100
+      c_timestamp TIMESTAMP = 0x0BE807021D0D0E0F78E00100
+      c_time TIME = 0x080122000000163B3B
+      c_year YEAR = 0xE807
+      c_char CHAR = 0x6162
+      c_varchar VARCHAR = 0x53616C6F6D206FCABB7A62656B20E2809420D09FD180D0B8D0B2D0B5D18220F09F9982
+      c_text TEXT = 0x74657874
+      c_binary VARBINARY = 0x00FF10
+      c_blob BLOB = 0xDEADBEEF
+      c_json BLOB = 0x7B2261223A205B312C20322E35302C202278225D7D
+      c_enum ENUM = 0x62
+      c_set CHAR = 0x782C7A
+      c_geom GEOMETRY = 0x000000000101000000000000000000F03F0000000000000040
+  streaming SELECT id, n, s FROM spike.big: 1000000 rows, 22730157 value bytes, 0.35 s, memory 10.7 MB -> peak 10.8 MB
+  cancel "SELECT SLEEP(60)" with KILL QUERY 78: returned 1.01s after start, 471.60µs after the kill; result: error Database(MySqlDatabaseError { code: Some("70100"), number: 1317, message: "Query execution was interrupted" }); next SELECT 1 on the same connection: Ok(1)
+  cancel "SELECT COUNT(*) FROM spike.big a JOIN spike.big b ON a.n + b.n < 0" with KILL QUERY 80: returned 1.02s after start, 809.10µs after the kill; result: error Database(MySqlDatabaseError { code: Some("70100"), number: 1317, message: "Query execution was interrupted" }); next SELECT 1 on the same connection: Ok(1)
+  drop the future of SELECT SLEEP(5) after 1 s (timed out: true); next SELECT 1 took 4.00s: Ok(1)
+  plain connection after FLUSH PRIVILEGES: ok
+  TLS (ssl_mode Required, no certificate check):
+      column Variable_name VARCHAR
+      column Value VARCHAR
+      row Variable_name="Ssl_cipher", Value="TLS_AES_256_GCM_SHA384"
+      row Variable_name="Ssl_version", Value="TLSv1.3"
+    set 1 ended: 2 row(s); rows_affected=0 last_insert_id=0
+
+## follow-up checks on mariadb11
+  mysql_async "SELECT 1 AS a; SELECT * FROM spike.missing; SELECT 3 AS c": is_empty() loop saw 1 set(s) without an error; drop_result() then returned Err(Server(ServerError { code: 1146, message: "Table 'spike.missing' doesn't exist", state: "42S02" }))
+  mysql_async next query on that connection: Ok(Some("probe"))
+  mysql_async same query, QueryResult dropped without drop_result(); next query SELECT 'probe' got: Err(Server(ServerError { code: 1146, message: "Table 'spike.missing' doesn't exist", state: "42S02" }))
+  mysql_async CALL spike.two_sets() on a fresh connection:
+    set 1: 2 column(s), 1 row(s)
+      column first_a MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | BINARY_FLAG) charset=63 decimals=0 length=1
+      column first_b MYSQL_TYPE_VAR_STRING flags=ColumnFlags(NOT_NULL_FLAG) charset=224 decimals=39 length=12
+      row first_a="1", first_b="one"
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+    set 2: 2 column(s), 3 row(s)
+      column id MYSQL_TYPE_LONG flags=ColumnFlags(NOT_NULL_FLAG | PRI_KEY_FLAG | NO_DEFAULT_VALUE_FLAG | PART_KEY_FLAG) charset=63 decimals=0 length=11
+      column c_varchar MYSQL_TYPE_VAR_STRING flags=ColumnFlags(0x0) charset=224 decimals=0 length=400
+      row id="1", c_varchar="Salom oʻzbek — Привет 🙂"
+      row id="2", c_varchar=""
+      row id="3", c_varchar=NULL
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  mysql_async after a dropped SELECT SLEEP(5): SELECT 1 returned Ok(Some(0))
+  mysql_async after a dropped SELECT SLEEP(5): SELECT 2 returned Ok(Some(1))
+  mysql_async after a dropped SELECT SLEEP(5): SELECT 3 returned Ok(Some(2))
+  mysql_async SELECT count FROM spike.ign: Ok(())
+  sqlx default SELECT count FROM spike.ign: Ok(0)
+  mysql_async SELECT v, b FROM spike.coll (v is VARCHAR COLLATE utf8mb4_bin, b is VARBINARY):
+    set 1: 2 column(s), 1 row(s)
+      column v MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=224 decimals=0 length=40
+      column b MYSQL_TYPE_VAR_STRING flags=ColumnFlags(BINARY_FLAG) charset=63 decimals=0 length=20
+      row v="Привет", b=0xD09FD180D0B8D0B2D0B5D182
+      status: affected_rows=0 last_insert_id=None warnings=0 info=""
+  sqlx SELECT v, b FROM spike.coll:
+      column v VARBINARY
+      column b VARBINARY
+      row v=0xD09FD180D0B8D0B2D0B5D182, b=0xD09FD180D0B8D0B2D0B5D182
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+  sqlx with pipes_as_concat(false), no_engine_substitution(false), timezone(None), found_rows(false):
+      column @@session.time_zone VARCHAR
+      column @@session.sql_mode VARCHAR
+      column @@session.character_set_results VARCHAR
+      column VERSION() VARCHAR
+      row @@session.time_zone="SYSTEM", @@session.sql_mode="IGNORE_SPACE,STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION", @@session.character_set_results="utf8mb4", VERSION()="11.8.10-MariaDB-ubu2404"
+    set 1 ended: 1 row(s); rows_affected=0 last_insert_id=0
+    set 1 ended: 0 row(s), no column information; rows_affected=0 last_insert_id=0
+  sqlx SELECT count FROM spike.ign: Ok(0)
