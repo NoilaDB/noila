@@ -1,0 +1,36 @@
+# cargo-deny 0.22.3 with deny.toml in this folder: the repository's deny.toml plus two candidate entries, a
+# CDLA-Permissive-2.0 license exception for webpki-roots and a ban of webpki-roots with wrappers = ["mysql_async"].
+# all-features = true, so the 'tree' feature (tauri + tauri-plugin-updater) is included. 2026-12-04.
+
+## Run 1: the spike also depends on webpki-roots directly (for roots-compare), so the wrappers ban must fire
+warning[unmatched-wrapper]: direct parent 'spike-self-contained = 0.0.0' of banned crate 'webpki-roots = 1.0.12' was not marked as a wrapper
+error[banned]: crate 'webpki-roots = 1.0.12' is explicitly banned
+error[unmaintained]: `zvariant` is unmaintained
+    ├ ID: RUSTSEC-2026-0370
+    ├ Advisory: https://rustsec.org/advisories/RUSTSEC-2026-0370
+    ├ Announcement: https://github.com/z-galaxy/zbus/issues/2043
+    ├ Solution: No safe upgrade is available!
+error[unmaintained]: `zbus_names` is unmaintained
+    ├ ID: RUSTSEC-2026-0371
+    ├ Advisory: https://rustsec.org/advisories/RUSTSEC-2026-0371
+    ├ Announcement: https://github.com/z-galaxy/zbus/issues/2043
+    ├ Solution: No safe upgrade is available!
+error[unmaintained]: `zvariant_derive` is unmaintained
+    ├ ID: RUSTSEC-2026-0372
+    ├ Advisory: https://rustsec.org/advisories/RUSTSEC-2026-0372
+    ├ Announcement: https://github.com/z-galaxy/zbus/issues/2043
+    ├ Solution: No safe upgrade is available!
+advisories FAILED, bans FAILED, licenses ok, sources ok
+
+## Run 2: the direct webpki-roots dependency commented out in Cargo.toml (restored afterwards)
+bans ok, licenses ok, sources ok
+
+## The zbus chain behind the three advisories (Linux only)
+zvariant v5.15.1
+├── zbus_macros v5.19.0 (proc-macro)
+│   └── zbus v5.19.0
+│       ├── secret-service v5.2.0
+│       │   └── zbus-secret-service-keyring-store v1.0.1
+│       │       └── spike-self-contained v0.0.0 (<repo>\spikes\t1-6c-self-contained)
+│       └── zbus-secret-service-keyring-store v1.0.1 (*)
+└── zbus_names v4.3.5

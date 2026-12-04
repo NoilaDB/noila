@@ -1,0 +1,21 @@
+# Windows 11, release build, 2026-12-04. Copied from the terminal; it cannot be repeated on this machine, because
+# Windows has now cached the root.
+
+$ spike roots-compare            (before)
+compare: 52 OS roots parsed, 0 ignored; webpki-roots has 112
+compare: 30 roots are in both lists (same public key)
+compare: 82 webpki-roots CAs are NOT in this machine's store, for example:
+  Amazon Root CA 1: OS store false, webpki-roots true
+
+$ spike get https://good.sca1a.amazontrust.com/      (Amazon Trust Services test site for Amazon Root CA 1)
+get https://good.sca1a.amazontrust.com/: HTTP 200 OK in 1669.0 ms
+
+$ spike roots-compare            (after)
+compare: 53 OS roots parsed, 0 ignored; webpki-roots has 112
+compare: 31 roots are in both lists (same public key)
+compare: 81 webpki-roots CAs are NOT in this machine's store, for example:
+
+Reading: reqwest with rustls-platform-verifier verified a chain whose root was not in the local store; Windows
+fetched the root during verification (automatic root update) and added it to the store. rustls-native-certs only
+reads the store, so before that fetch a RootCertStore built from it (the mysql_async path) would have failed with
+UnknownIssuer for the same server.

@@ -1,0 +1,22 @@
+# Windows 11 Pro 10.0.26300, x86_64, rustc 1.100.1, release build, 2026-12-04
+
+$ spike roots
+roots: rustls-native-certs loaded 53 certificates in 3.9 ms, 0 errors
+roots: 53 accepted by rustls RootCertStore::add, 0 rejected (0.1 ms)
+roots: 61039 bytes of DER in total
+
+$ spike roots-compare   (run after the GET to good.sca1a.amazontrust.com, see https.txt)
+compare: 53 OS roots parsed, 0 ignored; webpki-roots has 112
+compare: 31 roots are in both lists (same public key)
+compare: 81 webpki-roots CAs are NOT in this machine's store, for example:
+  ISRG Root X1: OS store true, webpki-roots true
+  ISRG Root X2: OS store false, webpki-roots true
+  DigiCert Global Root G2: OS store true, webpki-roots true
+  Amazon Root CA 1: OS store true, webpki-roots true
+  GTS Root R1: OS store true, webpki-roots true
+  Baltimore CyberTrust Root: OS store false, webpki-roots false
+  DigiCert Global Root CA: OS store true, webpki-roots false
+  USERTrust RSA Certification Authority: OS store true, webpki-roots true
+  Starfield Services Root Certificate Authority - G2: OS store true, webpki-roots true
+  Microsoft RSA Root Certificate Authority 2017: OS store true, webpki-roots true
+compare: 21 OS roots are not in webpki-roots: ["Certum CA", "DigiCert Assured ID Root CA", "DigiCert Global Root CA", "DigiCert High Assurance EV Root CA", "DigiCert Trusted Root G4", "Entrust Root Certification Authority - G2", "Entrust.net Certification Authority (2048)", "GlobalSign Root CA", "Microsoft ECC Product Root Certificate Authority 2018", "Microsoft ECC TS Root Certificate Authority 2018", "Microsoft Root Certificate Authority 2010", "Microsoft Root Certificate Authority 2011", "Microsoft Time Stamp Root Certificate Authority 2014", "O=Starfield Technologies, Inc.", "O=The Go Daddy Group, Inc.", "O=VeriSign, Inc.", "<a root named after this machine>", "SecureTrust CA", "VeriSign Class 3 Public Primary Certification Authority - G5", "VeriSign Universal Root Certification Authority", "thawte Primary Root CA"]

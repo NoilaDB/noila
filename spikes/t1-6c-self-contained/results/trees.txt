@@ -1,0 +1,98 @@
+# cargo tree -e normal --features tree --target <t> -i <crate>, 2026-12-04. The 'tree' feature adds tauri 2.13.0 with the
+# app's features and tauri-plugin-updater 2.14.1 with its default features (rustls-tls, system-proxy, zip).
+
+== x86_64-pc-windows-msvc (391 unique crates)
+  absent:  openssl
+  absent:  openssl-sys
+  absent:  openssl-src
+  absent:  native-tls
+  absent:  libdbus-sys
+  absent:  dbus
+  absent:  mysqlclient-sys
+  absent:  aws-lc-rs
+  absent:  aws-lc-sys
+  present: webpki-roots v1.0.12
+  absent:  webpki-root-certs
+  present: ring v0.17.14
+  present: rustls-platform-verifier v0.7.1
+  present: rustls-native-certs v0.8.5
+  absent:  security-framework
+  absent:  zbus
+  present: libsqlite3-sys v0.40.0
+  dependents of webpki-roots:
+    ├── mysql_async v0.37.1
+    └── spike-self-contained v0.0.0 (<repo>\spikes\t1-6c-self-contained)
+
+== x86_64-unknown-linux-gnu (498 unique crates)
+  absent:  openssl
+  absent:  openssl-sys
+  absent:  openssl-src
+  absent:  native-tls
+  absent:  libdbus-sys
+  absent:  dbus
+  absent:  mysqlclient-sys
+  absent:  aws-lc-rs
+  absent:  aws-lc-sys
+  present: webpki-roots v1.0.12
+  absent:  webpki-root-certs
+  present: ring v0.17.14
+  present: rustls-platform-verifier v0.7.1
+  present: rustls-native-certs v0.8.5
+  absent:  security-framework
+  present: zbus v5.19.0
+  present: libsqlite3-sys v0.40.0
+  dependents of webpki-roots:
+    ├── mysql_async v0.37.1
+    └── spike-self-contained v0.0.0 (<repo>\spikes\t1-6c-self-contained)
+
+== x86_64-apple-darwin (404 unique crates)
+  absent:  openssl
+  absent:  openssl-sys
+  absent:  openssl-src
+  absent:  native-tls
+  absent:  libdbus-sys
+  absent:  dbus
+  absent:  mysqlclient-sys
+  absent:  aws-lc-rs
+  absent:  aws-lc-sys
+  present: webpki-roots v1.0.12
+  absent:  webpki-root-certs
+  present: ring v0.17.14
+  present: rustls-platform-verifier v0.7.1
+  present: rustls-native-certs v0.8.5
+  present: security-framework v3.7.0
+  absent:  zbus
+  present: libsqlite3-sys v0.40.0
+  dependents of webpki-roots:
+    ├── mysql_async v0.37.1
+    └── spike-self-contained v0.0.0 (<repo>\spikes\t1-6c-self-contained)
+
+== aarch64-apple-darwin (405 unique crates)
+  absent:  openssl
+  absent:  openssl-sys
+  absent:  openssl-src
+  absent:  native-tls
+  absent:  libdbus-sys
+  absent:  dbus
+  absent:  mysqlclient-sys
+  absent:  aws-lc-rs
+  absent:  aws-lc-sys
+  present: webpki-roots v1.0.12
+  absent:  webpki-root-certs
+  present: ring v0.17.14
+  present: rustls-platform-verifier v0.7.1
+  present: rustls-native-certs v0.8.5
+  present: security-framework v3.7.0
+  absent:  zbus
+  present: libsqlite3-sys v0.40.0
+  dependents of webpki-roots:
+    ├── mysql_async v0.37.1
+    └── spike-self-contained v0.0.0 (<repo>\spikes\t1-6c-self-contained)
+
+# rustls features enabled (all targets): "log" "logging" "ring" "std" "tls12" 
+
+# crates with a 'links' key (native libraries), from cargo metadata --filter-platform
+x86_64-pc-windows-msvc: libsqlite3-sys 0.40.0 links=sqlite3; ring 0.17.14 links=ring_core_0_17_14_; tauri 2.13.0 links=Tauri; tauri-plugin-updater 2.14.1 links=tauri-plugin-updater
+x86_64-unknown-linux-gnu: atk-sys 0.19.0 links=atk-1.0; gdk-sys 0.19.0 links=gdk-3; gtk-sys 0.19.0 links=gtk-3; libsqlite3-sys 0.40.0 links=sqlite3; ring 0.17.14 links=ring_core_0_17_14_; tauri 2.13.0 links=Tauri; tauri-plugin-updater 2.14.1 links=tauri-plugin-updater; webkit2gtk-sys 3.1.0 links=web_kit2
+x86_64-apple-darwin: libsqlite3-sys 0.40.0 links=sqlite3; objc2-exception-helper 0.1.1 links=objc2_exception_helper_0_1; ring 0.17.14 links=ring_core_0_17_14_; tauri 2.13.0 links=Tauri; tauri-plugin-updater 2.14.1 links=tauri-plugin-updater
+aarch64-apple-darwin: libsqlite3-sys 0.40.0 links=sqlite3; objc2-exception-helper 0.1.1 links=objc2_exception_helper_0_1; ring 0.17.14 links=ring_core_0_17_14_; tauri 2.13.0 links=Tauri; tauri-plugin-updater 2.14.1 links=tauri-plugin-updater

@@ -1,0 +1,16 @@
+# Windows 11, release build, 2026-12-04. Only test values; the entry is deleted at the end.
+
+$ spike keyring
+keyring: store "Crate version 1.1.0, Instantiated at 1796397752.050889" opened in 0.0 ms
+keyring: set 7.7 ms, get 1.0 ms, round trip equal: true
+keyring: password of 100 ASCII chars: stored, read back equal: true
+keyring: password of 1000 ASCII chars: stored, read back equal: true
+keyring: password of 1280 ASCII chars: stored, read back equal: true
+keyring: password of 1281 ASCII chars: REFUSED: Value of 'password encoded as UTF-16' is longer than the platform limit of 2560 chars
+keyring: password of 2000 ASCII chars: REFUSED: Value of 'password encoded as UTF-16' is longer than the platform limit of 2560 chars
+keyring: password of 4000 ASCII chars: REFUSED: Value of 'password encoded as UTF-16' is longer than the platform limit of 2560 chars
+keyring: secret of 2560 bytes: stored, read back equal: true
+keyring: secret of 2561 bytes: REFUSED: Value of 'secret' is longer than the platform limit of 2560 chars
+keyring: secret of 4096 bytes: REFUSED: Value of 'secret' is longer than the platform limit of 2560 chars
+keyring: deleted in 0.2 ms
+keyring: read after delete: NoEntry (as expected)

@@ -1,0 +1,31 @@
+# Windows 11 client (release build), 2026-12-04. Server: container noila-test-t16c-mysql, label noila-test, image
+# mysql:8 (8.4.10), bound to 127.0.0.1, started with --ssl-ca/--ssl-cert/--ssl-key (test CA and an ECDSA P-256 server
+# certificate for 127.0.0.1 and localhost from `spike certs`) and --require-secure-transport=ON. Random root password
+# in a scratchpad env file, passed by environment variable, never printed; file and container removed afterwards
+# (docker rm -f -v). Copied from the terminal.
+
+$ NOILA_SPIKE_PW=... spike mysql-tls <port> <scratchpad>/t16c-certs
+roots: rustls-native-certs loaded 53 certificates in 3.8 ms, 0 errors
+roots: 53 accepted by rustls RootCertStore::add, 0 rejected (0.1 ms)
+roots: 61039 bytes of DER in total
+mysql: process default provider before connecting: false
+mysql 1 OS roots (accepted only), built-in roots off, no test CA: expect UnknownIssuer
+  FAILED in 5.7 ms: Input/output error: Input/output error: invalid peer certificate: UnknownIssuer
+mysql 2 OS roots (accepted only) + test CA, built-in roots off: expect success
+  OK in 5.1 ms: [("Ssl_cipher", "TLS_AES_256_GCM_SHA384"), ("Ssl_version", "TLSv1.3")]
+mysql 3 every OS root as loaded + test CA, built-in roots off
+  OK in 3.2 ms: [("Ssl_cipher", "TLS_AES_256_GCM_SHA384"), ("Ssl_version", "TLSv1.3")]
+mysql 4 built-in roots (webpki-roots) only: expect UnknownIssuer
+  FAILED in 2.1 ms: Input/output error: Input/output error: invalid peer certificate: UnknownIssuer
+mysql 5 test CA only, built-in roots off: expect success
+  OK in 2.7 ms: [("Ssl_cipher", "TLS_AES_256_GCM_SHA384"), ("Ssl_version", "TLSv1.3")]
+mysql 6 test CA file by path, built-in roots off: expect success
+  OK in 3.0 ms: [("Ssl_cipher", "TLS_AES_256_GCM_SHA384"), ("Ssl_version", "TLSv1.3")]
+mysql: process default provider after connecting: true
+mysql connect ms with OS roots + CA: [2.8, 2.9, 2.9, 3.3, 3.0]
+mysql connect ms with CA only:       [2.7, 3.0, 2.8, 2.9, 3.1]
+
+Reading: case 3 equals case 2 here because all 53 Windows roots parse; the "unparsable OS root fails the whole
+connection" risk (mysql_async calls root_store.add(cert)? for each root) is not exercised on this machine.
+"provider after connecting: true" shows that mysql_async's ClientConfig::builder() installed the ring provider as
+the process default from rustls crate features.

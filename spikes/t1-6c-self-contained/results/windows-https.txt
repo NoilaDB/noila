@@ -1,0 +1,16 @@
+# Windows 11, release build, 2026-12-04
+
+$ spike https <scratchpad>/t16c-certs
+
+thread 'main' (271204) panicked at C:\Users\<user>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\reqwest-0.13.5\src\async_impl\client.rs:2501:5:
+No rustls crypto provider is configured. When using the `rustls-no-provider` feature you must install a crypto provider before building a Client. For example: `rustls::crypto::aws_lc_rs::default_provider().install_default().unwrap();` See https://docs.rs/rustls/latest/rustls/#cryptography-providers for details.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+https 0 build a client before any provider is installed: PANICKED
+https 1 local server, platform verifier, no extra roots: expect failure
+  FAILED in 23.8 ms: error sending request for url (https://127.0.0.1:54903/) <- client error (Connect) <- invalid peer certificate: UnknownIssuer
+https 2 local server, platform verifier + test CA merged: expect success
+  OK in 3.6 ms: HTTP 200 OK
+https 3 local server, test CA only: expect success
+  OK in 1.8 ms: HTTP 200 OK
+https 4 updater endpoint on GitHub, platform verifier (any HTTP status means TLS verified)
+  OK in 754.6 ms: HTTP 404 Not Found
