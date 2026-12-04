@@ -1,0 +1,48 @@
+# Noila — agent rules (short form)
+
+Full specification: docs/MASTER.md (source of truth). Current state: docs/PROGRESS.md.
+
+## Every session
+1. Read docs/PROGRESS.md, find the current task, read it in docs/MASTER.md §13 and the sections it cites.
+2. Run git status and git log --oneline -5. Unknown uncommitted work: stop and ask.
+3. One task at a time: Plan, Implement, Verify, Document, Commit.
+4. At the end: update docs/PROGRESS.md and report evidence.
+
+## Never
+- Use names, logos, assets, text or layouts of proprietary database tools; reverse-engineer anything.
+- Add GPL/AGPL/LGPL code, OpenSSL or native-tls, libmysqlclient, or anything a user must install separately.
+- Connect to any database except test containers you started (label noila-test).
+- Say something works without running it; hide failures; skip or weaken tests to get green.
+- Put secrets in code, logs, commits, fixtures or the webview.
+- Go beyond the current task; skip a human checkpoint; edit docs/MASTER.md.
+- Force-push, rewrite history, use --no-verify, or run destructive commands outside this repository.
+
+## Always
+- pnpm check passes before every commit; pnpm check:int for database work, or report NOT RUN and why.
+- Update CHANGELOG.md [Unreleased] and KNOWN_ISSUES.md in the same change.
+- Conventional Commits with "Task: T<id>"; keep the AI attribution trailer; never add Signed-off-by.
+- Irreversible or ambiguous decision: ask. Small reversible decision: decide, write an ADR, continue.
+- Stuck after two attempts: stop, write it up in docs/PROGRESS.md, ask.
+
+## Constants
+Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are copied from docs/MASTER.md §1.
+
+| Key | Value |
+|---|---|
+| Product name | Noila |
+| Long name | Noila DB |
+| License | Apache-2.0 |
+| GITHUB_OWNER | `noiladb`, a GitHub organization. It does not exist yet: the maintainer creates it at Checkpoint B. The name was free on 2026-12-04, but it is not reserved until created. |
+| REPO_NAME | `noila` |
+| Repository URL | `https://github.com/noiladb/noila` (not created yet) |
+| Updater endpoint | `https://github.com/noiladb/noila/releases/latest/download/latest.json` |
+| APP_IDENTIFIER | `dev.noiladb.noila`. NEVER changes after the first public release. |
+| Copyright holder | Erkin Pardayev |
+| Security contact | GitHub private vulnerability reporting on the repository only; no email address is published. |
+| GitHub remote | None yet. It is created at Checkpoint B (before T1.7); until then, commits stay local. |
+| Docker | Available for the test harness: Docker Desktop with the Linux engine on the maintainer's Windows 11 machine. Only resources labeled `noila-test` may be touched (R3). |
+| Platforms | Windows 11 first, then Linux, then macOS |
+| UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
+
+## Commands
+(filled in T1.1)
