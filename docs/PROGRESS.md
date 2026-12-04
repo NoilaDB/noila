@@ -3,13 +3,13 @@
 ## Now
 - Phase: 1 — v0.1 Foundation
 - Current task: T1.6 — Spikes, split into T1.6a to T1.6d (one spike branch and one ADR each)
-- Status: T1.6a done (ADR-0004). Next: T1.6b.
+- Status: T1.6a done (ADR-0004), T1.6b done (ADR-0005). Next: T1.6c.
 - Order agreed with the maintainer on 2026-12-04: a → b → c → d.
-- Next action: T1.6b, the data grid: Glide Data Grid vs TanStack Table + TanStack Virtual with 1,000,000 synthetic rows and the current React version (ADR-0005).
-  1. Spike code on `spike/T1.6b-data-grid`, pushed and not merged; only ADR-0005 is merged.
-  2. Measure in the real webview (WebView2), not only a browser: scrolling smoothness, memory while scrolling, start-up time of the grid, and keyboard and ARIA support (§11.5).
-  3. Check the licenses of both candidates and their dependencies with the JS license checker before deciding.
-- Later spikes: c) self-contained dependencies (ADR-0006), which also decides how the operating system's root certificates reach `mysql_async` (ADR-0004 point 3); d) IPC type generation (ADR-0007, closes KI-10 once wired in).
+- Next action: T1.6c, self-contained dependencies: the TLS stack, the keyring backend on Linux and bundled SQLite; confirm that no OpenSSL is in the tree (ADR-0006).
+  1. Spike code on `spike/T1.6c-self-contained`, pushed and not merged; only ADR-0006 is merged.
+  2. Decide how the operating system's root certificates reach `mysql_async` (ADR-0004 point 3) without `webpki-roots` at run time.
+  3. Check the Linux keyring backend without system libraries that a user must install (R5); Linux is not built yet, so state what can and cannot be verified on Windows.
+- Later spike: d) IPC type generation (ADR-0007, closes KI-10 once wired in).
 - Waiting for the maintainer (does not block T1.6):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - After T1.6: the rest of Checkpoint B (MASTER.md §13): branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04.
@@ -30,7 +30,12 @@
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
   - the driver rules in ADR-0004 point 5 each need a test: never drop a running query's future, finish every result with `drop_result()`, take each statement's status at its end, cancel only with `KILL QUERY`.
-- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`).
+- Notes for the data grid (T3.1 to T3.7), from ADR-0005:
+  - T3.2 adds `@glideapps/glide-data-grid` at exactly `6.0.4-alpha24`, with its peers `lodash`, `marked` and `react-responsive-carousel` declared explicitly, and only a wrapper component imports it;
+  - going to a row past 33,554,432 px of grid height must set scrollTop proportionally, because Glide's `scrollTo` lands short (6,640 rows short at row 500,000 of 1,000,000);
+  - copy must not turn NULL into the text "NULL"; the accessibility table gets a Narrator check;
+  - T3.2 reviews the choice if there is still no stable 6.0.4 release.
+- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`).
 - Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
@@ -45,6 +50,29 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.6b — Data grid spike: Glide Data Grid vs TanStack Table + Virtual — 2026-12-04
+- Spike branch `spike/T1.6b-data-grid` (commit `9e9c200`), pushed and not merged: the spike page in `apps/desktop/src/spike/` (the branch's `main.tsx` renders it instead of the app shell) and `spikes/t1-6b-data-grid/` with the README and the raw results. ADR branch `docs/T1.6b-adr-0005`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
+- Maintainer decision in this session: "Glide 6.0.4-alpha24 (Recommended)": Glide Data Grid, pinned at the pre-release 6.0.4-alpha24, used only through a wrapper, with the `scrollTo` workaround in our code, reviewed in T3.2 if no stable release comes (ADR-0005, ADR-0002 update).
+- What was measured (details and numbers in ADR-0005), with 1,000,000 computed rows and 12 columns on React 19.3.1, in the release build in WebView2 with the app's CSP:
+  - three runs of three rounds: mount time, JS heap, frame times while scrolling, random jumps, reachable rows, API scroll to a row, ARIA attributes, CSP violations;
+  - process memory per grid;
+  - keyboard and copy in Glide;
+  - React warnings in the development build;
+  - the peer check, the JS license check, production packages and chunk sizes.
+- Main findings:
+  - all grids scrolled at 115 to 120 fps on the 120 Hz display, with no long tasks and no CSP violations;
+  - the browser caps element height at 33,554,432 px:
+    - Glide still reaches row 999,999, but its `scrollTo` lands short;
+    - TanStack Virtual cannot reach rows past 986,894 at 34 px per row;
+  - TanStack Table's row model costs about 330 MB of heap for 1,000,000 rows. Virtual alone costs about 20 MB, and Glide about 2 MB;
+  - Glide 6.0.3 does not declare React 19, and it fails the license check through `caniuse-lite` (CC-BY-4.0), a build-time dependency of Linaria. 6.0.4-alpha24 passes both, but it is a pre-release after almost two years without a stable release;
+  - Glide has keyboard navigation, selection, copy and an ARIA table built in. TanStack has none of these, and Noila would write them.
+- The Browser pane was tried first, but it was hidden, which slowed animation frames to 1 per second; those numbers were discarded and every result comes from WebView2.
+- `pnpm check` on the spike branch (with 6.0.4-alpha24) and on the ADR branch: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0. With 6.0.3 the js licenses step failed, which is a finding recorded in the spike results. `pnpm check:int`: NOT RUN, no database work.
+- Not verified: listed in ADR-0005 (a mid-range laptop, other display scales, wheel and touchpad numbers, Linux and macOS, asynchronous windows from Rust, editing, resize and reorder, custom renderers, screen readers).
+- CHANGELOG: no user-visible change. Known issues: none changed; the grid's gaps become entries if they are still open when T3.2 adds the grid.
+- Files: `docs/adr/0005-data-grid.md` (new), `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/ARCHITECTURE.md`, this file.
+
 ### T1.6a — MySQL driver spike: `mysql_async` vs `sqlx` — 2026-12-04
 - Spike branch `spike/T1.6a-mysql-driver` (commit `8e1b84e`), pushed and not merged: `spikes/t1-6a-mysql-driver/` with the program, its own `Cargo.lock` and `deny.toml`, and the output of two runs in `results/`. ADR branch `docs/T1.6a-adr-0004`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
 - Maintainer decisions in this session:

@@ -38,7 +38,7 @@ Constraints that shape the stack:
 - **Bindings to `libmysqlclient`**: excluded. The library is GPL (R2) and a system library (R5).
 
 **Data grid**
-- **Glide Data Grid** (canvas-based) versus **TanStack Table plus TanStack Virtual** (DOM-based). Spike T1.6b decides, with 1,000,000 synthetic rows on the current React version (ADR-0005).
+- **Glide Data Grid** (canvas-based) versus **TanStack Table plus TanStack Virtual** (DOM-based). Spike T1.6b decides, with 1,000,000 synthetic rows on the current React version (ADR-0005). Decided on 2026-12-04: Glide Data Grid, pinned at 6.0.4-alpha24, because 6.0.3 does not declare React 19 and fails the license check through a build-time dependency (ADR-0005, ADR-0002).
 
 **IPC type generation**
 - **`specta`** (with `tauri-specta`) versus **`ts-rs`**. Spike T1.6d decides (ADR-0007).
@@ -65,7 +65,7 @@ The stack is MASTER.md §5, unchanged:
 | UI | Tailwind CSS + shadcn/ui (Radix) + Lucide | fixed |
 | State | Zustand (UI state) + TanStack Query (IPC data) | fixed |
 | i18n | i18next | fixed |
-| Data grid | Glide Data Grid; fallback TanStack Table + TanStack Virtual (decided by spike T1.6b) | open: ADR-0005 |
+| Data grid | Glide Data Grid; fallback TanStack Table + TanStack Virtual (decided by spike T1.6b) | decided by spike T1.6b: ADR-0005. Glide 6.0.4-alpha24, added in T3.2 |
 | SQL editor | CodeMirror 6 + `@codemirror/lang-sql` | fixed |
 | ER diagram (v1.0) | `@xyflow/react` + elkjs | elkjs is blocked by its license; see ADR-0002 |
 | Async runtime | tokio | fixed |
