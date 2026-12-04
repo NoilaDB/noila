@@ -1,0 +1,68 @@
+# cargo-deny configuration: licenses, security advisories, banned crates and sources.
+# Rules: docs/MASTER.md R2 (licenses), R5 (self-contained), §5 (stack).
+# Written against the cargo-deny 0.22 configuration reference.
+# It runs as part of `pnpm check` (wired in T1.2) and in CI (T1.7).
+
+[graph]
+# Only the platforms Noila ships on (MASTER.md §9.1).
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+all-features = true
+
+[advisories]
+# RustSec advisories. Vulnerabilities always fail the check.
+# An ignore entry needs a reason, an expiry date and a KNOWN_ISSUES.md entry.
+yanked = "deny"
+unmaintained = "workspace"
+unsound = "all"
+unused-ignored-advisory = "deny"
+ignore = []
+
+[licenses]
+# MASTER.md R2. A license not listed here fails the check: stop and ask the maintainer.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    # Allowed only when used unmodified, at file level (MASTER.md R2).
+    "MPL-2.0",
+]
+confidence-threshold = 0.93
+exceptions = []
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace crates depend on each other by path. This exemption covers only crates with `publish = false`.
+allow-wildcard-paths = true
+deny = [
+    # TLS is rustls only; OpenSSL would also be a system dependency (MASTER.md §5, R5).
+    { crate = "openssl", reason = "TLS is rustls only (MASTER.md §5, R5)" },
+    { crate = "openssl-sys", reason = "TLS is rustls only (MASTER.md §5, R5)" },
+    { crate = "openssl-src", reason = "TLS is rustls only (MASTER.md §5, R5)" },
+    { crate = "native-tls", reason = "TLS is rustls only (MASTER.md §5, R5)" },
+    # libmysqlclient is GPL and a system library (MASTER.md R2, R5).
+    { crate = "mysqlclient-sys", reason = "binds libmysqlclient, forbidden by MASTER.md R2" },
+    # The Linux keyring backend must be the pure-Rust Secret Service implementation (MASTER.md §5).
+    { crate = "libdbus-sys", reason = "keyring on Linux uses the pure-Rust Secret Service backend (MASTER.md §5)" },
+]
+
+[sources]
+# Crates come only from crates.io. Git dependencies need an ADR and an entry in allow-git.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

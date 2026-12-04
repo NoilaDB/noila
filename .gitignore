@@ -1,0 +1,41 @@
+# Rust build output
+target/
+
+# Node and pnpm
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+.eslintcache
+coverage/
+
+# Vite build output
+dist/
+dist-ssr/
+.vite/
+
+# Tauri generated files
+apps/desktop/src-tauri/gen/schemas/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Secrets never enter the repository (docs/MASTER.md R6).
+# The updater signing key is created and kept by the maintainer, outside this repository.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local editor and tool settings
+.claude/settings.local.json
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

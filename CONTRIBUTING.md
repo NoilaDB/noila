@@ -1,0 +1,69 @@
+# Contributing to Noila
+
+Thank you for your interest. Noila is pre-alpha. The roadmap and the architecture are fixed in [docs/MASTER.md](docs/MASTER.md), and current progress is in [docs/PROGRESS.md](docs/PROGRESS.md). Before starting anything larger than a small fix, open an issue and describe what you want to change.
+
+By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Ground rules
+
+These rules come from `docs/MASTER.md` §3 and apply to every contribution:
+
+- **Clean room.** Do not contribute code, icons, screenshots, UI text, documentation, layouts or color schemes taken from proprietary database tools. Do not reverse-engineer their binaries, file formats or network traffic. Build only from public documentation of the databases and libraries used.
+- **No vendor branding.** Do not add third-party logos, MySQL, MariaDB and PostgreSQL logos included. Use generic Lucide icons with text labels.
+- **Licenses.** Dependencies must use one of these licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, 0BSD, CC0-1.0, BSL-1.0, the Unicode licenses, or MPL-2.0 (unmodified, file-level). The following are never accepted:
+  - GPL, AGPL or LGPL code;
+  - `libmysqlclient` or Oracle connectors;
+  - OpenSSL or `native-tls`; TLS is rustls only.
+
+  Code copied from another project needs the maintainer's approval, a compatible license and an entry in [NOTICE](NOTICE).
+- **Self-contained.** Users install one artifact per operating system and nothing else. Do not add anything that needs a system library or runtime at run time.
+- **Secrets and privacy.** Passwords, API keys and private keys never appear in code, logs, error messages, commits or test fixtures. Do not add telemetry, analytics or crash upload.
+- **Tests and databases.** Tests connect only to database containers started by the test harness (label `noila-test`), never to any other server.
+- **Scope.** Features listed as out of scope in MASTER.md §4.3 are not accepted without a decision record approved by the maintainer.
+
+## Licensing of contributions
+
+Noila is licensed under the [Apache License 2.0](LICENSE). Under section 5 of that license, any contribution you submit is licensed under the same terms, unless you explicitly state otherwise.
+
+## Development setup
+
+The first development platform is Windows 11. You need:
+
+- Rust, stable toolchain, with the MSVC target (`x86_64-pc-windows-msvc`);
+- Visual Studio Build Tools with the "Desktop development with C++" workload and the Windows SDK;
+- the Microsoft Edge WebView2 Runtime (included in Windows 11);
+- Node.js, an LTS release, and pnpm;
+- Docker, for integration tests only. The finished app never needs Docker.
+
+The application workspace is created in Phase 1. From then on, these commands are available:
+
+| Command | What it does |
+|---|---|
+| `pnpm check` | Format check, clippy, Rust unit tests, ESLint, type check, Vitest, `cargo deny`, JS license check |
+| `pnpm check:int` | Integration tests against database containers (requires Docker) |
+| `pnpm tauri dev` | Runs the app in development mode |
+| `pnpm tauri build` | Builds the installer |
+
+Setup instructions for Linux and macOS will be added when CI builds on those platforms.
+
+## Making a change
+
+1. Fork the repository and create a branch from `main`.
+2. Keep the change focused on one thing. Add or update tests for every new or changed behavior.
+3. Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages. Allowed types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `ci`, `build`.
+4. Update `CHANGELOG.md`:
+   - for a user-visible change, add a line under `[Unreleased]`;
+   - for a change with no user-visible effect, add the trailer `Changelog: skip` to the commit message (the pull request label is `skip-changelog`).
+5. Add an entry to `KNOWN_ISSUES.md` for every limitation or untested case your change introduces.
+6. Make sure `pnpm check` passes, and `pnpm check:int` too if your change touches database code. Then open a pull request.
+
+Never make checks pass by deleting, skipping or weakening tests, or by loosening lint rules.
+
+## AI-assisted contributions
+
+Contributions written with AI tools are welcome. Name the tool in the pull request description and keep any attribution trailer the tool adds to commits. You are responsible for reviewing, understanding and testing everything you submit.
+
+## Reporting bugs and vulnerabilities
+
+- Bugs and feature ideas: open a GitHub issue. Include the Noila version, the operating system and the database server version.
+- Security vulnerabilities: do not open a public issue; follow [SECURITY.md](SECURITY.md).
