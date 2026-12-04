@@ -1,7 +1,7 @@
 # ADR-0012: Log file, redaction and the first IPC command
 - Status: accepted
 - Date: 2026-12-04
-- Amended: 2026-12-04, after the maintainer reported that "Open log folder" opened nothing. Windows now starts `explorer.exe` (see "Opening the folder").
+- Amended: 2026-12-04, after the maintainer reported that "Open log folder" opened nothing. Windows now starts `explorer.exe` (see "Opening the folder"). Its check in a normally started app is recorded under "What was verified".
 
 ## Context
 
@@ -83,11 +83,12 @@ Verified on 2026-12-04 on the maintainer's Windows 11 machine (details in the T1
 - `pnpm check` passes. The acceptance test `a_secret_logged_through_tracing_is_redacted_in_the_log_file` builds the plugin's logger with the same builder as the app (mock runtime, a file in a temporary folder), installs it as the global logger, logs four secrets with the `tracing` macros and finds none of them in the file, with each line in the expected format. With redaction removed from the formatter, this test and the rotation test fail.
 - With a 200-byte limit, the rotation test writes 40 lines and finds exactly five files, all redacted, with the newest lines in `noila.log`.
 - 10 unit tests of the rules in `redact.rs`, including text that must stay unchanged and the accepted over-redaction above.
-- `pnpm tauri dev` created `%LOCALAPPDATA%/dev.noiladb.noila/logs/noila.log` with the start-up lines; the release build wrote the same lines and no debug lines.
+- `pnpm tauri dev` wrote `noila.log` with the start-up lines; the release build wrote the same lines and no debug lines. These runs were started from the agent's tools, and their files appeared under the package folder of the agent's host app (`%LOCALAPPDATA%/Packages/<host app>/LocalCache/Local/dev.noiladb.noila/logs`), not in the real `%LOCALAPPDATA%/dev.noiladb.noila/logs`: Windows redirects the app-data writes of programs started from a packaged (MSIX) app. A normally started Noila writes to the real folder.
 - In the running dev app, the help menu opened and "Open log folder" reached the Rust command (its log line), which returned without error.
+- **"Open log folder" in a normally started app on Windows**, with `explorer.exe` (T1.5 check, 2026-12-04). The release build, rebuilt with the fix and started through File Explorer like a double-click, opened File Explorer on `%LOCALAPPDATA%/dev.noiladb.noila/logs`, on the second monitor, where File Explorer opens new windows on this machine. The maintainer confirmed that the log folder opened. Their earlier report that nothing opened came from a release build made before the fix.
+- With the first version (`open` crate), nothing opened, in the agent's session and in the maintainer's try. The "location unavailable" answer that File Explorer gave to the agent's sandboxed runs is most likely explained by the redirection above: the folder those runs created existed only in the host app's package folder.
 
 Not verified:
-- **That a File Explorer window shows the folder in a normally started app (KI-11).** With the first version (`open` crate), nothing opened, in the agent's session and in the maintainer's try. With `explorer.exe`, the dev app started outside the agent's sandbox (but with the administrator rights of the agent's session) opened File Explorer on the log folder: it appeared on the second monitor, where File Explorer opens new windows on this machine. From inside the sandbox, File Explorer answers with "location unavailable", so the sandboxed runs cannot show it. The maintainer checks it in a normally started app.
-- Linux and macOS, including their log paths and launchers.
+- Linux and macOS, including their log paths and launchers (KI-11).
 - Rotation at the real 5 MB size, and what happens to rotated files when two instances of the app write the same log.
 - What the user sees when the app database cannot be opened (KI-9): now logged, but no message is shown.

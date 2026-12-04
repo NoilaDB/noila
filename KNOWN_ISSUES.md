@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-04 (T1.5, pre-alpha).
+Last reviewed: 2026-12-04 (T1.5 check, pre-alpha).
 
 ## Open
 
@@ -60,11 +60,11 @@ Last reviewed: 2026-12-04 (T1.5, pre-alpha).
 - Detail: MASTER.md §7.6 asks for TypeScript types generated from Rust. The first command, `open_log_folder`, and the `CommandError` type are mirrored by hand in `apps/desktop/src/ipc/commands.ts` (ADR-0012), so a change on the Rust side is not caught by the type check.
 - Closed by: generated bindings, chosen in spike T1.6d (ADR-0007) and wired in after it.
 
-### KI-11: "Open log folder" is not yet confirmed in a normally started app
+### KI-11: "Open log folder" is not tested on Linux and macOS
 - Area: UI and platform
-- Since: 2026-12-04 (T1.5; updated in the T1.5 fix)
-- Detail: The first version opened nothing on Windows, as the maintainer reported. The fix starts `explorer.exe` with the folder (ADR-0012). It opened the log folder in a dev app started outside the agent's sandbox, but that app had the administrator rights of the agent's session, so a normally started app is not yet confirmed. On this machine, File Explorer opens new windows on the second monitor. Linux and macOS are not tested.
-- Closed by: the maintainer's check in a normally started app on Windows (list in `docs/PROGRESS.md`), then the Linux and macOS checks after CI exists (T1.7).
+- Since: 2026-12-04 (T1.5; updated in the T1.5 fix and the T1.5 check)
+- Detail: On Windows the command starts `explorer.exe` with the folder (ADR-0012); the maintainer confirmed in a normally started release build that the log folder opens. On Linux and macOS it uses the `open` crate (`xdg-open` and similar, `/usr/bin/open`), which has not been built or run there; the log paths on those systems are also unchecked.
+- Closed by: the Linux and macOS checks after CI exists (T1.7).
 
 ### KI-12: Log redaction recognizes only the usual shapes of secrets
 - Area: security (logs)

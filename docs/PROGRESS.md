@@ -9,8 +9,7 @@
   2. Agree with the maintainer on the order of the four spikes: a) `mysql_async` vs `sqlx` (ADR-0004), b) the data grid with 1,000,000 rows (ADR-0005), c) self-contained dependencies (ADR-0006), d) IPC type generation (ADR-0007, closes KI-10 once wired in).
   3. Spike a) needs MySQL and MariaDB test containers labeled `noila-test` (R3).
 - Waiting for the maintainer (does not block T1.6):
-  - the visual check of T1.3, list in the T1.3 entry below (KI-8);
-  - the check of "Open log folder" after the T1.5 fix (KI-11): start Noila normally, for example `pnpm tauri dev` in your own terminal or `target/release/noila.exe` from File Explorer (rebuild it first with `pnpm tauri build`); click the help button (?) in the status bar and choose "Open log folder". Expected: File Explorer shows `%LOCALAPPDATA%/dev.noiladb.noila/logs` with `noila.log` in it. On this machine File Explorer opens new windows on the second monitor. Also check that `noila.log` gets a new "Noila 0.0.0 starting" line: the maintainer's first try left no line in the log.
+  - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - After T1.6: Checkpoint B (MASTER.md §13).
 
 ## Blockers and questions for the maintainer
@@ -26,6 +25,7 @@
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - Notes for T1.7 (CI): CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub.
+- Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
 ## Human checkpoints
@@ -39,6 +39,16 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.5 check — "Open log folder" confirmed on Windows — 2026-12-04
+- Branch `docs/T1.5-open-log-folder-check`, merged into `main` locally with `git merge --squash` as one commit, `docs: record that Open log folder works on Windows`. Documentation only. CI not run: there is no remote until Checkpoint B.
+- Reported by the maintainer after the T1.5 fix: "Still nothing". Cause: the app they ran was `target/release/noila.exe` built at 18:21, before the fix was committed at 18:36, so it still had the first version (`open` crate).
+- Rebuilt the release binary with `pnpm tauri build` (18:44) and started it through File Explorer, as a double-click does (parent process `explorer.exe`). The agent chose "Open log folder" in the help menu; a File Explorer window on `C:/Users/…/AppData/Local/dev.noiladb.noila/logs` then appeared on the second monitor (window list; it was not yet listed two seconds after the click). The maintainer reported: "Log papka ochildi" (the log folder opened).
+- Found on the way: the agent's earlier runs wrote their log and app database under the package folder of the agent's host app (`%LOCALAPPDATA%/Packages/<host app>/LocalCache/…`), because Windows redirects app-data writes of programs started from a packaged app. Corrections to earlier entries: the T1.5 fix entry says the maintainer's try "left no line in `noila.log`"; the log the agent read was the redirected one, so this showed nothing about the maintainer's try. The "location unavailable" answer from File Explorer to the sandboxed runs most likely had the same cause. Recorded in ADR-0012 and under "Other notes".
+- `pnpm check`: PASS for rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest (11 files, 104 tests), js licenses (273 npm packages) and r1 names (105 text files); exit code 0.
+- Not verified: Linux and macOS (KI-11, narrowed to them).
+- Known issues: KI-11 narrowed to Linux and macOS.
+- Files: `CHANGELOG.md` (the help menu line), `KNOWN_ISSUES.md`, `docs/adr/0012-logging.md`, this file.
+
 ### T1.5 fix — "Open log folder" on Windows — 2026-12-04
 - Branch `fix/T1.5-open-log-folder`, merged into `main` locally with `git merge --squash` as one commit, `fix: open the log folder with explorer.exe on Windows`. CI not run: there is no remote until Checkpoint B.
 - Reported by the maintainer: "Status bar'dagi belgi orqali open log folderga bosganimda hech narsa ochilmayapti" (clicking "Open log folder" in the status bar opens nothing). Their try left no line in `noila.log` (the last lines were the agent's runs), so how that app was started is not known.
