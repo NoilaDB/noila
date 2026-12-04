@@ -1,0 +1,127 @@
+# ADR-0001: Technology stack
+- Status: proposed (to be accepted by the maintainer at Checkpoint A)
+- Date: 2026-12-04
+
+## Context
+
+Noila is one native desktop GUI application (MASTER.md §1), for Windows 11 first, then Linux, then macOS. The stack itself is fixed by MASTER.md §5. This ADR records:
+- that stack and the reasons behind it;
+- the parts still open, which are decided by spikes;
+- the toolchain choice;
+- the version policy.
+
+Constraints that shape the stack:
+
+- **R5, self-contained:** exactly one installed artifact per OS. No runtimes, no database client libraries, no OpenSSL, nothing else to install.
+- **R2, licenses:** permissive licenses only (ADR-0002).
+- **R6 and §7.6, privacy:** secrets and all network I/O stay in the native process. The UI has no network access.
+- **§8, AI safety:** a policy engine must classify SQL with a real parser before anything the model proposes can run.
+- **§11.5, budgets:**
+  - cold start under 2 s;
+  - Windows installer under 30 MB;
+  - idle memory under 250 MB;
+  - smooth scrolling over 1,000,000 rows;
+  - keyboard navigation and accessible labels.
+
+## Options considered
+
+**Application shell**
+- **Tauri 2** (chosen by §5): a Rust backend plus the system webview: WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS. Its IPC is permission-based ("capabilities"). It ships plugins for updates, dialogs and window state, and bundles NSIS, AppImage, .deb, .rpm and .dmg installers. License: Apache-2.0 OR MIT.
+- **Electron**: rejected. Each installer carries its own Chromium and Node.js runtime, which works against the 30 MB installer budget. It also puts a JavaScript runtime with file and network access next to the secrets.
+- **Qt**: rejected. Its open-source editions are LGPL or GPL, which R2 excludes.
+- **Pure-Rust GUI toolkits**: rejected. They avoid a webview, but the SQL editor (CodeMirror 6) and the virtualized data grid would have to be built from scratch.
+- **One native UI toolkit per OS**: rejected. Three UI codebases are not feasible for a one-maintainer project.
+
+**MySQL and MariaDB driver**
+- **`mysql_async`** (proposed by §5): pure Rust, with rustls support. It is confirmed or replaced by spike T1.6a (ADR-0004).
+- **`sqlx`**: compared in T1.6a. Its compile-time-checked queries target known schemas, while a database client runs arbitrary SQL with result shapes unknown in advance. The spike measures dynamic result sets, multiple result sets and cancellation.
+- **Bindings to `libmysqlclient`**: excluded. The library is GPL (R2) and a system library (R5).
+
+**Data grid**
+- **Glide Data Grid** (canvas-based) versus **TanStack Table plus TanStack Virtual** (DOM-based). Spike T1.6b decides, with 1,000,000 synthetic rows on the current React version (ADR-0005).
+
+**IPC type generation**
+- **`specta`** (with `tauri-specta`) versus **`ts-rs`**. Spike T1.6d decides (ADR-0007).
+- Input for the spike, not a decision. Observed on 2026-12-04:
+  - the Tauri 2 line of `specta` and `tauri-specta` is still at release candidates (2.0.0-rc.28 and 2.0.0-rc.29), and their latest stable releases are 1.x;
+  - the latest `ts-rs` is 12.0.1, a stable release.
+
+**TLS**
+- **rustls with the `ring` provider** (preferred by §5).
+- The other rustls provider, **`aws-lc-rs`**, is not preferred.
+- The source of trusted root certificates is still open: the operating system's trust store, or a bundled list. Licensing makes this a real choice (ADR-0002). It is decided in spike T1.6c and in T2.3.
+
+**AI provider adapters**
+- Hand-written adapters on `reqwest`, or wrappers around the `genai` crate. Decided in T5.1.
+
+## Decision
+
+The stack is MASTER.md §5, unchanged:
+
+| Layer | Choice | Status |
+|---|---|---|
+| Shell | Tauri 2 with plugins: updater, dialog, log, process, opener, window-state | fixed |
+| Frontend | React + TypeScript (strict) + Vite, pnpm workspace | fixed |
+| UI | Tailwind CSS + shadcn/ui (Radix) + Lucide | fixed |
+| State | Zustand (UI state) + TanStack Query (IPC data) | fixed |
+| i18n | i18next | fixed |
+| Data grid | Glide Data Grid; fallback TanStack Table + TanStack Virtual (decided by spike T1.6b) | open: ADR-0005 |
+| SQL editor | CodeMirror 6 + `@codemirror/lang-sql` | fixed |
+| ER diagram (v1.0) | `@xyflow/react` + elkjs | elkjs is blocked by its license; see ADR-0002 |
+| Async runtime | tokio | fixed |
+| MySQL/MariaDB | `mysql_async` (confirmed or replaced by spike T1.6a) | open: ADR-0004 |
+| PostgreSQL (v0.7) | `tokio-postgres` + `deadpool-postgres` | fixed |
+| TLS | rustls everywhere, `ring` provider preferred. No OpenSSL, no native-tls. | fixed; the root certificate source is decided in T1.6c and T2.3 |
+| App storage | `rusqlite` with the `bundled` feature | fixed |
+| SQL parsing | `sqlparser` | fixed |
+| SSH | `russh` | fixed |
+| Credentials | `keyring` (Linux: pure-Rust Secret Service backend, not libdbus) + encrypted vault fallback | backend confirmed by spike T1.6c (ADR-0006) |
+| HTTP for AI | `reqwest` with rustls, default features off | fixed |
+| AI | our own `LlmProvider` trait; adapters hand-written on `reqwest` or wrapping the `genai` crate (decide in T5.1) | open: T5.1 |
+| IPC types | generated from Rust (`specta` or `ts-rs`, ADR-0007). Never hand-written twice. | open: ADR-0007 (spike T1.6d) |
+| Rust tests | `cargo test`, `testcontainers` | fixed |
+| Frontend tests | Vitest + Testing Library; WebDriver smoke tests through `tauri-driver` (Windows, Linux) | fixed |
+| Lint and audit | rustfmt, clippy, ESLint, Prettier, `cargo deny`, JS license checker | fixed |
+| CI | GitHub Actions; release through `tauri-apps/tauri-action` | fixed |
+
+**Toolchain**
+
+- **Rust:** the stable channel, with the MSVC toolchain on Windows. T1.1 pins the exact version in `rust-toolchain.toml`. On 2026-12-04 the current stable release is 1.100.1.
+- **Node.js:** proposed line v26 "Lithium".
+  - v26 has been the active LTS line since 2026-10-28. It moves to maintenance on 2027-10-20 and reaches end of life on 2029-04-30.
+  - v24 "Krypton" has been in maintenance since 2026-10-20 and reaches end of life on 2028-04-30.
+  - T1.1 pins the line in `package.json` (`engines`).
+  - Upgrading the maintainer's machine, which has v24.14.1, is the maintainer's decision at Checkpoint A. If the maintainer keeps v24, this ADR is amended to v24 before T1.1.
+- **pnpm:** T1.1 pins the exact version in the `packageManager` field of `package.json`. Node 25 and later no longer bundle Corepack, so pnpm is installed on its own. The install method is the maintainer's choice; options are listed in `docs/PROGRESS.md` under T0.1.
+
+**Version policy (§5)**
+
+- The task that adds a dependency pins its exact current stable version and adds a row to the table below.
+- No major upgrade without an ADR.
+- `Cargo.lock` and `pnpm-lock.yaml` are committed.
+- §5 asks for stable versions. A pre-release version (alpha, beta, release candidate) is an exception: it needs the maintainer's approval, recorded in the ADR that chooses it (MASTER.md §0).
+
+**Pinned versions**
+
+No dependency has been added yet. The first rows are added by T1.1.
+
+| Component | Version | Added in task |
+|---|---|---|
+
+## Consequences
+
+- One Rust process owns all I/O, secrets and safety policy. The webview is presentation only (see `docs/ARCHITECTURE.md`).
+- The three platform webviews are different engines: Chromium-based WebView2, WebKitGTK and WKWebView. The UI needs tests on each platform, and some CSS and JavaScript behavior can differ.
+- On Linux, WebKitGTK is a system library with LGPL-licensed parts, which raises a distribution question (ADR-0002).
+- Windows 11 includes WebView2. The installer also embeds the WebView2 bootstrapper for machines without it (MASTER.md §9.1).
+- Two languages, Rust and TypeScript, meet at the IPC boundary. Types are generated from Rust, so the contract cannot drift.
+- Spikes T1.6a to T1.6d can replace `mysql_async`, the grid component or the type generator, or change the keyring backend. Each replacement gets a new ADR that supersedes the matching row here.
+
+## What was verified, and what was not
+
+- Verified on 2026-12-04, in the agent session:
+  - the declared license and latest version of the §5 libraries and tools tabled in ADR-0002, from the crates.io API, the npm registry and the GitHub API. Not included: toolchain components (rustfmt, clippy), `cargo-deny` itself, and tools not chosen yet (the JavaScript license checker);
+  - the Node.js release schedule, from `nodejs/Release` `schedule.json`;
+  - the release status of `specta` and `tauri-specta` on crates.io;
+  - the current Rust stable release, with `rustup check`.
+- Not verified: nothing has been built. None of the reasons above about size, speed, memory or compatibility has been measured for Noila. Spikes T1.6a to T1.6d and the performance task T3.7 measure them and record the numbers in `docs/perf.md`.

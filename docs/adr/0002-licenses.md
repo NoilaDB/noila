@@ -1,0 +1,152 @@
+# ADR-0002: Licenses
+- Status: proposed (to be accepted by the maintainer at Checkpoint A)
+- Date: 2026-12-04
+
+## Context
+
+MASTER.md §1 fixes the project license, and R2 fixes the licenses dependencies may use. A desktop application ships binaries: Rust crates are statically linked into the executable, and the JavaScript bundle is embedded. So the license of everything inside the installer matters, not only that of our own source.
+
+The repository also contains texts taken from outside sources: the license text and the code of conduct. This ADR records:
+- the project license;
+- the dependency rules and how they are enforced;
+- the choices made for those outside texts in T0.3;
+- the conflicts found so far.
+
+## Options considered
+
+- **Project license:** Apache-2.0, fixed by MASTER.md §1. It is permissive, it includes a patent grant, and it is compatible with every license on the allowlist.
+- **Enforcement:** `cargo deny` for Rust, plus a JavaScript license checker (chosen in T1.2). Both run in `pnpm check` and in CI.
+- **Code of conduct text:** Contributor Covenant 2.1 or 3.0.
+  - Version 3.0's own text says it is licensed under CC BY-SA 4.0, a share-alike license.
+  - Version 2.1 is the most widely adopted version.
+- **Licenses outside the allowlist** (see "Known conflicts"):
+  - grant a per-package exception;
+  - replace the package;
+  - or defer the decision to the task that needs the package.
+
+## Decision
+
+1. **Project license.**
+   - Noila is licensed under Apache-2.0. The copyright holder is Erkin Pardayev (`NOTICE`).
+   - Contributions come in under the same license (Apache-2.0 section 5). There is no contributor license agreement.
+2. **Allowed dependency licenses** (SPDX), from R2:
+   - `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `0BSD`, `CC0-1.0`, `BSL-1.0`;
+   - the Unicode licenses: `Unicode-3.0` and `Unicode-DFS-2016`;
+   - `MPL-2.0`, only unmodified and used at file level.
+
+   Anything else means stop and ask the maintainer. An approval is recorded in an ADR and as an exception that is scoped to that one package, in `deny.toml` or in the JavaScript checker's configuration.
+3. **Never allowed:**
+   - GPL, AGPL or LGPL code;
+   - `libmysqlclient`;
+   - Oracle connectors;
+   - OpenSSL or `native-tls`. These are also excluded by R5, because they are system libraries.
+4. **Enforcement.**
+   - `deny.toml` (written in T0.3):
+     - its allowlist is exactly item 2;
+     - it bans `openssl`, `openssl-sys`, `openssl-src`, `native-tls`, `mysqlclient-sys` and `libdbus-sys`;
+     - it allows only crates.io as a source;
+     - it denies yanked crates and unsound crates anywhere in the tree;
+     - it reports unmaintained crates that the workspace depends on directly (`unmaintained = "workspace"`, the cargo-deny default). Making this stricter is reconsidered in T1.2, once the real dependency tree is known.
+   - The JavaScript license checker uses the same allowlist (T1.2).
+   - Both checks fail `pnpm check` and CI.
+5. **Copied code:** needs the maintainer's approval, a compatible license, and an entry in `NOTICE`.
+6. **Texts from outside sources** (T0.3):
+   - `LICENSE` is the Apache License 2.0, verbatim, from GitHub's license API. The bracketed fields in its appendix belong to the official text; they show how to apply the license to a file. The project's own copyright line is in `NOTICE`.
+   - `CODE_OF_CONDUCT.md` is Contributor Covenant 2.1, chosen over 3.0 because 2.1 is the most widely adopted version and 3.0 carries a share-alike license. Its source is the official repository, `EthicalSource/contributor_covenant`. Only the contact address was filled in, and the original attribution section is kept. The maintainer may switch to 3.0.
+   - The license of the 2.1 text could not be confirmed from a primary source. Its text, its repository's README and its FAQ state no license. The repository's `LICENSE.md` is the Hippocratic License 3.0, and it was not established whether that file covers the code of conduct texts.
+7. **Components the spec requires that are neither crates nor npm packages.** These are not dependency licenses in the R2 sense; the open questions about them are listed under "Known conflicts":
+   - **WebView2 bootstrapper (Windows):** embedded in the installer (MASTER.md §9.1, `embedBootstrapper`). It is Microsoft software, distributed under Microsoft's terms.
+   - **Microsoft C runtime (Windows):** statically linked (§9.1). It comes with the MSVC toolchain, under Microsoft's terms.
+   - **WebKitGTK (Linux):** Tauri's webview on Linux. It is a system library, and parts of it are LGPL-licensed. Our code links to it dynamically at run time and contains no LGPL code. Whether the AppImage bundles the WebKitGTK libraries, and therefore redistributes them, is checked in T1.8, which builds the first AppImage.
+   - **WKWebView (macOS):** part of the operating system; never redistributed.
+
+## Known conflicts (need a maintainer decision)
+
+| Item | Where it comes from | License (declared, 2026-12-04) | Problem | Options |
+|---|---|---|---|---|
+| `elkjs` 0.12.2 | MASTER.md §5, ER diagram layout (v1.0, T10.2) | `EPL-2.0 OR GPL-3.0-or-later` | Neither license is in R2. GPL is forbidden outright. | (a) Approve EPL-2.0 for `elkjs` alone, unmodified. (b) Replace it with an allowed layout library, for example `@dagrejs/dagre` 3.1.4 (MIT); this changes §5 through §10.6. (c) Decide at T10.2, when the choice can be tested against "layout handles 200 tables". |
+| `webpki-roots` 1.0.12 | Not named in the spec. It is a bundled list of trusted root certificates for rustls. | `CDLA-Permissive-2.0` | Not in R2. | Prefer the operating system's trust store, through `rustls-platform-verifier` (MIT OR Apache-2.0) or `rustls-native-certs` (Apache-2.0 OR ISC OR MIT). Spike T1.6c confirms the feature flags of the chosen crates. If a needed crate cannot avoid `webpki-roots`, stop and ask. From T1.2, `cargo deny` fails if it appears. |
+| WebKitGTK inside the AppImage | §9.1, Linux AppImage | LGPL parts | Not our code, but possibly redistributed inside our artifact. | Check the contents of the first AppImage in T1.8, and decide before T1.8 is merged. |
+| WebView2 bootstrapper and the static C runtime | §9.1, Windows installer | Microsoft terms | Required by the spec, but outside the R2 list. | Confirm that they are accepted as platform components required by the spec. Mention them in `NOTICE` if their terms require it (not yet reviewed). |
+
+## License survey
+
+These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.
+
+| Rust crate | Version | License | Allowed |
+|---|---|---|---|
+| tauri | 2.13.0 | Apache-2.0 OR MIT | yes |
+| tauri-plugin-updater, -dialog, -log, -process, -opener, -window-state | 2.14.1, 2.9.0, 2.10.2, 2.4.0, 2.7.3, 2.5.1 | Apache-2.0 OR MIT | yes |
+| tokio | 1.54.1 | MIT | yes |
+| mysql_async | 0.37.1 | MIT OR Apache-2.0 | yes |
+| sqlx (spike candidate) | 0.9.1 | MIT OR Apache-2.0 | yes |
+| tokio-postgres | 0.7.19 | MIT OR Apache-2.0 | yes |
+| deadpool-postgres | 0.15.0 | MIT OR Apache-2.0 | yes |
+| rustls | 0.23.48 | Apache-2.0 OR ISC OR MIT | yes |
+| ring | 0.17.14 | Apache-2.0 AND ISC | yes (both are allowed) |
+| aws-lc-rs (not preferred) | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | yes |
+| rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | yes |
+| rustls-native-certs | 0.8.5 | Apache-2.0 OR ISC OR MIT | yes |
+| webpki-roots | 1.0.12 | CDLA-Permissive-2.0 | **no** |
+| rusqlite | 0.43.0 | MIT | yes |
+| libsqlite3-sys | 0.40.0 | MIT | yes |
+| sqlparser | 0.64.0 | Apache-2.0 | yes |
+| russh | 0.65.4 | Apache-2.0 | yes |
+| keyring | 4.2.0 | MIT OR Apache-2.0 | yes |
+| argon2 | 0.6.0 | MIT OR Apache-2.0 | yes |
+| chacha20poly1305 | 0.11.0 | Apache-2.0 OR MIT | yes |
+| reqwest | 0.13.5 | MIT OR Apache-2.0 | yes |
+| genai (T5.1 candidate) | 0.7.7 | MIT OR Apache-2.0 | yes |
+| specta / tauri-specta (latest stable) | 1.0.5 / 1.0.2 | MIT | yes |
+| ts-rs | 12.0.1 | MIT | yes |
+| testcontainers | 0.28.0 | MIT OR Apache-2.0 | yes |
+| tracing, tracing-subscriber, tracing-appender | 0.1.44, 0.3.23, 0.2.5 | MIT | yes |
+| thiserror | 2.0.21 | MIT OR Apache-2.0 | yes |
+| async-trait | 0.1.92 | MIT OR Apache-2.0 | yes |
+| tauri-driver (WebDriver test tool, not shipped) | 2.2.0 | Apache-2.0 OR MIT | yes |
+
+| npm package | Version | License | Allowed |
+|---|---|---|---|
+| react, react-dom | 19.3.1 | MIT | yes |
+| typescript | 7.0.2 | Apache-2.0 | yes |
+| vite | 8.4.1 | MIT | yes |
+| @tauri-apps/api, @tauri-apps/cli | 2.13.0 | Apache-2.0 OR MIT | yes |
+| tailwindcss | 4.3.5 | MIT | yes |
+| @radix-ui/react-dialog (sample of Radix, used by shadcn/ui) | 1.3.1 | MIT | yes |
+| lucide-react | 1.87.0 | ISC | yes |
+| zustand | 5.1.0 | MIT | yes |
+| @tanstack/react-query | 5.108.4 | MIT | yes |
+| i18next, react-i18next | 27.2.10, 18.0.3 | MIT | yes |
+| @glideapps/glide-data-grid | 6.0.3 | MIT | yes |
+| @tanstack/react-table, @tanstack/react-virtual | 9.3.1, 3.14.32 | MIT | yes |
+| codemirror, @codemirror/lang-sql | 6.0.2, 6.10.0 | MIT | yes |
+| @xyflow/react | 13.0.3 | MIT | yes |
+| elkjs | 0.12.2 | EPL-2.0 OR GPL-3.0-or-later | **no** |
+| @dagrejs/dagre (possible replacement) | 3.1.4 | MIT | yes |
+| vitest, @testing-library/react | 5.1.2, 16.3.3 | MIT | yes |
+| eslint, prettier | 10.16.0, 3.10.2 | MIT | yes |
+
+The release action `tauri-apps/tauri-action` runs in CI and is not shipped. Its repository license is MIT; latest release `action-v1.0.0` (2026-06-29).
+
+shadcn/ui is not an npm dependency: its components are copied into the source tree by its CLI. The license of the copied code is checked in T1.3, when the first component is added; it needs a `NOTICE` entry under item 5.
+
+## Consequences
+
+- Every dependency added from T1.1 onward passes `cargo deny` or the JavaScript checker, or the task stops for a maintainer decision.
+- The ER diagram task (T10.2) cannot use `elkjs` as the spec names it until the conflict above is resolved.
+- Root certificate handling must avoid `webpki-roots`, unless the maintainer approves its license.
+- Linux distribution needs a decision about WebKitGTK before the release pipeline (T1.8) is merged.
+
+## What was verified, and what was not
+
+- Verified on 2026-12-04, in the agent session:
+  - the declared licenses of the latest stable releases in the tables above, from the crates.io API and the npm registry (`npm view`), and the repository license of `tauri-apps/tauri-action`, from the GitHub API;
+  - that `deny.toml` parses, and that every key in it is in the cargo-deny 0.22 configuration reference (T0.3);
+  - the Contributor Covenant license statements described in item 6.
+- Not verified:
+  - Declared metadata can differ from the actual license files; the license files were not read.
+  - Transitive dependencies were not surveyed, because there is no lock file yet. `cargo deny` and the JavaScript checker do this from T1.2.
+  - The JavaScript checker has not been chosen.
+  - Microsoft's terms for WebView2 and the C runtime were not reviewed.
+  - The license of the shadcn/ui component code was not checked.
+  - The contents of a Tauri AppImage were not checked.

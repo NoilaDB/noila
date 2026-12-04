@@ -1,0 +1,222 @@
+# Architecture
+
+This document explains how Noila's parts fit together. The rules themselves are in [MASTER.md](MASTER.md); where this document and MASTER.md disagree, MASTER.md wins. Decisions and their reasons are in [adr/](adr/).
+
+Status (2026-12-04): this is the design. Nothing is implemented yet; application code starts in Phase 1. Points marked "proposed" are decided in the task named next to them.
+
+## 1. Overview and trust boundaries
+
+Noila is one native desktop process. A Rust core owns everything that touches the outside world: database connections, SSH tunnels, AI providers, secrets, app storage, logs and updates. A webview renders the React user interface. The webview loads from assets embedded in the binary and has no network, file system or shell access. It talks to the Rust core only through typed IPC.
+
+```
+ +----------------------------------------------------------------------------+
+ |  Noila process                                                             |
+ |                                                                            |
+ |   Webview: React UI (apps/desktop/src)                                     |
+ |   - embedded assets, strict CSP, no network, no file system, no shell      |
+ |        |  typed commands, Channels (MASTER.md §7.6)        ^ events,       |
+ |        v                                                    | chunks       |
+ |   Tauri app crate (apps/desktop/src-tauri)                                 |
+ |   - command layer, session manager, IPC type export, updater, logging     |
+ |        |                                                                   |
+ |        v                                                                   |
+ |   Workspace crates: core, driver-mysql, driver-postgres, ssh, secrets,    |
+ |                     storage, ai (providers, tools, policy, audit), transfer|
+ +--------+----------------+------------------+----------------+-------------+
+          |                |                  |                |
+          | TLS or SSH     | HTTPS (rustls)   | HTTPS          | local only
+          v                v                  v                v
+   Database servers   AI endpoints       GitHub Releases   OS credential store,
+   (user-configured)  (user-configured)  (update check)    app-data SQLite, log dir
+```
+
+Trust boundaries:
+
+| Boundary | What crosses it | Trust |
+|---|---|---|
+| Webview to Rust core | Typed commands and their results; streamed chunks | The UI is treated as untrusted input to the core. It holds no secrets and cannot reach the network. |
+| Core to database servers | SQL and results | Results are untrusted data: they are rendered safely and, for the AI, delimited as data. |
+| Core to AI providers | Prompts, schema, allowed data, tool calls | Model output is untrusted. The policy engine decides what runs (R8). |
+| Core to GitHub | The update manifest (`latest.json`) and the update artifacts | Artifacts are accepted only with a valid signature from the embedded public key. The manifest itself is not signed: it is treated as untrusted, and its release notes are rendered without raw HTML. |
+| Core to the OS | Credentials, files in the app-data and log directories | Trusted, but a compromised user account is out of scope (section 6). |
+
+## 2. Components
+
+The repository layout is MASTER.md §6.
+
+| Component | Responsibility | Key libraries (stack: ADR-0001; licenses: ADR-0002) |
+|---|---|---|
+| `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
+| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. | Tauri 2 and its plugins |
+| `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
+| `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version | `mysql_async` (ADR-0004), rustls |
+| `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
+| `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9) | `russh` |
+| `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8) | `keyring`, `argon2`, `chacha20poly1305` |
+| `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7) | `rusqlite` (`bundled`) |
+| `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
+| `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
+| `crates/test-support` | Test containers labeled `noila-test`, the `noila_fixture` seed, the 1,000,000-row generator, `MockProvider` (a development dependency only) | `testcontainers` |
+
+Dependency rules, from MASTER.md:
+
+- Driver crates are the only place for engine-specific SQL (§7.1); T7.3 enforces this with a lint or a test.
+- Secrets live only in the OS credential store or the encrypted vault, through `crates/secrets` (R6, §7.8). No other crate stores them.
+
+Proposed rules, decided and recorded in an ADR in T2.1 (sessions and tunnels) and T5.1 (AI tools):
+
+- `core` depends on no other workspace crate, and driver crates depend only on `core`.
+- The session manager in the app crate opens the SSH tunnel and hands the driver a dial address on `127.0.0.1`, so the driver never knows about SSH. `ConnectionConfig` then has to carry the dial address and the TLS server name separately, so TLS identity checks still use the real server host name through a tunnel.
+- The tools live in `crates/ai` (§6), and the policy engine classifies SQL with the connection's `SqlDialect` from `core`. Executing a tool call goes through an interface implemented by the app layer (section 3.4), so model-facing code cannot reach a database session without passing the policy engine.
+
+## 3. Data flows
+
+### 3.1 Connect
+
+1. The UI calls `connect(connection_id)`.
+2. `storage` loads the connection configuration, which contains no secrets.
+3. `secrets` resolves the password, key or passphrase by ID.
+4. If the connection uses SSH, `ssh` opens the tunnel. It verifies the host key: an unknown key shows its fingerprint and asks once; a changed key blocks.
+5. The driver connects with `utf8mb4` and the configured TLS mode, then reads `ServerInfo`: flavor, version and session time zone.
+6. The session manager registers a metadata session (§7.2) and returns a session handle and `ServerInfo` to the UI.
+
+Failures come back as structured errors (§7.6).
+
+### 3.2 Query execution and streaming
+
+1. Each tab has its own user session (§7.2). The UI calls `execute(session, sql, options, channel)`.
+2. The driver streams rows into a `ResultSink`, which sends chunks (default 1,000 rows) over the Tauri `Channel`.
+   - The row limit defaults to 1,000, with "load more", and is configurable.
+   - The grid requests windows of rows, so the webview never holds an unbounded result (§7.3).
+3. Transport rules (§7.3):
+   - integers beyond 2^53 and all decimals travel as strings;
+   - binary values travel as their length plus a preview, and the full value is fetched on demand.
+4. Cancel goes through a separate command that uses the session's `CancelHandle`. MySQL and MariaDB run `KILL QUERY` from a side connection; PostgreSQL uses its cancel token. Statement timeouts follow §7.4.
+5. A dropped connection marks the session dead and offers to reconnect. Statements are never replayed silently.
+
+### 3.3 Editing data in the grid
+
+1. Edits are staged in the UI and visibly marked.
+2. Rust generates the SQL through the dialect and shows it as a preview.
+3. Apply runs every staged statement in one transaction. Each statement must affect exactly one row; otherwise the whole Apply rolls back and reports which statement failed (T3.4).
+4. Editing requires a primary key or a NOT NULL unique key. Without one, the table is read-only, with an explanation (§7.5).
+
+### 3.4 AI assistant tool call
+
+```
+user message
+   -> app layer builds the request:
+        system prompt from crates/ai/prompts
+        + schema and data allowed by the connection's privacy level (MASTER.md §8.6)
+        + masking applied in Rust
+   -> LlmProvider.chat_stream (HTTPS from Rust; the key never reaches the webview)
+   -> the model proposes a tool call, for example run_query("...")
+   -> policy engine: parse with sqlparser in the connection's dialect
+        -> class: Read | Write | Ddl | Dcl | Destructive | Unknown
+           (a parse failure is Unknown and is treated as Write; multi-statement input takes the most dangerous class)
+   -> mode rules (MASTER.md §8.2): run | ask for confirmation | refuse
+        -> confirmation dialog: exact SQL, class, connection and database, estimated affected rows, risk notes
+   -> execution:
+        reads inside START TRANSACTION READ ONLY (or a PostgreSQL read-only transaction), with a statement timeout
+        row cap (default 200) and byte cap on what is returned to the model
+   -> result -> masking -> delimited as untrusted data -> back to the model
+   -> exactly one audit row for every executed tool call (§8.7)
+```
+
+Invariants (R8):
+- The model never decides what may run.
+- Destructive statements always need confirmation, in every mode.
+- AUTO mode is unavailable on connections tagged as production.
+- Only the user changes the mode, in the UI. The model has no tool that changes the mode, the limits or the privacy settings.
+
+### 3.5 Update check
+
+1. Shortly after startup and once a day (unless the user turned this off), or on "Check for updates", the core fetches `latest.json` from the GitHub endpoint.
+2. If a newer version exists, the UI shows its version, date and sanitized release notes.
+3. After the user clicks, the core downloads the artifact, verifies its signature against the embedded public key, installs it and restarts.
+4. A failed verification aborts the update and is logged (ADR-0003).
+
+## 4. IPC contract (MASTER.md §7.6)
+
+- **Typed commands.** Every command is a typed Tauri command. TypeScript types are generated from the Rust types (ADR-0007), never written by hand a second time.
+- **Structured errors.** Errors have the shape `{ code, message, detail?, serverCode?, position? }`; never a bare string. Error messages never contain secrets.
+- **Streaming.** Large results use Tauri `Channel`s in chunks (section 3.2).
+- **Least privilege.** The webview is granted only the plugin permissions it needs:
+  - native open and save dialogs;
+  - the updater;
+  - restarting the app after an update;
+  - opening links in the system browser;
+  - window-state persistence;
+  - logging.
+
+  It gets no shell access, and no file access beyond the dialogs.
+- **Strict CSP.** No remote scripts and no network access from the webview. All network I/O happens in Rust.
+- **Secrets.** A secret crosses IPC once, from the UI to the command that stores it in `crates/secrets`. Reads return only whether a secret is set, never its value. The same applies to AI provider keys (T5.3).
+- **Sanitized Markdown.** Markdown shown in the UI (AI output, release notes) is rendered without raw HTML. Links open in the system browser.
+- **Native feel (§4.1).** No HTTP server and no port serves the UI. The browser context menu, reload, back and forward, zoom shortcuts and drag-and-drop navigation are disabled. The app provides its own context menus and keyboard shortcuts.
+
+## 5. Storage, secrets, logs and network
+
+- **App storage:** one SQLite file in the OS app-data directory. Migrations are forward-only and tested from every earlier schema version. Secrets are referenced by ID only (§7.7).
+- **Secrets:** the OS credential store comes first: Windows Credential Manager, macOS Keychain, or Secret Service on Linux through a pure-Rust backend. If none is available, an encrypted vault is used (Argon2id and XChaCha20-Poly1305), unlocked by a master password. There is never a plaintext fallback (§7.8).
+- **Logs:** `tracing` writes to rotating files in the app log directory. A redaction layer removes secrets. SQL text is logged only at debug level, and never with parameter values that could be credentials (§7.10).
+- **Network:** the app connects only to the databases the user configured, the AI endpoints the user configured, and the GitHub update endpoint. There is no telemetry (R6).
+- **Listeners:** the only listener is the SSH tunnel forwarder: `127.0.0.1`, an ephemeral port, closed with its session (§4.1).
+
+## 6. Threat model summary
+
+Assets:
+- database credentials and SSH keys;
+- AI provider keys;
+- database contents;
+- the integrity of the user's databases;
+- the integrity of the installed application;
+- the user's control over what is sent to AI providers.
+
+| Threat | Main mitigations | Spec |
+|---|---|---|
+| Hostile content in a database (rows, comments, identifiers) injects script into the webview | UI rendering without raw HTML; sanitized Markdown; strict CSP; the webview has no network, file or shell capability | §7.6 |
+| Prompt injection through database content or tool results; malicious or wrong model output | The policy engine decides, not the model. Parse failures count as writes. Destructive statements are always confirmed. AUTO is blocked on production. No tools change modes or limits. Reads run in read-only transactions, so the database also refuses writes. An injection test suite (T6.2) covers this. | R8, §8.3, §8.5 |
+| Sensitive data sent to an AI provider | Per-connection privacy level; column masking in Rust before any provider call, with tests proving masked values never leave; a "local provider only" flag; a preview of what will be sent | §8.6 |
+| Secrets read from a lost or stolen machine | Secrets live only in the OS credential store or the encrypted vault; never in SQLite, config files or logs | R6, §7.8 |
+| Secrets leaking through logs, errors, IPC or the webview | Log redaction; structured errors without secrets; keys never sent to the webview; no crash upload; a secret-leak scan in T6.4 | R6, §7.10 |
+| Network attacker between the app and a database, AI endpoint or GitHub | rustls with verifying TLS modes; SSH host key verification (an unknown key asks once, a changed key blocks); HTTPS for AI and updates | §7.9, T2.3, T2.6 |
+| A forged or malicious update | Signed update artifacts verified with the embedded public key; the private key exists only offline and in a protected CI environment; drafts are tested before publishing | §9.2, §9.3 |
+| A compromised dependency or CI action | `cargo deny` (advisories, licenses, bans) and the JavaScript license checker; committed lock files; actions pinned by SHA; minimal CI permissions | R2, §9.3 |
+| The user damages a production database by mistake | Production tag and banner; confirmations; staged edits with an SQL preview; one-transaction Apply with one-row checks; no silent replay after a reconnect | §4.1, §7.2, §8.2, T3.4 |
+| Development or tests touch a real database | Tests connect only to `noila-test` containers; fixtures refuse hosts they did not create | R3, T2.2 |
+| Another local process abuses a listening port | No UI server; only the SSH forwarder, on `127.0.0.1` with an ephemeral port, closed with its session | §4.1, §7.9 |
+
+Out of scope:
+- an attacker who controls the user's OS account or has administrator rights;
+- vulnerabilities in database servers, AI providers or the operating system themselves.
+
+Residual risks:
+- A malicious database server can send unexpected protocol data. It is handled by memory-safe Rust drivers and by streaming limits, but not otherwise sandboxed.
+- Model output can mislead the user in its text, even when the policy engine holds.
+
+The full security model is written in T6.4 (`docs/SECURITY-MODEL.md`).
+
+## 7. Platform notes
+
+| Platform | Webview | Installer | Credential store | Notes |
+|---|---|---|---|---|
+| Windows 11 (first) | WebView2 (built in; the installer embeds the bootstrapper) | NSIS, per-user | Windows Credential Manager | C runtime statically linked (to verify, §9.1) |
+| Linux | WebKitGTK (system library; licensing question in ADR-0002) | AppImage (primary), .deb, .rpm | Secret Service through a pure-Rust backend; vault fallback | Built on `ubuntu-22.04` for a low glibc floor |
+| macOS | WKWebView | Universal .dmg (arm64 and x86_64) | Keychain | Best effort; unsigned until the maintainer provides Apple credentials |
+
+The runtime-dependency gate (T1.8) checks every built binary against the allowlist in `docs/runtime-deps.md`.
+
+## 8. Decision records
+
+| ADR | Subject | Status |
+|---|---|---|
+| [0001](adr/0001-stack.md) | Technology stack | proposed |
+| [0002](adr/0002-licenses.md) | Licenses | proposed |
+| [0003](adr/0003-updater-and-release.md) | Updater and release process | proposed |
+| 0004 | MySQL driver: `mysql_async` vs `sqlx` | planned, spike T1.6a |
+| 0005 | Data grid: Glide Data Grid vs TanStack Table + Virtual | planned, spike T1.6b |
+| 0006 | Self-contained dependencies: TLS, keyring backend, bundled SQLite | planned, spike T1.6c |
+| 0007 | IPC type generation: `specta` vs `ts-rs` | planned, spike T1.6d |
+
+New ADRs use the [template](adr/0000-template.md).
