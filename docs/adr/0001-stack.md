@@ -1,5 +1,5 @@
 # ADR-0001: Technology stack
-- Status: proposed (to be accepted by the maintainer at Checkpoint A)
+- Status: accepted (Checkpoint A, 2026-12-04)
 - Date: 2026-12-04
 
 ## Context
@@ -87,12 +87,12 @@ The stack is MASTER.md §5, unchanged:
 **Toolchain**
 
 - **Rust:** the stable channel, with the MSVC toolchain on Windows. T1.1 pins the exact version in `rust-toolchain.toml`. On 2026-12-04 the current stable release is 1.100.1.
-- **Node.js:** proposed line v26 "Lithium".
+- **Node.js:** line v26 "Lithium", chosen by the maintainer at Checkpoint A.
   - v26 has been the active LTS line since 2026-10-28. It moves to maintenance on 2027-10-20 and reaches end of life on 2029-04-30.
   - v24 "Krypton" has been in maintenance since 2026-10-20 and reaches end of life on 2028-04-30.
   - T1.1 pins the line in `package.json` (`engines`).
-  - Upgrading the maintainer's machine, which has v24.14.1, is the maintainer's decision at Checkpoint A. If the maintainer keeps v24, this ADR is amended to v24 before T1.1.
-- **pnpm:** T1.1 pins the exact version in the `packageManager` field of `package.json`. Node 25 and later no longer bundle Corepack, so pnpm is installed on its own. The install method is the maintainer's choice; options are listed in `docs/PROGRESS.md` under T0.1.
+  - The maintainer installs v26 on the development machine, which had v24.14.1, before T1.1.
+- **pnpm:** T1.1 pins the exact version in the `packageManager` field of `package.json`. Node 25 and later no longer bundle Corepack, so pnpm is installed on its own. At Checkpoint A the maintainer chose `npm install --global pnpm@12`; the agent runs it at the start of T1.1.
 
 **Version policy (§5)**
 

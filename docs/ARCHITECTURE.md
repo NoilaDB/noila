@@ -211,9 +211,9 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 
 | ADR | Subject | Status |
 |---|---|---|
-| [0001](adr/0001-stack.md) | Technology stack | proposed |
-| [0002](adr/0002-licenses.md) | Licenses | proposed |
-| [0003](adr/0003-updater-and-release.md) | Updater and release process | proposed |
+| [0001](adr/0001-stack.md) | Technology stack | accepted |
+| [0002](adr/0002-licenses.md) | Licenses | accepted |
+| [0003](adr/0003-updater-and-release.md) | Updater and release process | accepted |
 | 0004 | MySQL driver: `mysql_async` vs `sqlx` | planned, spike T1.6a |
 | 0005 | Data grid: Glide Data Grid vs TanStack Table + Virtual | planned, spike T1.6b |
 | 0006 | Self-contained dependencies: TLS, keyring backend, bundled SQLite | planned, spike T1.6c |

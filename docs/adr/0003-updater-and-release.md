@@ -1,5 +1,5 @@
 # ADR-0003: Updater and release process
-- Status: proposed (to be accepted by the maintainer at Checkpoint A)
+- Status: accepted (Checkpoint A, 2026-12-04)
 - Date: 2026-12-04
 
 ## Context
@@ -73,7 +73,7 @@ The maintainer is a single person. Agents prepare releases, but never publish th
 **Operating-system code signing**
 - Builds are not signed with Windows Authenticode or Apple Developer ID until the maintainer provides credentials. Updater signatures are independent of this.
 - README explains the resulting SmartScreen and Gatekeeper warnings and the steps past them (T1.10).
-- §9.1 asks for a `CODE_SIGNING_POLICY.md`, kept ready for a later SignPath Foundation application. It does not exist yet. Proposed: write it in T1.10, together with the README install section (to confirm at Checkpoint A).
+- §9.1 asks for a `CODE_SIGNING_POLICY.md`, kept ready for a later SignPath Foundation application. It does not exist yet. It is written in T1.10, together with the README install section (confirmed at Checkpoint A).
 
 **Versioning**
 - Semantic Versioning, 0.x until 1.0.

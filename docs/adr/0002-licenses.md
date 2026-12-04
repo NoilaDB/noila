@@ -1,5 +1,5 @@
 # ADR-0002: Licenses
-- Status: proposed (to be accepted by the maintainer at Checkpoint A)
+- Status: accepted (Checkpoint A, 2026-12-04)
 - Date: 2026-12-04
 
 ## Context
@@ -68,6 +68,15 @@ The repository also contains texts taken from outside sources: the license text 
 | `webpki-roots` 1.0.12 | Not named in the spec. It is a bundled list of trusted root certificates for rustls. | `CDLA-Permissive-2.0` | Not in R2. | Prefer the operating system's trust store, through `rustls-platform-verifier` (MIT OR Apache-2.0) or `rustls-native-certs` (Apache-2.0 OR ISC OR MIT). Spike T1.6c confirms the feature flags of the chosen crates. If a needed crate cannot avoid `webpki-roots`, stop and ask. From T1.2, `cargo deny` fails if it appears. |
 | WebKitGTK inside the AppImage | §9.1, Linux AppImage | LGPL parts | Not our code, but possibly redistributed inside our artifact. | Check the contents of the first AppImage in T1.8, and decide before T1.8 is merged. |
 | WebView2 bootstrapper and the static C runtime | §9.1, Windows installer | Microsoft terms | Required by the spec, but outside the R2 list. | Confirm that they are accepted as platform components required by the spec. Mention them in `NOTICE` if their terms require it (not yet reviewed). |
+
+## Maintainer decisions at Checkpoint A (2026-12-04)
+
+- **`elkjs`:** deferred to T10.2 (option c). Until then, `elkjs` must not be added.
+- **`webpki-roots`:** root certificates come from the operating system's trust store. CDLA-Permissive-2.0 stays outside the allowlist. If a needed crate cannot avoid `webpki-roots`, stop and ask.
+- **WebView2 bootstrapper and static Microsoft C runtime:** accepted as platform components required by MASTER.md §9.1. Microsoft's terms are reviewed in T1.8, with a `NOTICE` entry if they require one.
+- **WebKitGTK inside the AppImage:** no decision yet. T1.8 checks what the AppImage bundles, and the decision is made before T1.8 is merged.
+- **Code of conduct:** Contributor Covenant 2.1 is kept.
+- **Contributor license agreement:** none. Contributions come in under Apache-2.0 section 5.
 
 ## License survey
 
