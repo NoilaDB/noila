@@ -1,6 +1,8 @@
 // Release builds on Windows run without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::Manager;
+
 /// The application configuration from `tauri.conf.json`, compiled into the binary.
 fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
@@ -14,6 +16,13 @@ fn main() {
     tauri::Builder::default()
         // Restores the window size, position and maximized state of the last run (MASTER.md §4.1).
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .setup(|app| {
+            // The app database (MASTER.md §7.7) in the OS app-data directory, created or migrated at start.
+            // If it cannot be opened, setup fails and the app does not start (KI-9).
+            let storage = noila_storage::Storage::open_in_dir(&app.path().app_data_dir()?)?;
+            app.manage(storage);
+            Ok(())
+        })
         .run(context())
         .expect("the Tauri application failed to start");
 }

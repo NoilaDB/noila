@@ -144,6 +144,11 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `i18next` | 27.2.10 | T1.3 |
 | `react-i18next` | 18.0.3 | T1.3 |
 | `react-resizable-panels` | 4.27.0 | T1.3 (ADR-0010) |
+| `rusqlite` (crate, `bundled` only) | 0.43.0 | T1.4 (ADR-0011) |
+| `thiserror` (crate) | 2.0.21 | T1.4 |
+| `serde` (crate) | 1.0.229 | T1.4 |
+| `serde_json` (crate) | 1.0.154 | T1.4 |
+| `tempfile` (crate, tests only) | 3.27.0 | T1.4 |
 
 ## Consequences
 

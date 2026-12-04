@@ -14,6 +14,7 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 - The window layout: a sidebar for connections, a workspace for tabs, an AI panel that can be hidden, and a status bar with the app version. Each area shows an empty state until its feature arrives.
 - Light, dark and system themes, chosen from the status bar. The choice, the panel widths and whether the AI panel is open are remembered.
 - The window remembers its size and position between runs.
+- Noila creates its own database file, `noila.sqlite3`, in the app data folder (for example `%APPDATA%/dev.noiladb.noila` on Windows). It will hold settings, saved connections without their passwords, and history.
 - The window no longer behaves like a browser page: reload, back and forward, zoom, print, the browser's context menu and dropping a file on the window are turned off.
 
 [Unreleased]: https://github.com/noiladb/noila/commits/main

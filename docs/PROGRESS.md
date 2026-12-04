@@ -2,13 +2,13 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.4 — Storage crate
+- Current task: T1.5 — Logging
 - Status: not started; waiting for the maintainer's go-ahead
-- Next action: When the maintainer says to start T1.4:
-  1. Create the branch `feat/T1.4-storage` from `main`.
-  2. Read T1.4 in MASTER.md §13, with §7.7 (app storage), §5 (`rusqlite` with `bundled`) and R5, R6.
-  3. Spike T1.6c confirms the self-contained dependencies later; T1.4 only uses `rusqlite` with the `bundled` feature. Check its license and C build with `pnpm check`.
-- Waiting for the maintainer (does not block T1.4): the visual check of T1.3, list in the T1.3 entry below (KI-8).
+- Next action: When the maintainer says to start T1.5:
+  1. Create the branch `feat/T1.5-logging` from `main`.
+  2. Read T1.5 in MASTER.md §13, with §7.10 (logging), §5 (`tauri-plugin-log`), R6 and §4.1.
+  3. T1.5 can also close KI-9: log why the app database could not be opened at start-up.
+- Waiting for the maintainer (does not block T1.5): the visual check of T1.3, list in the T1.3 entry below (KI-8).
 
 ## Blockers and questions for the maintainer
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
@@ -36,6 +36,37 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.4 — Storage crate — 2026-12-04
+- Branch `feat/T1.4-storage`, merged into `main` locally with `git merge --squash` as one commit, `feat(storage): add the app database with migrations and settings`. CI not run: there is no remote until Checkpoint B.
+- No maintainer decisions were needed. The agent's choices are recorded in ADR-0011: our own migration runner on `user_version`, per-version schema snapshots, `noila.sqlite3` in Tauri's app data directory, `application_id` "NOIL", the rollback journal instead of WAL, JSON values in a `STRICT` settings table, and refusal of setting keys that name a secret.
+- What was built:
+  - `crates/storage` (`noila-storage`): `Storage::open` and `open_in_dir`, the migration runner, migration 1 (the `settings` table), `setting`, `set_setting` and `remove_setting`, typed errors with `thiserror`;
+  - the app opens the database in its `setup` hook and keeps it as managed state.
+- Acceptance criterion and evidence: **migration tests from an empty file and from each prior version.** In `crates/storage/src/tests.rs`:
+  - `creates_and_migrates_a_missing_file` and `migrates_an_empty_file` (a 0-byte file): the result is at `SCHEMA_VERSION` and matches the latest snapshot;
+  - `migrates_from_each_prior_version_and_keeps_the_data`: for each version from 0 to `SCHEMA_VERSION - 1`, the file a build at that version wrote, with sample rows (including Cyrillic, Uzbek Latin and an emoji), is migrated; the schema matches the latest snapshot and every sample row is read back. Today that is version 0 only, because migration 1 is the first;
+  - `schema_after_each_version_matches_its_snapshot`: pins the schema after every version, so an edited migration fails;
+  - `runner_upgrades_a_longer_chain_from_each_prior_version`: a test-only chain of three migrations, upgraded from versions 0, 1 and 2, with data kept;
+  - `a_failed_migration_leaves_the_previous_version`, `opens_the_current_version_without_changes`, and the checks that the migration list counts up from 1, has a snapshot per version and contains no transaction statements.
+- Further tests: refusal without changing the file of a newer schema, another program's SQLite file, another `application_id` and a text file; the file header carries "NOIL" and the schema version; a second instance that opens the file while another is migrating it waits and succeeds; settings round trip, replace, remove, persist after reopening, wrong-type reads, key format and secret-key refusal, and the table's JSON check.
+- Mutation check of the concurrency test: with the schema version read before the transaction instead of inside it, the test failed in 5 of 5 runs; with the real code it passed 10 of 10. A first version of this test, two threads opening at once, caught the same mutation in only 1 of 15 runs, so it was replaced.
+- `pnpm check`, final run: PASS for rustfmt, clippy, cargo test (`noila` 4 passed, `noila-storage` 29 passed), cargo deny (advisories, bans, licenses and sources ok), prettier, eslint, typecheck, vitest (9 files, 100 tests), js licenses (273 npm packages, 52 in production) and r1 names (96 text files); exit code 0.
+- Checked in the running app on the maintainer's Windows 11 machine:
+  - `pnpm tauri dev` started, showed the usual window (screenshot), and created `%APPDATA%/dev.noiladb.noila/noila.sqlite3` (12,288 bytes). Its header, read with Node: "SQLite format 3", `user_version` 1, `application_id` "NOIL";
+  - `pnpm tauri build`: `target/release/noila.exe`, 11,053,568 bytes (9,295,872 in T1.3; the difference is the bundled SQLite). It started, showed the window and closed normally. The database file kept the same SHA-256 (`7EDB87B5…57A3`) and modification time, so opening an up-to-date file writes nothing.
+- Not verified or not run:
+  - `pnpm check:int`: NOT RUN. It does not exist until T2.2. T1.4 touches only the app's own SQLite file, not a database server.
+  - What the user sees when the database cannot be opened in the running app (KI-9). The refusal paths are unit-tested only.
+  - Linux and macOS, including their app data paths.
+- Known issues: KI-9 added (the app exits without a message if its database cannot be opened).
+- Decisions: ADR-0011. Exact versions: ADR-0001, "Pinned versions".
+- Files:
+  - root: `Cargo.toml` (workspace member), `Cargo.lock`;
+  - `crates/storage/`: `Cargo.toml`, `migrations/0001_settings.sql`, `schema/v0001.sql`, `src/lib.rs`, `src/error.rs`, `src/migrations.rs`, `src/settings.rs`, `src/tests.rs`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `src/main.rs`;
+  - docs: `CHANGELOG.md`, `KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0011-storage.md`, this file.
+- Changelog: one line under `[Unreleased]`, Added.
+
 ### T1.3 — UI shell — 2026-12-04
 - Branch `feat/T1.3-ui-shell`, merged into `main` locally with `git merge --squash` as one commit, `feat: add the UI shell with themes and window state`. CI not run: there is no remote until Checkpoint B.
 - Maintainer decisions in this session (question dialog), recorded in ADR-0010:

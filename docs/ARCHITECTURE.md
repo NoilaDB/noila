@@ -157,7 +157,7 @@ Invariants (R8):
 
 ## 5. Storage, secrets, logs and network
 
-- **App storage:** one SQLite file in the OS app-data directory. Migrations are forward-only and tested from every earlier schema version. Secrets are referenced by ID only (§7.7).
+- **App storage:** one SQLite file, `noila.sqlite3`, in the OS app-data directory, opened at start-up. Migrations are forward-only and tested from every earlier schema version; a newer or foreign file is refused without being changed (ADR-0011). Secrets are referenced by ID only (§7.7).
 - **Secrets:** the OS credential store comes first: Windows Credential Manager, macOS Keychain, or Secret Service on Linux through a pure-Rust backend. If none is available, an encrypted vault is used (Argon2id and XChaCha20-Poly1305), unlocked by a master password. There is never a plaintext fallback (§7.8).
 - **Logs:** `tracing` writes to rotating files in the app log directory. A redaction layer removes secrets. SQL text is logged only at debug level, and never with parameter values that could be credentials (§7.10).
 - **Network:** the app connects only to the databases the user configured, the AI endpoints the user configured, and the GitHub update endpoint. There is no telemetry (R6).
@@ -221,5 +221,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0008](adr/0008-workspace-skeleton.md) | Workspace skeleton conventions | accepted |
 | [0009](adr/0009-tooling.md) | Tooling, checks and license exceptions | accepted |
 | [0010](adr/0010-ui-shell.md) | UI shell: layout, themes, preferences, native feel | accepted |
+| [0011](adr/0011-storage.md) | App database and migrations | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

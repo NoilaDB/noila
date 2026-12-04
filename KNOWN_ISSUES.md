@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-04 (T1.3, pre-alpha).
+Last reviewed: 2026-12-04 (T1.4, pre-alpha).
 
 ## Open
 
@@ -47,3 +47,9 @@ Last reviewed: 2026-12-04 (T1.3, pre-alpha).
 - Since: 2026-12-04 (T1.3)
 - Detail: Unit tests cover all the handlers in `src/native-feel.ts`. In the running app on Windows, only these were checked: no context menu on chrome, no reload on F5, Ctrl+R and Ctrl+Shift+R, no zoom on Ctrl+= and Ctrl + wheel, all in the dev build. Not checked in the running app: Alt + Left and Right, the mouse's back and forward buttons, touchpad pinch zoom, dropping a file on the window, Shift + right-click "Inspect" in dev builds, and any rule in the release build.
 - Closed by: the maintainer's visual check of T1.3 (list in `docs/PROGRESS.md`), or the WebDriver smoke test of T4.8.
+
+### KI-9: If the app database cannot be opened, the app exits without a message
+- Area: start-up
+- Since: 2026-12-04 (T1.4)
+- Detail: The app opens `noila.sqlite3` in the app data folder when it starts (ADR-0011). If that fails, for example because the file was written by a newer version of Noila, is not a Noila database, or the folder is not writable, the app does not start. There is no log file (T1.5) or error dialog yet, so nothing tells the user why. The file itself is left unchanged. Not tested in the running app; the refusals are covered by unit tests.
+- Closed by: an error message at start-up, at the latest with the logging task (T1.5) or the first use of the dialog plugin.
