@@ -2,13 +2,16 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.5 — Logging
+- Current task: T1.6 — Spikes
 - Status: not started; waiting for the maintainer's go-ahead
-- Next action: When the maintainer says to start T1.5:
-  1. Create the branch `feat/T1.5-logging` from `main`.
-  2. Read T1.5 in MASTER.md §13, with §7.10 (logging), §5 (`tauri-plugin-log`), R6 and §4.1.
-  3. T1.5 can also close KI-9: log why the app database could not be opened at start-up.
-- Waiting for the maintainer (does not block T1.5): the visual check of T1.3, list in the T1.3 entry below (KI-8).
+- Next action: When the maintainer says to start T1.6:
+  1. Read T1.6 in MASTER.md §13 with §5 and the planned ADR-0004 to ADR-0007. Spike code is throwaway, on a spike branch; only the ADRs are merged.
+  2. Agree with the maintainer on the order of the four spikes: a) `mysql_async` vs `sqlx` (ADR-0004), b) the data grid with 1,000,000 rows (ADR-0005), c) self-contained dependencies (ADR-0006), d) IPC type generation (ADR-0007, closes KI-10 once wired in).
+  3. Spike a) needs MySQL and MariaDB test containers labeled `noila-test` (R3).
+- Waiting for the maintainer (does not block T1.6):
+  - the visual check of T1.3, list in the T1.3 entry below (KI-8);
+  - the check of "Open log folder" from T1.5 (KI-11): start Noila normally, for example `pnpm tauri dev` in your own terminal or `target/release/noila.exe` from File Explorer; click the help button (?) in the status bar and choose "Open log folder". Expected: File Explorer shows `%LOCALAPPDATA%/dev.noiladb.noila/logs` with `noila.log` in it.
+- After T1.6: Checkpoint B (MASTER.md §13).
 
 ## Blockers and questions for the maintainer
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
@@ -36,6 +39,40 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.5 — Logging — 2026-12-04
+- Branch `feat/T1.5-logging`, merged into `main` locally with `git merge --squash` as one commit, `feat: add the log file with redaction and the Open log folder action`. CI not run: there is no remote until Checkpoint B.
+- Maintainer decisions in this session (question dialog), recorded in ADR-0012:
+  1. Logging design: "tracing + log plugin (Recommended)".
+  2. Place of "Open log folder": "Status bar menu (Recommended)".
+- Agent decisions, also in ADR-0012: 5 MB per file with `KeepSome(4)` (five files in all), UTC time stamps, info level in release and debug level in debug builds, the app starts without a log file if it cannot be opened, the plugin's webview `log` command is not registered, the `open` crate instead of `tauri-plugin-opener` (whose zbus 5 crates are reported unmaintained by `cargo deny`), app commands declared in the app manifest so they need a permission, and the `CommandError` shape with SCREAMING_SNAKE_CASE codes.
+- What was built:
+  - `apps/desktop/src-tauri/src/logging.rs`: the log plugin's logger, the line formatter and the `open_log_folder` command;
+  - `src/redact.rs`: seven redaction rules;
+  - `src/error.rs`: `CommandError` and `chain`;
+  - `main.rs`: the logger is installed first in `setup`; start-up logs the version and the app database path, and logs the reason if start-up fails (KI-9);
+  - `build.rs` and `capabilities/main.json`: the `allow-open-log-folder` permission for the main window;
+  - UI: `HelpMenu` in the status bar, `DropdownMenuItem` in the copied shadcn/ui menu, `src/ipc/commands.ts` (handwritten, KI-10), three strings.
+- Acceptance criterion and evidence: **a test proves a secret passed through the logger is redacted.** `logging::tests::a_secret_logged_through_tracing_is_redacted_in_the_log_file` builds the logger with the app's own builder (Tauri mock runtime, a log file in a temporary folder), installs it as the global logger and logs, with the `tracing` macros, a password field, a URL password, an AI provider key and a SQL password. The file contains none of the four secrets, and each line is `<UTC time> <level> <target>: <message>` with `[REDACTED]` in place of the secret.
+- Mutation check: with the formatter writing the line without redaction, the acceptance test and the rotation test both failed ("a secret reached the log file"); with the real formatter both pass.
+- Further tests: rotation with a 200-byte limit keeps exactly five files, all redacted, newest lines in `noila.log`; 10 redaction unit tests (key-value pairs, quoted and wrapped values, authorization headers, URLs, SQL, private keys, JSON Web Tokens, provider keys, text that must stay unchanged, accepted over-redaction); the `CommandError` JSON shape and `chain`; Vitest: the help menu calls `open_log_folder` and shows the failure message until reopened, and `isCommandError`.
+- `pnpm check`, final run: PASS for rustfmt, clippy, cargo test (`noila` 18 passed, `noila-storage` 29 passed), cargo deny (advisories, bans, licenses and sources ok), prettier, eslint, typecheck, vitest (11 files, 104 tests), js licenses (273 npm packages, 52 in production) and r1 names (105 text files); exit code 0.
+- Checked in the running app on the maintainer's Windows 11 machine:
+  - `pnpm tauri dev` created `%LOCALAPPDATA%/dev.noiladb.noila/logs/noila.log` with "Noila 0.0.0 starting" and "opened the app database …"; debug lines from tao followed;
+  - the help menu opened with "Open log folder" (screenshot); choosing it logged "opening the log folder C:/Users/…/dev.noiladb.noila/logs" and showed no error;
+  - `pnpm tauri build`: `target/release/noila.exe`, 12,944,896 bytes (11,053,568 in T1.4). It started, wrote the two start-up lines and no debug lines, and closed normally.
+- Not verified or not run:
+  - That File Explorer shows the folder (KI-11). No folder window appeared. The app ran from the agent's shell (a sandbox with administrator rights); File Explorer, which opened on the second monitor, answered a request from that shell with "location unavailable", although the folder exists (checked outside the sandbox) and its permissions are normal. A first version of the command ran on an async worker thread; it is now synchronous (main thread), which did not change the result here. Left for the maintainer's check above.
+  - `pnpm check:int`: NOT RUN. It does not exist until T2.2. T1.5 touches no database server.
+  - Rotation at the real 5 MB size; Linux and macOS, including their log paths; what the user sees when the app database cannot be opened (KI-9: logged, no message).
+- Known issues: KI-9 updated (the reason is logged); KI-10 (handwritten IPC TypeScript), KI-11 ("Open log folder" not seen working) and KI-12 (redaction recognizes only usual shapes) added.
+- Decisions: ADR-0012. Exact versions: ADR-0001, "Pinned versions".
+- Files:
+  - root: `Cargo.lock`, `.gitignore` (Tauri's generated permission files);
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/main.rs`, `src/error.rs`, `src/logging.rs`, `src/redact.rs`;
+  - `apps/desktop/src/`: `components/ui/dropdown-menu.tsx`, `i18n/en.ts`, `ipc/commands.ts`, `ipc/commands.test.ts`, `shell/HelpMenu.tsx`, `shell/HelpMenu.test.tsx`, `shell/StatusBar.tsx`;
+  - docs: `CHANGELOG.md`, `KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0012-logging.md`, this file.
+- Changelog: two lines under `[Unreleased]`, Added; the help menu line is marked experimental.
+
 ### T1.4 — Storage crate — 2026-12-04
 - Branch `feat/T1.4-storage`, merged into `main` locally with `git merge --squash` as one commit, `feat(storage): add the app database with migrations and settings`. CI not run: there is no remote until Checkpoint B.
 - No maintainer decisions were needed. The agent's choices are recorded in ADR-0011: our own migration runner on `user_version`, per-version schema snapshots, `noila.sqlite3` in Tauri's app data directory, `application_id` "NOIL", the rollback journal instead of WAL, JSON values in a `STRICT` settings table, and refusal of setting keys that name a secret.

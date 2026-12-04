@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button";
 import { useUiStore } from "../state/ui-store";
 import { AI_PANEL_ID } from "./AiPanel";
+import { HelpMenu } from "./HelpMenu";
 import { ThemeMenu } from "./ThemeMenu";
 
 /**
@@ -27,6 +28,7 @@ export function StatusBar() {
       </span>
       <span className="flex-1" />
       <span className="select-text">{t("status.version", { version: __APP_VERSION__ })}</span>
+      <HelpMenu />
       <ThemeMenu />
       <Button
         variant="ghost"

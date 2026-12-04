@@ -149,6 +149,11 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `serde` (crate) | 1.0.229 | T1.4 |
 | `serde_json` (crate) | 1.0.154 | T1.4 |
 | `tempfile` (crate, tests only) | 3.27.0 | T1.4 |
+| `tauri-plugin-log` (crate) | 2.10.2 | T1.5 (ADR-0012) |
+| `tracing` (crate, features `std` and `log` only) | 0.1.44 | T1.5 (ADR-0012) |
+| `regex` (crate) | 1.13.2 | T1.5 (ADR-0012) |
+| `time` (crate, features `std`, `formatting`, `macros`) | 0.3.55 | T1.5 (ADR-0012) |
+| `open` (crate, feature `shellexecute-on-windows`) | 5.4.5 | T1.5 (ADR-0012) |
 
 ## Consequences
 

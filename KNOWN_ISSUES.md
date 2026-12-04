@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-04 (T1.4, pre-alpha).
+Last reviewed: 2026-12-04 (T1.5, pre-alpha).
 
 ## Open
 
@@ -50,6 +50,24 @@ Last reviewed: 2026-12-04 (T1.4, pre-alpha).
 
 ### KI-9: If the app database cannot be opened, the app exits without a message
 - Area: start-up
-- Since: 2026-12-04 (T1.4)
-- Detail: The app opens `noila.sqlite3` in the app data folder when it starts (ADR-0011). If that fails, for example because the file was written by a newer version of Noila, is not a Noila database, or the folder is not writable, the app does not start. There is no log file (T1.5) or error dialog yet, so nothing tells the user why. The file itself is left unchanged. Not tested in the running app; the refusals are covered by unit tests.
-- Closed by: an error message at start-up, at the latest with the logging task (T1.5) or the first use of the dialog plugin.
+- Since: 2026-12-04 (T1.4; updated in T1.5)
+- Detail: The app opens `noila.sqlite3` in the app data folder when it starts (ADR-0011). If that fails, for example because the file was written by a newer version of Noila, is not a Noila database, or the folder is not writable, the app does not start. Since T1.5 the reason is written to the log file (`start-up failed: …`, ADR-0012), but no message is shown, so the user does not see why. The file itself is left unchanged. Not tested in the running app; the refusals are covered by unit tests.
+- Closed by: an error message at start-up, with the first use of the dialog plugin.
+
+### KI-10: The TypeScript side of IPC commands is written by hand
+- Area: IPC
+- Since: 2026-12-04 (T1.5)
+- Detail: MASTER.md §7.6 asks for TypeScript types generated from Rust. The first command, `open_log_folder`, and the `CommandError` type are mirrored by hand in `apps/desktop/src/ipc/commands.ts` (ADR-0012), so a change on the Rust side is not caught by the type check.
+- Closed by: generated bindings, chosen in spike T1.6d (ADR-0007) and wired in after it.
+
+### KI-11: "Open log folder" was not seen opening the folder
+- Area: UI and platform (Windows)
+- Since: 2026-12-04 (T1.5)
+- Detail: In the agent's session the help menu called the command, which logged "opening the log folder" and returned without error, but File Explorer showed no window for the folder. The app ran from the agent's shell, which runs in a sandbox with administrator rights, and File Explorer answered a request from that shell with "location unavailable" although the folder exists. A normally started app was not tried. Linux and macOS are not tested.
+- Closed by: the maintainer's check in a normally started app on Windows (list in `docs/PROGRESS.md`), then the Linux and macOS checks after CI exists (T1.7).
+
+### KI-12: Log redaction recognizes only the usual shapes of secrets
+- Area: security (logs)
+- Since: 2026-12-04 (T1.5)
+- Detail: The log formatter removes secrets by pattern (ADR-0012): `key=value` pairs whose key names a secret, URL passwords, quoted SQL passwords, bearer tokens, JSON Web Tokens, private key blocks and AI provider keys. A secret in another shape, such as an unquoted value with spaces or a key with an unusual name, is written as it is. Some harmless text is also removed, for example MySQL's "using password: YES".
+- Closed by: the secret-leak scan of T6.4, and redaction of the secret values the app has loaded once the credential store exists (§7.8).

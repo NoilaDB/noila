@@ -29,6 +29,11 @@ export const en = {
     notConnected: "Not connected",
     version: "Noila {{version}}",
   },
+  help: {
+    menu: "Help",
+    openLogFolder: "Open log folder",
+    openLogFolderFailed: "The log folder could not be opened.",
+  },
   theme: {
     menu: "Theme",
     light: "Light",

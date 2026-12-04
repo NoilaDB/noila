@@ -159,7 +159,7 @@ Invariants (R8):
 
 - **App storage:** one SQLite file, `noila.sqlite3`, in the OS app-data directory, opened at start-up. Migrations are forward-only and tested from every earlier schema version; a newer or foreign file is refused without being changed (ADR-0011). Secrets are referenced by ID only (§7.7).
 - **Secrets:** the OS credential store comes first: Windows Credential Manager, macOS Keychain, or Secret Service on Linux through a pure-Rust backend. If none is available, an encrypted vault is used (Argon2id and XChaCha20-Poly1305), unlocked by a master password. There is never a plaintext fallback (§7.8).
-- **Logs:** `tracing` writes to rotating files in the app log directory. A redaction layer removes secrets. SQL text is logged only at debug level, and never with parameter values that could be credentials (§7.10).
+- **Logs:** `tracing` events go through `tauri-plugin-log` to `noila.log` in the OS log directory, rotated at 5 MB with five files kept. A formatter removes secrets from every line. Release builds log info and above; SQL text is logged only at debug level, and never with parameter values that could be credentials (§7.10, ADR-0012). The status bar's help menu opens the log folder.
 - **Network:** the app connects only to the databases the user configured, the AI endpoints the user configured, and the GitHub update endpoint. There is no telemetry (R6).
 - **Listeners:** the only listener is the SSH tunnel forwarder: `127.0.0.1`, an ephemeral port, closed with its session (§4.1).
 

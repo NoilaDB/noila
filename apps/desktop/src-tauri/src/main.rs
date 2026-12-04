@@ -1,11 +1,25 @@
 // Release builds on Windows run without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod error;
+mod logging;
+mod redact;
+
 use tauri::Manager;
 
 /// The application configuration from `tauri.conf.json`, compiled into the binary.
 fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
+}
+
+/// Start-up after the logger is installed.
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    // The app database (MASTER.md §7.7) in the OS app-data directory, created or migrated at start.
+    // If it cannot be opened, setup fails and the app does not start (KI-9); the reason is in the log file.
+    let storage = noila_storage::Storage::open_in_dir(&app.path().app_data_dir()?)?;
+    tracing::info!("opened the app database {}", storage.path().display());
+    app.manage(storage);
+    Ok(())
 }
 
 #[expect(
@@ -16,12 +30,14 @@ fn main() {
     tauri::Builder::default()
         // Restores the window size, position and maximized state of the last run (MASTER.md §4.1).
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .invoke_handler(tauri::generate_handler![logging::open_log_folder])
         .setup(|app| {
-            // The app database (MASTER.md §7.7) in the OS app-data directory, created or migrated at start.
-            // If it cannot be opened, setup fails and the app does not start (KI-9).
-            let storage = noila_storage::Storage::open_in_dir(&app.path().app_data_dir()?)?;
-            app.manage(storage);
-            Ok(())
+            // First, so that the rest of start-up can log (MASTER.md §7.10).
+            logging::init(app.handle());
+            tracing::info!("Noila {} starting", app.package_info().version);
+            start(app).inspect_err(|error| {
+                tracing::error!("start-up failed: {}", error::chain(error.as_ref()));
+            })
         })
         .run(context())
         .expect("the Tauri application failed to start");
