@@ -48,6 +48,8 @@ Run `pnpm install` once in the repository root. Then these commands are availabl
 | `pnpm tauri dev` | Runs the app in development mode |
 | `pnpm tauri build` | Builds the release binary. Installers are not configured yet. |
 
+The app turns off the webview's browser shortcuts, including F12 (ADR-0010). In `pnpm tauri dev`, open the developer tools with Shift + right-click and "Inspect".
+
 Setup instructions for Linux and macOS will be added when CI builds on those platforms.
 
 ## Making a change

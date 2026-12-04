@@ -2,12 +2,13 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.3 — UI shell
+- Current task: T1.4 — Storage crate
 - Status: not started; waiting for the maintainer's go-ahead
-- Next action: When the maintainer says to start T1.3:
-  1. Create the branch `feat/T1.3-ui-shell` from `main`.
-  2. Read T1.3 in MASTER.md §13, with §4.1, §5, §7.6 and §11.5, and the T1.3 notes below.
-  3. T1.3 adds Tailwind CSS, shadcn/ui, Lucide, i18next and the window-state plugin: check each license with `pnpm check` and record the versions in ADR-0001.
+- Next action: When the maintainer says to start T1.4:
+  1. Create the branch `feat/T1.4-storage` from `main`.
+  2. Read T1.4 in MASTER.md §13, with §7.7 (app storage), §5 (`rusqlite` with `bundled`) and R5, R6.
+  3. Spike T1.6c confirms the self-contained dependencies later; T1.4 only uses `rusqlite` with the `bundled` feature. Check its license and C build with `pnpm check`.
+- Waiting for the maintainer (does not block T1.4): the visual check of T1.3, list in the T1.3 entry below (KI-8).
 
 ## Blockers and questions for the maintainer
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
@@ -19,9 +20,8 @@
   - after creating `noiladb/noila`, enable private vulnerability reporting in the repository settings; `SECURITY.md` depends on it;
   - two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
 - From Phase 1, each task gets its own branch. Until a remote exists (Checkpoint B), branches are merged locally with `git merge --squash`, and "CI not run" is recorded (MASTER.md §10.1).
-- Notes for T1.3:
-  - "system" theme on Linux: Tauri's `dbus` feature is off (ADR-0009, KI-5), so the light or dark setting must be read another way, without the system libdbus;
-  - every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
+- Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
+- Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - Notes for T1.7 (CI): CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub.
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
@@ -36,6 +36,67 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.3 — UI shell — 2026-12-04
+- Branch `feat/T1.3-ui-shell`, merged into `main` locally with `git merge --squash` as one commit, `feat: add the UI shell with themes and window state`. CI not run: there is no remote until Checkpoint B.
+- Maintainer decisions in this session (question dialog), recorded in ADR-0010:
+  1. shadcn/ui components are copied by hand, with a `NOTICE` entry ("Ha, NOTICE bilan").
+  2. UI preferences are stored in the webview's `localStorage` ("localStorage").
+  3. Resizable panels use `react-resizable-panels` ("react-resizable-panels").
+  4. The Linux system theme is settled once the app is tested on Linux ("Linux sinalganda"); KI-5 stays open.
+  5. A development-only exception for `graceful-fs` 4.2.12 (BlueOak-1.0.0), found by the JS license check inside `@tailwindcss/vite` ("Dev-only exception").
+- What was built:
+  - layout (§4.1): sidebar, tabbed workspace (empty tab strip), AI panel that can be hidden, status bar with "Not connected", the app version, the theme menu and the AI panel button. Each area has an empty state;
+  - light, dark and system themes; the native title bar follows; system mode follows changes of the system setting;
+  - UI preferences (theme, AI panel open, panel widths per layout) persisted in `localStorage` under `noila.ui`, version 1, with a shape check on load;
+  - i18n scaffold: `i18next` and `react-i18next`, English strings in `src/i18n/en.ts`, typed keys;
+  - native feel: `browserAcceleratorKeys: false` and `zoomHotkeysEnabled: false` in `tauri.conf.json`, handlers in `src/native-feel.ts`, no text selection on chrome;
+  - window state: `tauri-plugin-window-state` 2.5.1;
+  - one Tauri permission for the webview, `core:window:allow-set-theme` (`capabilities/main.json`).
+- Acceptance criteria and evidence:
+  - **Component tests for theme and layout persistence.** In `apps/desktop/src`:
+    - `theme/theme.test.tsx`: the stored dark theme is applied on start; system mode follows the system scheme and its changes; an explicit choice ignores the system and removes the listener; choosing "Dark" in the theme menu updates the store, `localStorage` and `<html>`;
+    - `shell/AppShell.test.tsx`: the four areas and their empty states; labeled resize handles; hiding and showing the AI panel from the status bar and from its close button, stored in `localStorage`; a closed AI panel and the stored panel widths are restored on start, separately for the layouts with and without the AI panel;
+    - `shell/AppShell.saving.test.tsx`: a resized layout is stored, the requested layout preferred, under the right layout key. jsdom has no layout, so the panel group is a stand-in here; a real drag was checked in the running app (below);
+    - `state/ui-store.test.ts`: writing, restoring, and rejecting stored values of the wrong shape;
+    - `native-feel.test.ts`: every blocked key, the keys left alone (clipboard, undo, select all, text navigation), the context menu, Ctrl + wheel, mouse back and forward buttons, drops, and removing the handlers;
+    - `App.test.tsx`: the shell renders with the theme applied.
+  - **Native-feel items listed for human visual check:** the list at the end of this entry.
+- `pnpm check`, final run: PASS for rustfmt, clippy, cargo test (4 passed; new: the window turns off browser shortcuts and zoom keys), cargo deny (advisories, bans, licenses and sources ok), prettier, eslint, typecheck, vitest (9 files, 100 tests passed: 62 for the UI, 38 for the scripts), js licenses (273 npm packages, 52 in production, 5 development-only exceptions used) and r1 names (88 text files); exit code 0.
+- Checked in the running app on the maintainer's Windows 11 machine, with screenshots and mouse and keyboard input by the agent:
+  - `pnpm tauri dev`: the styled layout in the light theme; "Dark" from the theme menu turns content and title bar dark; "System" turns them light again (Windows is set to light);
+  - dragging the sidebar handle widens the sidebar; hiding the AI panel shows the layout without it, and showing it again brings back the dragged width;
+  - right-click on the workspace shows no menu; with the theme menu open, F5, Ctrl+R and Ctrl+Shift+R leave it open (no reload); Ctrl+= twice and Ctrl + wheel up do not zoom;
+  - after closing the window and starting `pnpm tauri dev` again: the window is at its moved position, dark theme, the dragged sidebar width and the open AI panel are restored. `.window-state.json` held the saved size and position;
+  - `pnpm tauri build` (release, no installer): `target/release/noila.exe`, 9,295,872 bytes, starts and renders the styled layout under the CSP. Frontend bundle: 483 KB JavaScript, 21 KB CSS.
+  - Running the app created its normal data on this machine: `%APPDATA%/dev.noiladb.noila/.window-state.json` and the WebView2 profile in `%LOCALAPPDATA%/dev.noiladb.noila/EBWebView`. The agent left the dev build's theme on "System".
+- Not verified or not run:
+  - `pnpm check:int`: NOT RUN. It does not exist until T2.2, and T1.3 touches no database.
+  - The theme menu and the native-feel rules in the release build: the agent's request to control the release window timed out without an answer.
+  - Alt + Left and Right, mouse back and forward buttons, touchpad pinch zoom, dropping a file, and Shift + right-click "Inspect" in dev builds, in the running app (unit tests only; KI-8).
+  - Whether the dev server runs under the CSP: Vite's injected styles render in dev, so the policy is likely not applied there. Only the release build shows the CSP-protected app.
+  - Linux and macOS; the §11.5 budgets (measured in T3.7).
+- Visual check for the maintainer (native-feel items, T1.3 acceptance criterion). Run `pnpm tauri dev`, and for the last item also `pnpm tauri build` and `target/release/noila.exe`:
+  1. Right-click on the sidebar, workspace and status bar: no browser menu appears.
+  2. F5, Ctrl+R, Ctrl+Shift+R: the page does not reload. (Open the theme menu first: it stays open.)
+  3. Alt + Left, Alt + Right, and the mouse's back and forward buttons: nothing happens.
+  4. Ctrl+=, Ctrl+-, Ctrl+0, Ctrl + mouse wheel and touchpad pinch: the content does not zoom.
+  5. Ctrl+P, Ctrl+F, Ctrl+U, F12: no print dialog, find bar, source view or developer tools.
+  6. Drag a file from File Explorer onto the window: the app stays as it is.
+  7. Drag across labels and buttons: no text gets selected. The version in the status bar can be selected.
+  8. Theme menu (status bar, sun, moon or monitor icon): Light, Dark and System work, and the title bar follows. In System, change Windows between light and dark (Settings, Personalization, Colors): the app follows.
+  9. Drag both panel handles, hide or show the AI panel, move, resize and maximize the window, then close and reopen the app: everything comes back as it was.
+  10. Dev build only: Shift + right-click opens a menu with "Inspect".
+  11. Release build: items 1, 2, 4 and 8 behave the same.
+- Known issues: KI-1 and KI-5 updated; KI-8 added (native-feel rules not all checked in the running app).
+- Decisions: ADR-0010. Exact versions: ADR-0001, "Pinned versions". ADR-0002 has an "Update in T1.3" section (shadcn/ui license read).
+- Files:
+  - root: `Cargo.lock`, `pnpm-lock.yaml`, `NOTICE`, `scripts/js-license-policy.json`;
+  - `apps/desktop/`: `package.json`, `tsconfig.node.json`, `vite.config.ts`;
+  - `apps/desktop/src/`: `main.tsx`, `App.tsx`, `App.test.tsx`, `index.css`, `vite-env.d.ts`, `native-feel.ts`, `native-feel.test.ts`, `test-setup.ts`, `test/stubs.ts`, `lib/utils.ts`, `components/ui/` (`button.tsx`, `dropdown-menu.tsx`, `resizable.tsx`), `i18n/` (`index.ts`, `en.ts`, `i18next.d.ts`), `state/` (`ui-store.ts`, `ui-store.test.ts`), `theme/` (`theme.ts`, `theme.test.tsx`), `shell/` (`AppShell.tsx`, `AppShell.test.tsx`, `AppShell.saving.test.tsx`, `Sidebar.tsx`, `Workspace.tsx`, `AiPanel.tsx`, `StatusBar.tsx`, `ThemeMenu.tsx`, `EmptyState.tsx`);
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `tauri.conf.json`, `src/main.rs`, `capabilities/main.json`;
+  - docs: `CHANGELOG.md`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0010-ui-shell.md`, this file.
+- Changelog: four lines under `[Unreleased]`, Added.
+
 ### T1.2 — Tooling — 2026-12-04
 - Branch `feat/T1.2-tooling`, merged into `main` locally with `git merge --squash` as one commit, `build: add lint, format, test and license checks`. CI not run: there is no remote until Checkpoint B.
 - Maintainer decisions in this session (question dialog), recorded in ADR-0009:

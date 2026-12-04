@@ -220,5 +220,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | 0007 | IPC type generation: `specta` vs `ts-rs` | planned, spike T1.6d |
 | [0008](adr/0008-workspace-skeleton.md) | Workspace skeleton conventions | accepted |
 | [0009](adr/0009-tooling.md) | Tooling, checks and license exceptions | accepted |
+| [0010](adr/0010-ui-shell.md) | UI shell: layout, themes, preferences, native feel | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

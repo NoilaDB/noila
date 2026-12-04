@@ -1,7 +1,7 @@
+import { AppShell } from "./shell/AppShell";
+import { useThemeSync } from "./theme/theme";
+
 export function App() {
-  return (
-    <main>
-      <h1>Noila</h1>
-    </main>
-  );
+  useThemeSync();
+  return <AppShell />;
 }

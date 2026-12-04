@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one).",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-set-theme"]
+}

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { App } from "./App";
 
 describe("App", () => {
-  it("shows the product name as the main heading", () => {
+  it("renders the shell with the theme applied", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Noila");
+    expect(screen.getByRole("navigation", { name: "Connections" })).toBeTruthy();
+    expect(screen.getByRole("contentinfo", { name: "Status bar" })).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

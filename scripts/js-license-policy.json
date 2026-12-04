@@ -38,6 +38,12 @@
       "license": "CC-BY-4.0",
       "reason": "Browser support data used by Babel inside eslint-plugin-react-hooks; development tool only.",
       "adr": "ADR-0009"
+    },
+    {
+      "package": "graceful-fs",
+      "license": "BlueOak-1.0.0",
+      "reason": "File system helper inside the Tailwind CSS Vite plugin (through enhanced-resolve); development tool only.",
+      "adr": "ADR-0010"
     }
   ]
 }

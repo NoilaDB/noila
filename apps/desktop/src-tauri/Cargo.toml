@@ -20,6 +20,8 @@ tauri = { version = "=2.13.0", default-features = false, features = [
     "wry",
     "x11",
 ] }
+# Saves and restores the window size, position and maximized state (MASTER.md §4.1, §5).
+tauri-plugin-window-state = "=2.5.1"
 
 [lints]
 workspace = true

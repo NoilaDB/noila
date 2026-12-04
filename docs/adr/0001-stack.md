@@ -132,6 +132,18 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `@testing-library/react` | 16.3.3 | T1.2 |
 | `@testing-library/dom` | 10.4.2 | T1.2 |
 | `jsdom` | 31.0.1 | T1.2 |
+| `tauri-plugin-window-state` (crate) | 2.5.1 | T1.3 (ADR-0010) |
+| `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | T1.3 |
+| `@radix-ui/react-dropdown-menu` | 2.2.1 | T1.3 |
+| `@radix-ui/react-slot` | 1.5.0 | T1.3 |
+| `class-variance-authority` | 0.7.1 | T1.3 |
+| `clsx` | 2.1.1 | T1.3 |
+| `tailwind-merge` | 3.7.3 | T1.3 |
+| `lucide-react` | 1.87.0 | T1.3 |
+| `zustand` | 5.1.0 | T1.3 |
+| `i18next` | 27.2.10 | T1.3 |
+| `react-i18next` | 18.0.3 | T1.3 |
+| `react-resizable-panels` | 4.27.0 | T1.3 (ADR-0010) |
 
 ## Consequences
 

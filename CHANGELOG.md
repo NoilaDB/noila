@@ -11,5 +11,9 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 ### Added
 
 - A desktop application window titled "Noila", built with Tauri 2 and React. It has no features yet and runs only from source (`pnpm tauri dev`).
+- The window layout: a sidebar for connections, a workspace for tabs, an AI panel that can be hidden, and a status bar with the app version. Each area shows an empty state until its feature arrives.
+- Light, dark and system themes, chosen from the status bar. The choice, the panel widths and whether the AI panel is open are remembered.
+- The window remembers its size and position between runs.
+- The window no longer behaves like a browser page: reload, back and forward, zoom, print, the browser's context menu and dropping a file on the window are turned off.
 
 [Unreleased]: https://github.com/noiladb/noila/commits/main

@@ -12,6 +12,8 @@ fn context() -> tauri::Context<tauri::Wry> {
 )]
 fn main() {
     tauri::Builder::default()
+        // Restores the window size, position and maximized state of the last run (MASTER.md §4.1).
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .run(context())
         .expect("the Tauri application failed to start");
 }
@@ -38,5 +40,14 @@ mod tests {
         assert_eq!(windows.len(), 1);
         assert_eq!(windows[0].label, "main");
         assert_eq!(windows[0].title, "Noila");
+    }
+
+    #[test]
+    fn main_window_turns_off_browser_shortcuts_and_zoom_keys() {
+        // MASTER.md §4.1 native feel. WebView2 on Windows; the UI blocks the same keys on every platform.
+        let context = context();
+        let window = &context.config().app.windows[0];
+        assert!(!window.browser_accelerator_keys);
+        assert!(!window.zoom_hotkeys_enabled);
     }
 }

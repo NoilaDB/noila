@@ -73,6 +73,11 @@ The repository also contains texts taken from outside sources: the license text 
 
 ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintained = "all"`, the `target-lexicon` exception in `deny.toml`, the development-only npm exceptions, and Tauri's `dbus` feature being turned off. Those decisions are made there, not here.
 
+## Update in T1.3 (2026-12-04)
+
+- The shadcn/ui component code is MIT-licensed (`LICENSE.md` at commit `9c96bbc1bbcc076aa14f7cf55af1da479220f8bf`, read in T1.3). The four copied files and the MIT text are listed in `NOTICE` (ADR-0010).
+- ADR-0010 records the development-only exception for `graceful-fs` (BlueOak-1.0.0), approved by the maintainer.
+
 ## Maintainer decisions at Checkpoint A (2026-12-04)
 
 - **`elkjs`:** deferred to T10.2 (option c). Until then, `elkjs` must not be added.

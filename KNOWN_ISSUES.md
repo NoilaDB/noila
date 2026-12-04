@@ -2,14 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-04 (T1.2, pre-alpha).
+Last reviewed: 2026-12-04 (T1.3, pre-alpha).
 
 ## Open
 
-### KI-1: The application is an empty window
+### KI-1: The application has no features yet
 - Area: whole product
-- Since: 2026-12-04 (updated in T1.1)
-- Detail: Since T1.1 the application opens one window titled "Noila", with no features. It does not follow the system theme yet (T1.3). It runs only from source with `pnpm tauri dev`; there is no installer (T1.8) and no release.
+- Since: 2026-12-04 (updated in T1.1 and T1.3)
+- Detail: Since T1.3 the window shows its layout (sidebar, workspace, AI panel, status bar) with empty states, themes and remembered window and panel sizes, but no database features. It runs only from source with `pnpm tauri dev`; there is no installer (T1.8) and no release.
 - Closed by: the first release (v0.1.0), which replaces this entry with its own list of tested and untested platforms.
 
 ### KI-2: No platform or database server version has been tested
@@ -27,8 +27,8 @@ Last reviewed: 2026-12-04 (T1.2, pre-alpha).
 ### KI-5: On Linux, the app cannot follow the system color scheme by itself
 - Area: platform (Linux)
 - Since: 2026-12-04 (T1.2)
-- Detail: Tauri's `dbus` feature is off, because it links the system libdbus, which `deny.toml` bans (ADR-0009). Without it, the window does not pick up the desktop's light or dark setting on Linux. The app has no theme feature yet.
-- Closed by: T1.3 (light, dark and system theme), which needs another way to read the setting on Linux, for example a pure-Rust D-Bus client.
+- Detail: Tauri's `dbus` feature is off, because it links the system libdbus, which `deny.toml` bans (ADR-0009). Without it, the window may not pick up the desktop's light or dark setting on Linux. Since T1.3, the "System" theme follows the webview's `prefers-color-scheme`; whether WebKitGTK reports the desktop setting without D-Bus is not known. Light and dark work when chosen explicitly. The maintainer decided in T1.3 to settle this once the app is tested on Linux (ADR-0010).
+- Closed by: a Linux implementation of the system theme, tested on Linux after CI exists (T1.7), for example with a pure-Rust D-Bus client.
 
 ### KI-6: npm packages that exist only for macOS are not license-checked
 - Area: development tooling
@@ -41,3 +41,9 @@ Last reviewed: 2026-12-04 (T1.2, pre-alpha).
 - Since: 2026-12-04 (T1.2)
 - Detail: TypeScript 7.0.2 is the latest release, but `typescript-eslint` 8.74.0 supports only TypeScript below 6.1.0, so the workspace uses TypeScript 6.0.3 (ADR-0009).
 - Closed by: a move to TypeScript 7 once a stable `typescript-eslint` release supports it (needs an ADR).
+
+### KI-8: Some native-feel rules were not checked in the running app
+- Area: UI (webview)
+- Since: 2026-12-04 (T1.3)
+- Detail: Unit tests cover all the handlers in `src/native-feel.ts`. In the running app on Windows, only these were checked: no context menu on chrome, no reload on F5, Ctrl+R and Ctrl+Shift+R, no zoom on Ctrl+= and Ctrl + wheel, all in the dev build. Not checked in the running app: Alt + Left and Right, the mouse's back and forward buttons, touchpad pinch zoom, dropping a file on the window, Shift + right-click "Inspect" in dev builds, and any rule in the release build.
+- Closed by: the maintainer's visual check of T1.3 (list in `docs/PROGRESS.md`), or the WebDriver smoke test of T4.8.
