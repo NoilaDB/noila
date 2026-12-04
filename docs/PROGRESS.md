@@ -2,12 +2,14 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.6 — Spikes
-- Status: not started; waiting for the maintainer's go-ahead
-- Next action: When the maintainer says to start T1.6:
-  1. Read T1.6 in MASTER.md §13 with §5 and the planned ADR-0004 to ADR-0007. Spike code is throwaway, on a spike branch; only the ADRs are merged.
-  2. Agree with the maintainer on the order of the four spikes: a) `mysql_async` vs `sqlx` (ADR-0004), b) the data grid with 1,000,000 rows (ADR-0005), c) self-contained dependencies (ADR-0006), d) IPC type generation (ADR-0007, closes KI-10 once wired in).
-  3. Spike a) needs MySQL and MariaDB test containers labeled `noila-test` (R3).
+- Current task: T1.6 — Spikes, split into T1.6a to T1.6d (one spike branch and one ADR each)
+- Status: T1.6a done (ADR-0004). Next: T1.6b.
+- Order agreed with the maintainer on 2026-12-04: a → b → c → d.
+- Next action: T1.6b, the data grid: Glide Data Grid vs TanStack Table + TanStack Virtual with 1,000,000 synthetic rows and the current React version (ADR-0005).
+  1. Spike code on `spike/T1.6b-data-grid`, pushed and not merged; only ADR-0005 is merged.
+  2. Measure in the real webview (WebView2), not only a browser: scrolling smoothness, memory while scrolling, start-up time of the grid, and keyboard and ARIA support (§11.5).
+  3. Check the licenses of both candidates and their dependencies with the JS license checker before deciding.
+- Later spikes: c) self-contained dependencies (ADR-0006), which also decides how the operating system's root certificates reach `mysql_async` (ADR-0004 point 3); d) IPC type generation (ADR-0007, closes KI-10 once wired in).
 - Waiting for the maintainer (does not block T1.6):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - After T1.6: the rest of Checkpoint B (MASTER.md §13): branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04.
@@ -24,6 +26,11 @@
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - Notes for T1.7 (CI): CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub.
+- Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
+  - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
+  - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
+  - the driver rules in ADR-0004 point 5 each need a test: never drop a running query's future, finish every result with `drop_result()`, take each statement's status at its end, cancel only with `KILL QUERY`.
+- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`).
 - Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
@@ -38,6 +45,23 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.6a — MySQL driver spike: `mysql_async` vs `sqlx` — 2026-12-04
+- Spike branch `spike/T1.6a-mysql-driver` (commit `8e1b84e`), pushed and not merged: `spikes/t1-6a-mysql-driver/` with the program, its own `Cargo.lock` and `deny.toml`, and the output of two runs in `results/`. ADR branch `docs/T1.6a-adr-0004`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
+- Maintainer decisions in this session:
+  1. spike order "a → b → c → d (Recommended)";
+  2. "Ha, mariadb:11 ni yukla (Recommended)": the official `mariadb:11` image (11.8.10) was pulled from Docker Hub; the local `mysql:8` image (8.4.10) was used for MySQL;
+  3. the driver: "mysql_async + istisno (Recommended)": `mysql_async` stays, with a `CDLA-Permissive-2.0` exception for `webpki-roots` only (ADR-0004, ADR-0002 update).
+- What was measured (details and numbers in ADR-0004): values of every fixture type, column metadata, empty result sets, the binary protocol, several statements and a procedure call, an error in the middle of a batch, per-statement status, session changes, streaming 1,000,000 rows, `KILL QUERY`, dropping a running query's future, TLS without and with CA verification, `caching_sha2_password` without TLS, and `cargo deny` and `cargo tree` for each driver alone.
+- Main findings:
+  - both drivers stream 1,000,000 rows in about half a second without memory growth, and both cancel with `KILL QUERY` within a few milliseconds;
+  - `mysql_async` gives the full column metadata but pulls in `webpki-roots`, fails verify-CA without a host-name check, hides a mid-batch error unless `drop_result()` is called, and returns shifted results after a dropped query future;
+  - `sqlx` passes the policy but gives no columns for empty results, cannot tell text in a binary collation from bytes, has no warning count, forces IGNORE_SPACE, changes `time_zone` and `sql_mode` by default, and needs the `rsa` crate (three advisories) for MySQL 8 authentication without TLS.
+- Test containers: `noila-test-spike-mysql8` and `noila-test-spike-mariadb11`, labeled `noila-test`, bound to 127.0.0.1 with a random root password kept outside the repository. Both were removed with their volumes after the spike; the password file was deleted. The `mariadb:11` image stays.
+- `pnpm check` on the spike branch and on the ADR branch: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0. `pnpm check:int`: NOT RUN, it does not exist until T2.2; the spike ran its own checks against the containers.
+- Not verified: listed in ADR-0004 (MySQL 8.0 and MariaDB 10.11, the trust-store path with `mysql_async`, verify-identity and client certificates, Linux and macOS, binary size, speed as a benchmark).
+- CHANGELOG: no user-visible change. Known issues: none changed; the driver's limitations become entries if they are still open when the driver ships.
+- Files: `docs/adr/0004-mysql-driver.md` (new), `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/ARCHITECTURE.md`, this file.
+
 ### Checkpoint B, part 1 — GitHub repository — 2026-12-04
 - Branch `docs/github-repository`, the first change merged through a pull request on GitHub (squash). Documentation only. CI not run: CI arrives in T1.7.
 - The maintainer asked to put the work on GitHub now and push as it goes ("githubdagi organizatsiyani qachon ochamiz? Borini sekin sekin push qilib joylab ketaveraylik"), so the repository part of Checkpoint B moved before T1.6. The maintainer created the organization (GitHub shows `NoilaDB`, Free plan; the `gh` account `Erkinbek` is an admin) and answered "Public" for the repository's visibility.

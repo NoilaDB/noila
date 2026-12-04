@@ -33,7 +33,7 @@ Constraints that shape the stack:
 - **One native UI toolkit per OS**: rejected. Three UI codebases are not feasible for a one-maintainer project.
 
 **MySQL and MariaDB driver**
-- **`mysql_async`** (proposed by §5): pure Rust, with rustls support. It is confirmed or replaced by spike T1.6a (ADR-0004).
+- **`mysql_async`** (proposed by §5): pure Rust, with rustls support. It is confirmed or replaced by spike T1.6a (ADR-0004). Confirmed on 2026-12-04, with a license exception for `webpki-roots` (ADR-0004, ADR-0002).
 - **`sqlx`**: compared in T1.6a. Its compile-time-checked queries target known schemas, while a database client runs arbitrary SQL with result shapes unknown in advance. The spike measures dynamic result sets, multiple result sets and cancellation.
 - **Bindings to `libmysqlclient`**: excluded. The library is GPL (R2) and a system library (R5).
 
@@ -69,7 +69,7 @@ The stack is MASTER.md §5, unchanged:
 | SQL editor | CodeMirror 6 + `@codemirror/lang-sql` | fixed |
 | ER diagram (v1.0) | `@xyflow/react` + elkjs | elkjs is blocked by its license; see ADR-0002 |
 | Async runtime | tokio | fixed |
-| MySQL/MariaDB | `mysql_async` (confirmed or replaced by spike T1.6a) | open: ADR-0004 |
+| MySQL/MariaDB | `mysql_async` (confirmed or replaced by spike T1.6a) | confirmed by spike T1.6a: ADR-0004 |
 | PostgreSQL (v0.7) | `tokio-postgres` + `deadpool-postgres` | fixed |
 | TLS | rustls everywhere, `ring` provider preferred. No OpenSSL, no native-tls. | fixed; the root certificate source is decided in T1.6c and T2.3 |
 | App storage | `rusqlite` with the `bundled` feature | fixed |
