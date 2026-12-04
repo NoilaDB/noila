@@ -87,6 +87,10 @@ ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintaine
 - **Code of conduct:** Contributor Covenant 2.1 is kept.
 - **Contributor license agreement:** none. Contributions come in under Apache-2.0 section 5.
 
+## Update in T1.6a (2026-12-04)
+
+- **`webpki-roots`:** spike T1.6a found that `mysql_async` compiles `webpki-roots` in whenever it uses rustls. Asked as required above, the maintainer chose to keep `mysql_async` and allow `CDLA-Permissive-2.0` for `webpki-roots` only (ADR-0004). The task that first adds `mysql_async` adds the exception, scoped to that crate, in `deny.toml`, and a `NOTICE` entry. Root certificates still come from the operating system's trust store; the bundled list is turned off at run time. Every other crate stays bound by the rule above.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.
