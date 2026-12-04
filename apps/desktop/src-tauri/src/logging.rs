@@ -5,7 +5,14 @@
 //! formats each line and removes secrets with [`redact`], and the plugin writes the line to a size-rotated
 //! file in the OS log folder.
 
+#[cfg(any(windows, test))]
+use std::ffi::OsString;
 use std::fmt;
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
+#[cfg(windows)]
+use std::process::Command;
 
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_log::fern::FormatCallback;
@@ -91,11 +98,7 @@ fn report_without_log(message: &str) {
 }
 
 /// Opens the log folder in the file manager, creating it first if needed. Called from the help menu in the
-/// status bar.
-///
-/// Not `async`: Tauri runs synchronous commands on the main thread. On Windows, opening a folder goes through
-/// the Windows Shell, which expects a single-threaded COM apartment with a message loop. The main thread has
-/// one; a worker thread of the async runtime does not.
+/// status bar. Synchronous, so it runs on the main thread; it only starts a process, which is quick.
 #[tauri::command]
 pub fn open_log_folder(app: AppHandle) -> Result<(), CommandError> {
     open_folder(&app).map_err(|error| {
@@ -112,9 +115,47 @@ fn open_folder(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.path().app_log_dir()?;
     std::fs::create_dir_all(&dir)?;
     tracing::info!("opening the log folder {}", dir.display());
-    // Returns once the file manager has been asked to open the folder (ADR-0012).
-    open::that_detached(&dir)?;
+    show_in_file_manager(&dir)?;
     Ok(())
+}
+
+/// Opens `dir` in File Explorer by starting `explorer.exe` with the folder (ADR-0012). The `open` crate's
+/// Windows Shell call reported success without opening a window on the maintainer's machine (KI-11).
+#[cfg(windows)]
+fn show_in_file_manager(dir: &Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+
+    // The full path, so that no other `explorer.exe` on the search path is started.
+    let explorer = std::env::var_os("SystemRoot").map_or_else(
+        || PathBuf::from("explorer.exe"),
+        |root| PathBuf::from(root).join("explorer.exe"),
+    );
+    let mut child = Command::new(explorer)
+        .raw_arg(explorer_argument(dir))
+        .spawn()?;
+    // explorer.exe hands the folder to the running File Explorer and exits. Its exit code is not meaningful
+    // (it is 1 on success), so it is only collected, on another thread.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Opens `dir` with the desktop's launcher: `xdg-open` and similar on Linux, `/usr/bin/open` on macOS.
+#[cfg(not(windows))]
+fn show_in_file_manager(dir: &Path) -> std::io::Result<()> {
+    open::that_detached(dir)
+}
+
+/// The folder as one argument for `explorer.exe`: in double quotes, so that spaces and commas in the path are
+/// not read as separators, and without a trailing separator, which would escape the closing quote. Windows
+/// paths cannot contain `"`.
+#[cfg(any(windows, test))]
+fn explorer_argument(dir: &Path) -> OsString {
+    let mut argument = OsString::from("\"");
+    argument.push(dir.components().as_path().as_os_str());
+    argument.push("\"");
+    argument
 }
 
 #[cfg(test)]
@@ -125,7 +166,7 @@ mod tests {
     use tauri_plugin_log::TargetKind;
     use tauri_plugin_log::log::{Level, Log, Record};
 
-    use super::{LOG_FILE_NAME, ROTATED_FILES_KEPT, builder};
+    use super::{LOG_FILE_NAME, ROTATED_FILES_KEPT, builder, explorer_argument};
 
     /// Builds Noila's logger, writing to a log file in `dir`, with the mock runtime.
     fn file_logger(
@@ -217,5 +258,24 @@ mod tests {
         // The newest lines are in the active file.
         let active = fs::read_to_string(dir.path().join("noila.log")).unwrap();
         assert!(active.contains("line 39 "), "{active}");
+    }
+
+    #[test]
+    fn explorer_gets_the_folder_as_one_quoted_argument() {
+        assert_eq!(
+            explorer_argument(Path::new(
+                r"C:\Users\Ann Lee, Jr\AppData\Local\dev.noiladb.noila\logs"
+            )),
+            r#""C:\Users\Ann Lee, Jr\AppData\Local\dev.noiladb.noila\logs""#
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn explorer_argument_has_no_trailing_separator() {
+        assert_eq!(
+            explorer_argument(Path::new(r"C:\Users\ann\logs\")),
+            r#""C:\Users\ann\logs""#
+        );
     }
 }

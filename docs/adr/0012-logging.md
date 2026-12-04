@@ -1,6 +1,7 @@
 # ADR-0012: Log file, redaction and the first IPC command
 - Status: accepted
 - Date: 2026-12-04
+- Amended: 2026-12-04, after the maintainer reported that "Open log folder" opened nothing. Windows now starts `explorer.exe` (see "Opening the folder").
 
 ## Context
 
@@ -45,9 +46,11 @@ The other choices below are small and reversible, so the agent made them (CLAUDE
 - **Not registered now** (chosen). `split` also returns the plugin's `log` command, which lets the webview write log lines. The UI does not log yet, so the command is not registered and no `log:` permission is granted. It is added, with its permission, when the UI needs it.
 
 **Opening the folder**
-- **The `open` crate, called from a Rust command** (chosen). `open` 5.4.5 (MIT) is the crate `tauri-plugin-opener` uses inside. On Windows it asks the Windows Shell to open the folder; on Linux it uses `xdg-open` and similar launchers; on macOS `/usr/bin/open`.
+- **Windows: `explorer.exe` with the folder, from a Rust command** (chosen in the amendment). The command starts `%SystemRoot%/explorer.exe` with the folder as one argument in double quotes, so spaces and commas in the path are not read as separators. explorer.exe hands the folder to the running File Explorer and exits; its exit code is not meaningful (1 on success), so it is only collected on a separate thread.
+- **Linux and macOS: the `open` crate** (chosen). `open` 5.4.5 (MIT) is the crate `tauri-plugin-opener` uses inside: `xdg-open` and similar launchers on Linux, `/usr/bin/open` on macOS. It is a dependency on those platforms only.
+- **The `open` crate on Windows** (first version, replaced). With its `shellexecute-on-windows` feature, `open::that_detached` calls the Windows Shell function `SHOpenFolderAndSelectItems` with the folder as its own item. On the maintainer's machine it returned success but opened no window: the maintainer reported that nothing opened, and so did the agent's tries, from the app started in its sandboxed shell (with the command on a worker thread and on the main thread) and from a test program started outside the sandbox. `explorer.exe` with the same folder, started outside the sandbox, opened it each time.
 - **`tauri-plugin-opener` 2.7.3**: tried first and dropped. On Linux it depends on `zbus` 5, and `cargo deny` reports three of zbus 5's crates as unmaintained (RUSTSEC-2026-0370 and two siblings: merged into zbus 6). No opener release uses zbus 6 yet. Using `open` directly avoids the plugin's D-Bus code, needs no advisory exception and gives the webview nothing. When the webview needs to open links in the system browser (§7.6), the opener plugin is added and this advisory is decided then.
-- The command is synchronous, so Tauri runs it on the main thread. On Windows the Shell expects a single-threaded COM apartment with a message loop, which the main thread has and a worker thread of the async runtime does not.
+- The command is synchronous, so Tauri runs it on the main thread; it only starts a process, which is quick.
 - The command creates the folder if it is missing, logs the request at info level, and on failure logs the error and returns a structured error.
 
 **IPC error shape and permissions**
@@ -60,7 +63,7 @@ The other choices below are small and reversible, so the agent made them (CLAUDE
 - If the command fails, the status bar shows "The log folder could not be opened." (`role="alert"`, the detail as tooltip) until the menu is opened again. There is no toast component yet.
 
 **Dependencies**
-- `tauri-plugin-log` 2.10.2 (Apache-2.0 OR MIT), with `fern` 0.7.1 (MIT) and `log` 0.4.35 inside; `tracing` 0.1.44 (MIT) with only `std` and `log`; `regex` 1.13.2 (MIT OR Apache-2.0), already in the tree; `time` 0.3.55 (MIT OR Apache-2.0) for the time stamp, already in the tree; `open` 5.4.5 (MIT); `serde` gains its `derive` feature. Tests only: Tauri's `test` feature (mock runtime), `serde_json`, `tempfile`. All pass `cargo deny`. The release binary grew from 11.1 MB (T1.4) to 12.9 MB.
+- `tauri-plugin-log` 2.10.2 (Apache-2.0 OR MIT), with `fern` 0.7.1 (MIT) and `log` 0.4.35 inside; `tracing` 0.1.44 (MIT) with only `std` and `log`; `regex` 1.13.2 (MIT OR Apache-2.0), already in the tree; `time` 0.3.55 (MIT OR Apache-2.0) for the time stamp, already in the tree; `open` 5.4.5 (MIT, Linux and macOS only); `serde` gains its `derive` feature. Tests only: Tauri's `test` feature (mock runtime), `serde_json`, `tempfile`. All pass `cargo deny`. The release binary grew from 11.1 MB (T1.4) to 12.9 MB.
 
 ## Decision
 
@@ -84,7 +87,7 @@ Verified on 2026-12-04 on the maintainer's Windows 11 machine (details in the T1
 - In the running dev app, the help menu opened and "Open log folder" reached the Rust command (its log line), which returned without error.
 
 Not verified:
-- **That a File Explorer window shows the folder (KI-11).** In this session the app was started from the agent's shell, which runs in a sandbox with administrator rights. File Explorer opened no window for the folder from the app, and answered a request from the same shell with "location unavailable", although the folder exists and its permissions are normal. The maintainer checks it in a normally started app.
+- **That a File Explorer window shows the folder in a normally started app (KI-11).** With the first version (`open` crate), nothing opened, in the agent's session and in the maintainer's try. With `explorer.exe`, the dev app started outside the agent's sandbox (but with the administrator rights of the agent's session) opened File Explorer on the log folder: it appeared on the second monitor, where File Explorer opens new windows on this machine. From inside the sandbox, File Explorer answers with "location unavailable", so the sandboxed runs cannot show it. The maintainer checks it in a normally started app.
 - Linux and macOS, including their log paths and launchers.
 - Rotation at the real 5 MB size, and what happens to rotated files when two instances of the app write the same log.
 - What the user sees when the app database cannot be opened (KI-9): now logged, but no message is shown.

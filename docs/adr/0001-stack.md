@@ -153,7 +153,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `tracing` (crate, features `std` and `log` only) | 0.1.44 | T1.5 (ADR-0012) |
 | `regex` (crate) | 1.13.2 | T1.5 (ADR-0012) |
 | `time` (crate, features `std`, `formatting`, `macros`) | 0.3.55 | T1.5 (ADR-0012) |
-| `open` (crate, feature `shellexecute-on-windows`) | 5.4.5 | T1.5 (ADR-0012) |
+| `open` (crate, Linux and macOS only) | 5.4.5 | T1.5 (ADR-0012); Windows uses `explorer.exe` since the T1.5 fix |
 
 ## Consequences
 

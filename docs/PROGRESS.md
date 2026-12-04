@@ -10,7 +10,7 @@
   3. Spike a) needs MySQL and MariaDB test containers labeled `noila-test` (R3).
 - Waiting for the maintainer (does not block T1.6):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8);
-  - the check of "Open log folder" from T1.5 (KI-11): start Noila normally, for example `pnpm tauri dev` in your own terminal or `target/release/noila.exe` from File Explorer; click the help button (?) in the status bar and choose "Open log folder". Expected: File Explorer shows `%LOCALAPPDATA%/dev.noiladb.noila/logs` with `noila.log` in it.
+  - the check of "Open log folder" after the T1.5 fix (KI-11): start Noila normally, for example `pnpm tauri dev` in your own terminal or `target/release/noila.exe` from File Explorer (rebuild it first with `pnpm tauri build`); click the help button (?) in the status bar and choose "Open log folder". Expected: File Explorer shows `%LOCALAPPDATA%/dev.noiladb.noila/logs` with `noila.log` in it. On this machine File Explorer opens new windows on the second monitor. Also check that `noila.log` gets a new "Noila 0.0.0 starting" line: the maintainer's first try left no line in the log.
 - After T1.6: Checkpoint B (MASTER.md §13).
 
 ## Blockers and questions for the maintainer
@@ -39,6 +39,18 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.5 fix — "Open log folder" on Windows — 2026-12-04
+- Branch `fix/T1.5-open-log-folder`, merged into `main` locally with `git merge --squash` as one commit, `fix: open the log folder with explorer.exe on Windows`. CI not run: there is no remote until Checkpoint B.
+- Reported by the maintainer: "Status bar'dagi belgi orqali open log folderga bosganimda hech narsa ochilmayapti" (clicking "Open log folder" in the status bar opens nothing). Their try left no line in `noila.log` (the last lines were the agent's runs), so how that app was started is not known.
+- Cause, as far as found: on Windows, `open::that_detached` (the `open` crate with `shellexecute-on-windows`) calls `SHOpenFolderAndSelectItems` with the folder as its own item. It returned success but opened no window, also from a test program started outside the agent's sandbox. `explorer.exe` with the same folder, started outside the sandbox, opened it, also for a folder named `open test, 1` (space and comma).
+- Fix: on Windows the command starts `%SystemRoot%/explorer.exe` with the folder in double quotes (`raw_arg`), without a trailing separator, and collects the process on a separate thread. Linux and macOS keep `open::that_detached`; `open` is now a dependency on those platforms only, without `shellexecute-on-windows`. ADR-0012 amended.
+- Tests: `explorer_gets_the_folder_as_one_quoted_argument` (a path with a space and a comma) and, on Windows, `explorer_argument_has_no_trailing_separator`.
+- Checked in the running app: `pnpm tauri dev` started outside the agent's sandbox (with the session's administrator rights); the help menu's "Open log folder" logged "opening the log folder …" and File Explorer opened `C:/Users/…/AppData/Local/dev.noiladb.noila/logs` with `noila.log` on the second monitor (screenshot; window list). The agent closed the window and the app afterwards.
+- `pnpm check`: PASS for rustfmt, clippy, cargo test (`noila` 20 passed, `noila-storage` 29 passed), cargo deny (advisories, bans, licenses and sources ok), prettier, eslint, typecheck, vitest (11 files, 104 tests), js licenses (273 npm packages) and r1 names (105 text files); exit code 0.
+- Not verified: a normally started app (KI-11 stays open for the maintainer's check); Linux and macOS; the non-Windows code path is not compiled on this machine (no Linux target installed), so CI (T1.7) is the first build of it.
+- Known issues: KI-11 updated.
+- Files: `Cargo.lock`, `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src-tauri/src/logging.rs`, `CHANGELOG.md` (the experimental note), `KNOWN_ISSUES.md`, `docs/adr/0001-stack.md`, `docs/adr/0012-logging.md`, this file.
+
 ### T1.5 — Logging — 2026-12-04
 - Branch `feat/T1.5-logging`, merged into `main` locally with `git merge --squash` as one commit, `feat: add the log file with redaction and the Open log folder action`. CI not run: there is no remote until Checkpoint B.
 - Maintainer decisions in this session (question dialog), recorded in ADR-0012:

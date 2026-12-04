@@ -60,10 +60,10 @@ Last reviewed: 2026-12-04 (T1.5, pre-alpha).
 - Detail: MASTER.md §7.6 asks for TypeScript types generated from Rust. The first command, `open_log_folder`, and the `CommandError` type are mirrored by hand in `apps/desktop/src/ipc/commands.ts` (ADR-0012), so a change on the Rust side is not caught by the type check.
 - Closed by: generated bindings, chosen in spike T1.6d (ADR-0007) and wired in after it.
 
-### KI-11: "Open log folder" was not seen opening the folder
-- Area: UI and platform (Windows)
-- Since: 2026-12-04 (T1.5)
-- Detail: In the agent's session the help menu called the command, which logged "opening the log folder" and returned without error, but File Explorer showed no window for the folder. The app ran from the agent's shell, which runs in a sandbox with administrator rights, and File Explorer answered a request from that shell with "location unavailable" although the folder exists. A normally started app was not tried. Linux and macOS are not tested.
+### KI-11: "Open log folder" is not yet confirmed in a normally started app
+- Area: UI and platform
+- Since: 2026-12-04 (T1.5; updated in the T1.5 fix)
+- Detail: The first version opened nothing on Windows, as the maintainer reported. The fix starts `explorer.exe` with the folder (ADR-0012). It opened the log folder in a dev app started outside the agent's sandbox, but that app had the administrator rights of the agent's session, so a normally started app is not yet confirmed. On this machine, File Explorer opens new windows on the second monitor. Linux and macOS are not tested.
 - Closed by: the maintainer's check in a normally started app on Windows (list in `docs/PROGRESS.md`), then the Linux and macOS checks after CI exists (T1.7).
 
 ### KI-12: Log redaction recognizes only the usual shapes of secrets

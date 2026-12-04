@@ -25,14 +25,17 @@ tauri = { version = "=2.13.0", default-features = false, features = [
 tauri-plugin-window-state = "=2.5.1"
 # The log file: size-based rotation in the OS log folder; our formatter redacts secrets (MASTER.md §7.10, ADR-0012).
 tauri-plugin-log = "=2.10.2"
-# Opens the log folder in the file manager from Rust; the webview gets no opener command. The crate that the
-# opener plugin uses, without the plugin's D-Bus dependencies (ADR-0012).
-open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
 # Logging macros. The `log` feature forwards events to the `log` crate, whose global logger is the log plugin.
 tracing = { version = "=0.1.44", default-features = false, features = ["std", "log"] }
 regex = "=1.13.2"
 serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting", "macros"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# Opens the log folder on Linux (`xdg-open` and similar) and macOS (`/usr/bin/open`); the webview gets no opener
+# command. The crate that the opener plugin uses, without the plugin's D-Bus dependencies. Windows starts
+# explorer.exe instead (ADR-0012).
+open = "=5.4.5"
 
 [dev-dependencies]
 # The mock runtime builds the log plugin's logger in tests without a window.
