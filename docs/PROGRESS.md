@@ -2,19 +2,38 @@
 
 ## Now
 - Phase: 0 — Bootstrap
-- Current task: T0.4
-- Status: not started
-- Next action: Write `docs/ARCHITECTURE.md` (components, data flow, IPC, threat model summary, all consistent with MASTER.md §4 to §9). Then create the ADR template `docs/adr/0000-template.md` from §14.3, and ADR-0001 (stack, from §5), ADR-0002 (licenses, from R2) and ADR-0003 (updater and release, from §9).
-  - ADR-0002 must also record the T0.3 choice of Contributor Covenant 2.1 over 3.0, and that the license of the 2.1 text was not confirmed from a primary source.
-  - ADR-0001 must record the Node LTS line question.
-- Then stop at Checkpoint A.
+- Current task: Checkpoint A (all Phase 0 tasks are done)
+- Status: awaiting maintainer
+- Next action: Wait for the maintainer's Checkpoint A answers (list below). Record them in the "Human checkpoints" table, set ADR-0001 to ADR-0003 to "accepted" (or amend them as the maintainer says), and only then start T1.1 on branch `feat/T1.1-workspace-skeleton`. Write no application code before approval.
 
 ## Blockers and questions for the maintainer
-- For Checkpoint B (no action now): after creating `noiladb/noila`, enable private vulnerability reporting in the repository settings. `SECURITY.md` depends on it, and the reporting link returns 404 until the repository exists.
-- The GitHub organization `noiladb` does not exist yet. The name was free on 2026-12-04 but is not reserved. The maintainer may create the organization at any time before Checkpoint B to secure the name. Creating it changes nothing in the plan.
-- pnpm is not installed. It is needed from T1.1, not earlier. Approve one install method (see T0.1, "Missing tools"); nothing has been installed.
-- Node: the installed v24.14.1 is on an LTS line (Krypton), but it is behind the latest v24 patch (v24.23.0), and v26 (Lithium) is now the newest LTS line. Which line the project targets will be recorded in ADR-0001 (T0.4). Upgrading the local install is the maintainer's call.
-- Rust: stable 1.100.1 is available (installed: 1.100.0). Optional: `rustup update stable`.
+
+### Checkpoint A: decisions to make
+1. **Approval.** Approve starting application code (Phase 1), after reviewing `docs/ARCHITECTURE.md`, the ADRs in `docs/adr/` and the constants in `CLAUDE.md`.
+2. **ADRs.** Accept ADR-0001 (stack), ADR-0002 (licenses) and ADR-0003 (updater and release), or say what to change. Their status is "proposed".
+3. **Node.js line** (ADR-0001). The proposal is v26 "Lithium", active LTS until 2027-10-20 and supported until 2029-04-30. The installed v24.14.1 is on a line in maintenance since 2026-10-20, supported until 2028-04-30. Upgrade the machine to v26, or keep v24 (then ADR-0001 is amended).
+4. **pnpm.** Needed in T1.1. Choose an install method (see T0.1, "Missing tools"). If Node moves to v26, Corepack is not bundled, so use `npm install --global pnpm@12` or winget. Nothing has been installed.
+5. **`elkjs` license conflict** (ADR-0002). The library MASTER.md §5 names for the ER diagram is `EPL-2.0 OR GPL-3.0-or-later`; neither is allowed by R2. Options:
+   - (a) approve EPL-2.0 for `elkjs` alone, unmodified;
+   - (b) replace it, for example with `@dagrejs/dagre` (MIT); this changes MASTER.md §5 through §10.6;
+   - (c) decide at T10.2.
+6. **`webpki-roots`** (ADR-0002). This root-certificate list for rustls is `CDLA-Permissive-2.0`, not in R2. Proposed: use the operating system's trust store instead, and ask if a needed crate cannot avoid it. Approve this plan, or add CDLA-Permissive-2.0 to the allowlist.
+7. **Windows platform components** (ADR-0002). Confirm that the embedded WebView2 bootstrapper and the statically linked Microsoft C runtime, both required by MASTER.md §9.1, are accepted although they fall outside the R2 list.
+8. **WebKitGTK in the Linux AppImage** (ADR-0002). No decision needed now. T1.8 builds the first AppImage and checks whether it bundles WebKitGTK, which has LGPL-licensed parts; the decision is made before T1.8 is merged.
+9. **Code of conduct.** Contributor Covenant 2.1 is in place; the license of its text could not be confirmed. Keep 2.1, or switch to 3.0 (CC BY-SA 4.0).
+10. **No contributor license agreement** (ADR-0002). Confirm that contributions come in only under Apache-2.0 section 5, with no CLA. The spec does not decide this.
+11. **`CODE_SIGNING_POLICY.md`** (ADR-0003). MASTER.md §9.1 asks for it, but no task names it. Proposed: write it in T1.10, together with the README install section.
+12. **R1 slip in history** (`docs/postmortems/2026-12-04-r1-names-in-progress-log.md`). Commit 6ffe173 contains one progress-log line that spells out the two R1-restricted names. It is fixed in the current files, but the history has not been rewritten. Choose one:
+    - keep the history as it is;
+    - authorize a one-time rewrite of the unpushed local history before the first push. `CLAUDE.md` forbids rewriting history without this.
+
+### Other notes
+- Optional: Rust stable 1.100.1 is available (installed: 1.100.0); `rustup update stable`. T1.1 pins the exact toolchain.
+- The GitHub organization `noiladb` does not exist yet. The name was free on 2026-12-04 but is not reserved. The maintainer may create it at any time before Checkpoint B.
+- For Checkpoint B (no action now):
+  - after creating `noiladb/noila`, enable private vulnerability reporting in the repository settings; `SECURITY.md` depends on it;
+  - two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
+- From Phase 1, each task gets its own branch. Until a remote exists (Checkpoint B), branches are merged locally with `git merge --squash`, and "CI not run" is recorded (MASTER.md §10.1).
 
 ## Human checkpoints
 | ID | Status | Date | Result as reported by the maintainer |
@@ -27,6 +46,66 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T0.4 — Architecture docs — 2026-12-04
+- Result:
+  - `docs/ARCHITECTURE.md`: overview and trust boundaries, components and dependency rules, data flows (connect, query streaming, grid edits, AI tool calls, update check), the IPC contract, storage, secrets, logs and network, a threat model summary, platform notes and an ADR index.
+  - `docs/adr/0000-template.md`: §14.3, verbatim.
+  - ADR-0001 (stack), ADR-0002 (licenses) and ADR-0003 (updater and release), each with status "proposed", to be accepted at Checkpoint A.
+- Findings that need the maintainer, all listed under Checkpoint A above:
+  - `elkjs`, named in §5, is `EPL-2.0 OR GPL-3.0-or-later`, outside R2.
+  - `webpki-roots`, a common rustls root store, is `CDLA-Permissive-2.0`, outside R2.
+  - The WebView2 bootstrapper, the static C runtime and WebKitGTK are outside the R2 list.
+  - The Node.js line: v24 has been in maintenance since 2026-10-20.
+  - Input for spike T1.6d: the Tauri 2 line of `specta` and `tauri-specta` is still at release candidates.
+- Evidence (all run on 2026-12-04 in this session):
+  - Declared licenses and latest versions:
+    - 36 Rust crates from the crates.io API, through a Node script with a generic User-Agent, at one request per second;
+    - 25 npm packages through `npm view <pkg> version license`;
+    - all results are tabled in ADR-0002.
+  - Node.js schedule: `nodejs/Release` `schedule.json` → v24 maintenance from 2026-10-20 and end of life 2028-04-30; v26 LTS from 2026-10-28, maintenance from 2027-10-20, end of life 2029-04-30.
+  - crates.io → `specta` max stable 1.0.5 and newest 2.0.0-rc.28; `tauri-specta` max stable 1.0.2 and newest 2.0.0-rc.29.
+  - Scripted consistency check (`python -I check_t04.py`, kept in the session scratchpad, not committed): 34 checks, all pass. They cover:
+    - the ADR template against §14.3;
+    - all 11 §6 code paths named in ARCHITECTURE.md;
+    - all 23 §5 rows copied verbatim into ADR-0001. The first run failed on 5 paraphrased rows; they were fixed to the exact spec text;
+    - the R2 allowlist against `deny.toml` and ADR-0002, and the bans against `deny.toml`;
+    - the updater endpoint and secret names against `CLAUDE.md` and §9. The first run failed because ADR-0003 lacked `embedBootstrapper`; this was fixed;
+    - the spike-to-ADR mapping (T1.6a to T1.6d → ADR-0004 to ADR-0007);
+    - eight spec defaults quoted in ARCHITECTURE.md;
+    - none of the R1-restricted trademark names in the new docs.
+  - Markdown relative-link check over the four new documents → all links resolve.
+  - Independent review: a separate agent was given only MASTER.md and the five documents, without the author's conclusions. It confirmed:
+    - the template matches §14.3;
+    - all 23 §5 rows are present;
+    - the R2 list and `deny.toml` match;
+    - the ADR index and the endpoint are consistent;
+    - all threat-model task IDs are correct;
+    - there are no R1, §8.8 or R6 violations.
+
+    It reported 11 findings, all accepted and fixed:
+    - **Contradictions:**
+      - `release:prepare` belongs to T1.10, not T1.8;
+      - the project license comes from §1, not R2;
+      - a pre-release dependency needs the maintainer's approval (§0), not just a justification;
+      - "chunks of 1,000 rows" lost §7.3's "default" and "configurable".
+    - **Omissions:**
+      - R8's "Only the user changes the mode, in the UI";
+      - §9.2's "old installers stay available";
+      - `CODE_SIGNING_POLICY.md` was described as existing; it is now marked proposed for T1.10.
+    - **Overreach:**
+      - the AppImage check was assigned to spike T1.6c, whose scope does not cover it; it moved to T1.8;
+      - the dependency rules were stated as decided; they are now split into spec rules and proposals for T2.1 and T5.1;
+      - the trust table claimed the update manifest is signed; only the artifacts are, so the manifest is now treated as untrusted.
+    - **Internal inconsistency:** the license survey lacked `tauri-driver` and `tauri-action`. They were looked up and added (both allowed), and the claim in ADR-0001 was narrowed.
+    - **Lower priority:** "no CLA" is not decided by the spec; it is now Checkpoint A question 10.
+  - The scripted check was re-run after the fixes → all checks pass.
+  - The repository-wide R1 name check then found that the T0.3 evidence line in this file, committed in 6ffe173, spelled out the two restricted names, and so did a line of this entry. Both were rewritten. Postmortem: `docs/postmortems/2026-12-04-r1-names-in-progress-log.md`. History decision: Checkpoint A question 12.
+- Not tested / needs human visual check:
+  - Nothing executable exists.
+  - The license data is registry metadata, not license files. Transitive dependencies are not surveyed until T1.2.
+  - The rendering of the documents on GitHub was not looked at.
+- Commits: listed in the commit that records this entry.
+
 ### T0.3 — Repository — 2026-12-04
 - Result:
   - Git repository initialized on `main`. Phase 0 commits go directly to `main` (MASTER.md §10.1).
@@ -55,7 +134,7 @@
     - `CLAUDE.md` "Commands: (filled in T1.1)": the spec requires the commands to be filled in T1.1, when they exist;
     - a `<owner>` in this file, since rewritten.
   - Values awaiting Checkpoint B: the `github.com/noiladb/noila` URLs in `CLAUDE.md`, `CHANGELOG.md` and `SECURITY.md`. The organization and repository do not exist yet.
-  - R1 trademark-name check (a case-insensitive `grep -rl` for the two names R1 restricts) → only `README.md` and `docs/MASTER.md`.
+  - R1 trademark-name check (a case-insensitive `grep -rl` for the two names R1 restricts) → only `README.md` and `docs/MASTER.md`. Correction made in T0.4: when this line was first written, it spelled out the names and so put them in a third file (commit 6ffe173). See `docs/postmortems/2026-12-04-r1-names-in-progress-log.md`.
   - The trademark sentence extracted from MASTER.md R1 (270 characters) is found exactly once in `README.md` (`grep -cF` → 1).
   - `diff` of the MASTER.md §14.1 block against `CLAUDE.md` → only the 18 Constants lines added.
   - `AGENTS.md` is one line. `.gitattributes` contains `* text=auto eol=lf`.
