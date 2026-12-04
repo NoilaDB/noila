@@ -91,6 +91,10 @@ ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintaine
 
 - **`webpki-roots`:** spike T1.6a found that `mysql_async` compiles `webpki-roots` in whenever it uses rustls. Asked as required above, the maintainer chose to keep `mysql_async` and allow `CDLA-Permissive-2.0` for `webpki-roots` only (ADR-0004). The task that first adds `mysql_async` adds the exception, scoped to that crate, in `deny.toml`, and a `NOTICE` entry. Root certificates still come from the operating system's trust store; the bundled list is turned off at run time. Every other crate stays bound by the rule above.
 
+## Update in T1.6b (2026-12-04)
+
+- **`@glideapps/glide-data-grid`:** the package is MIT, but spike T1.6b found that 6.0.3 makes `caniuse-lite` (CC-BY-4.0) a production package. It comes through `@linaria/react` 4 and the Babel packages behind it, which are build-time code and are not in the bundle. The JavaScript check counts installed production packages, so 6.0.3 fails it. 6.0.4-alpha24 uses `@linaria/react` 6 and passes. The maintainer chose 6.0.4-alpha24 (ADR-0005), so no new exception is needed, and the `caniuse-lite` exception stays development-only.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.
