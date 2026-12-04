@@ -10,18 +10,17 @@
   3. Spike a) needs MySQL and MariaDB test containers labeled `noila-test` (R3).
 - Waiting for the maintainer (does not block T1.6):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
-- After T1.6: Checkpoint B (MASTER.md §13).
+- After T1.6: the rest of Checkpoint B (MASTER.md §13): branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04.
 
 ## Blockers and questions for the maintainer
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
 - Before T1.8 is merged: decide on WebKitGTK inside the Linux AppImage, after T1.8 has checked what the AppImage bundles (ADR-0002).
 
 ### Other notes
-- The GitHub organization `noiladb` does not exist yet. The name was free on 2026-12-04 but is not reserved. The maintainer may create it at any time before Checkpoint B.
-- For Checkpoint B (no action now):
-  - after creating `noiladb/noila`, enable private vulnerability reporting in the repository settings; `SECURITY.md` depends on it;
-  - two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
-- From Phase 1, each task gets its own branch. Until a remote exists (Checkpoint B), branches are merged locally with `git merge --squash`, and "CI not run" is recorded (MASTER.md §10.1).
+- GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on).
+- For Checkpoint B (no action now): two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
+- Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Until CI exists (T1.7), "CI not run" is recorded. Earlier tasks were merged locally with `git merge --squash`.
+- The status line of `README.md` still says the repository has no application yet; since T1.1 it has an app without features (KI-1). README is updated in T1.10 at the latest.
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - Notes for T1.7 (CI): CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub.
@@ -32,13 +31,25 @@
 | ID | Status | Date | Result as reported by the maintainer |
 |---|---|---|---|
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
-| B | pending | | |
+| B | in progress | 2026-12-04 | Repository part done before T1.6 at the maintainer's request: the maintainer created the organization and chose a public repository, and the agent created `NoilaDB/noila` and pushed `main`. Still to do after T1.6: branch protection, the updater signing key, GitHub Secrets. Details in the "Checkpoint B, part 1" entry under Done. |
 | C | pending | | |
 | D | pending | | |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+### Checkpoint B, part 1 — GitHub repository — 2026-12-04
+- Branch `docs/github-repository`, the first change merged through a pull request on GitHub (squash). Documentation only. CI not run: CI arrives in T1.7.
+- The maintainer asked to put the work on GitHub now and push as it goes ("githubdagi organizatsiyani qachon ochamiz? Borini sekin sekin push qilib joylab ketaveraylik"), so the repository part of Checkpoint B moved before T1.6. The maintainer created the organization (GitHub shows `NoilaDB`, Free plan; the `gh` account `Erkinbek` is an admin) and answered "Public" for the repository's visibility.
+- Told the maintainer before the push: all 15 commits carry the maintainer's personal email address as author and committer, which a public repository shows; history is not rewritten (CLAUDE.md), so it stays in those commits.
+- Before the push, all history was scanned for secret-like strings (GitHub, AI provider, AWS, Slack and Google key formats, private key blocks, quoted passwords) and sensitive file names: the only matches are the made-up test values in `apps/desktop/src-tauri/src/redact.rs`.
+- The agent ran `gh repo create NoilaDB/noila --public` with the README's one-line description, added `origin` and pushed `main`. GitHub's `main` is `7ea3863`, the same commit as the local `main`.
+- On the maintainer's choice in a question dialog ("Vulnerability reporting" and "Secret scanning"; Dependabot alerts not chosen), the agent turned on private vulnerability reporting, secret scanning and push protection through the GitHub API, and read the settings back as enabled. `SECURITY.md` now points at a working reporting channel.
+- Not done, still Checkpoint B: branch protection, the updater signing key, GitHub Secrets.
+- GitHub's secret scanning reported no alerts on the pushed history.
+- `pnpm check`: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0. CHANGELOG: no user-visible change. Known issues: none changed.
+- Files: `CLAUDE.md` (Constants), this file.
+
 ### T1.5 check — "Open log folder" confirmed on Windows — 2026-12-04
 - Branch `docs/T1.5-open-log-folder-check`, merged into `main` locally with `git merge --squash` as one commit, `docs: record that Open log folder works on Windows`. Documentation only. CI not run: there is no remote until Checkpoint B.
 - Reported by the maintainer after the T1.5 fix: "Still nothing". Cause: the app they ran was `target/release/noila.exe` built at 18:21, before the fix was committed at 18:36, so it still had the first version (`open` crate).
