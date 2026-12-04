@@ -104,7 +104,7 @@
   - Nothing executable exists.
   - The license data is registry metadata, not license files. Transitive dependencies are not surveyed until T1.2.
   - The rendering of the documents on GitHub was not looked at.
-- Commits: listed in the commit that records this entry.
+- Commits: a0f440f (architecture document and ADRs) and 7ee556c (this entry, the Checkpoint A list and the R1 fix), plus the commit that adds this line.
 
 ### T0.3 — Repository — 2026-12-04
 - Result:
