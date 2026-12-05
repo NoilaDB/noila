@@ -158,6 +158,9 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `tauri-specta` (crate, features `derive`, `typescript`; release candidate) | 2.0.0-rc.29 | T1.6, IPC bindings (ADR-0007) |
 | `specta` (crate, feature `derive`; release candidate) | 2.0.0-rc.28 | T1.6, IPC bindings (ADR-0007) |
 | `specta-typescript` (crate) | 0.0.15 | T1.6, IPC bindings (ADR-0007) |
+| `actions/checkout` (GitHub Action, pinned by commit `3d3c42e5aac5ba805825da76410c181273ba90b1`) | 7.0.1 | T1.7 (ADR-0013) |
+| `actions/setup-node` (GitHub Action, pinned by commit `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`) | 7.2.0 | T1.7 (ADR-0013) |
+| `Swatinem/rust-cache` (GitHub Action, pinned by commit `d1527c8f67ef9af357290475d4af4b0fab8f12e0`) | 2.9.3 | T1.7 (ADR-0013) |
 
 ## Consequences
 

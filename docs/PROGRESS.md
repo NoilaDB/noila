@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.7 CI (MASTER.md §13).
-- Status: T1.6 is complete (ADR-0004 to ADR-0007, and the IPC bindings task). Checkpoint B passed on 2026-12-05.
-- Next action: T1.7, when the maintainer starts it. Notes for T1.7 below.
+- Current task: T1.8 Release pipeline (MASTER.md §13).
+- Status: T1.7 CI is complete (ADR-0013): `pnpm check` on Windows and Linux and the changelog gate run on every pull request, and the three checks are required by the ruleset `main`.
+- Next action: first record the result of the `CI` run on `main` for the T1.7 merge commit (the last acceptance criterion of T1.7); then T1.8, when the maintainer starts it. Notes for T1.8 below.
 - Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
@@ -15,15 +15,11 @@
 
 ### Other notes
 - GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on). Since Checkpoint B: the ruleset `main` and the environment `release` (`CLAUDE.md`, "Constants"; ADR-0003).
-- Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Until CI exists (T1.7), "CI not run" is recorded. Earlier tasks were merged locally with `git merge --squash`.
+- Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Since T1.7 a pull request is merged only after its CI checks pass. Earlier tasks were merged locally with `git merge --squash`.
 - The status line of `README.md` still says the repository has no application yet; since T1.1 it has an app without features (KI-1). README is updated in T1.10 at the latest.
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
-- Notes for T1.7 (CI):
-  - CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub;
-  - add the CI jobs as required status checks to the ruleset `main` (the maintainer's approval first; it is a repository setting);
-  - the ruleset blocks direct pushes to `main`, so the green run on `main` comes from a merged pull request;
-  - the changelog gate reads the `Changelog: skip` trailer (MASTER.md §10.2). The six commits merged through pull requests #1 to #6 have no user-visible change, no `CHANGELOG.md` edit and no trailer, so the gate checks pull requests from T1.7 on, not the old history. The Checkpoint B commit carries the trailer again.
+- CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` to pass. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
 - Notes for T1.8 (release): the release job uses `environment: release` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, only `v*` tags, the maintainer approves the run); the updater's public key is in `CLAUDE.md`, "Constants", for `tauri.conf.json`.
 - Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
@@ -60,6 +56,40 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.7 — CI — 2026-12-05
+- Branch `ci/T1.7-ci`, pull request #8, squash-merged; the first pull request checked by CI.
+- The maintainer started the task ("Ha, boshla"). Answers in a question dialog, recorded in ADR-0013:
+  1. "Ha, qo'sh (Recommended)": once CI is green, its three checks are required by the ruleset `main`, accepted only from GitHub Actions, with no "up to date" requirement;
+  2. "Ha, label yarat (Recommended)": the label `skip-changelog` is created, and the gate accepts the label or the trailer;
+  3. "Swatinem/rust-cache (Recommended)": Rust builds are cached with this third-party action, pinned by SHA.
+- What was built:
+  - `.github/workflows/ci.yml`: the job `check` runs `pnpm check` on `windows-latest` and `ubuntu-22.04`, for pull requests and pushes to `main`, with `contents: read`;
+  - `.github/workflows/changelog.yml` with `scripts/check-changelog.mjs` and `scripts/lib/changelog-gate.mjs` (13 tests): the job `changelog` passes when the `[Unreleased]` section changed since the merge base, a commit has the trailer `Changelog: skip`, or the pull request has the label `skip-changelog`;
+  - actions pinned by commit SHA: `actions/checkout` 7.0.1, `actions/setup-node` 7.2.0, `Swatinem/rust-cache` 2.9.3 (ADR-0001 rows);
+  - the label `skip-changelog`, created through `gh` (read back from the API);
+  - on Linux only `libwebkit2gtk-4.1-dev` is installed: no OpenSSL, D-Bus or xdo development packages are needed.
+- Acceptance criteria and evidence:
+  - **the changelog gate fails on a test pull request without an entry:**
+    - pull request #9 (base `ci/T1.7-ci`, closed without merging, branch deleted) changed the "Open log folder" menu text, with no entry and no trailer;
+    - run 47489362401 failed: "Checked 1 commits from eda8b8b to 2a375d6. FAIL changelog: no entry under [Unreleased] in CHANGELOG.md…", exit code 1;
+    - with the label `skip-changelog` added, run 47489496409 passed: "the pull request has the label skip-changelog";
+    - its `CI` run was cancelled when the pull request was closed (not needed for the test);
+  - **a green run on `main`:** the `CI` run for the squash-merge commit on `main` starts only after this entry is merged, so its result is recorded in the next change to this file (see "Now"). Before the merge, both platforms were green on the pull request (below);
+  - the three checks are required by the ruleset `main` since 2026-12-05 06:37 UTC, added through `gh` after both platforms were green and read back from `rules/branches/main`: `check (windows-latest)`, `check (ubuntu-22.04)`, `changelog`, each accepted from the GitHub Actions app only, without the "up to date" requirement.
+- Also checked:
+  - the gate script on real history: pull request #6 fails, #7 (trailer) passes, the T1.5 fix commit (an entry) passes, #6 with the label passes;
+  - on pull request #8:
+    - `changelog` passed on the trailer, with Node.js 26.14.0 resolved from `package.json`;
+    - `check (ubuntu-22.04)` passed all ten steps in 5 minutes 3 seconds with an empty cache: `noila` 20 passed and 1 ignored, `noila-storage` 29 passed, `cargo deny` ok, Vitest 12 files, 272 npm packages, 116 text files. It was the first Linux build, including the non-Windows code of "Open log folder" (KI-11 updated);
+    - `check (windows-latest)` passed all ten steps in 7 minutes 42 seconds with an empty cache (cargo-deny's build: 2 minutes 51 seconds): `noila` 21 passed and 1 ignored (the extra test is Windows-only), `noila-storage` 29 passed, `cargo deny` ok, Vitest 12 files, 273 npm packages, 116 text files;
+    - run 47489099200 (`CI`) and 47489099123 (`Changelog`), on commit eda8b8b.
+- `pnpm check` locally: PASS for all ten steps (Vitest 117 tests); exit code 0. `pnpm check:int`: NOT RUN, no database work.
+- Not verified: macOS (no CI job, MASTER.md §13 names Windows and Linux); starting the app on Linux; a pull request from a fork.
+- CHANGELOG: no user-visible change (`Changelog: skip`). Known issues: KI-2 and KI-11 updated.
+- Files:
+  - root: `.github/workflows/ci.yml`, `.github/workflows/changelog.yml`, `scripts/check-changelog.mjs`, `scripts/lib/changelog-gate.mjs`, `scripts/lib/changelog-gate.test.mjs`, `CLAUDE.md`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`;
+  - docs: `docs/adr/0013-ci.md` (new), `docs/adr/0001-stack.md`, `docs/ARCHITECTURE.md` (index rows for ADR-0012, which was missing, and ADR-0013), this file.
+
 ### Checkpoint B, part 2 — branch rules, release environment, signing key — 2026-12-05
 - Branch `docs/checkpoint-b`, squash-merged through a pull request, the first under the new ruleset. Documentation only. CI not run: CI arrives in T1.7.
 - The maintainer started it after the IPC bindings task ("Ha, boshla"). Answers in a question dialog:

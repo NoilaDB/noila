@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-05 (T1.6, IPC bindings, pre-alpha).
+Last reviewed: 2026-12-05 (T1.7, pre-alpha).
 
 ## Open
 
@@ -15,7 +15,7 @@ Last reviewed: 2026-12-05 (T1.6, IPC bindings, pre-alpha).
 ### KI-2: No platform or database server version has been tested
 - Area: platforms and servers
 - Since: 2026-12-04
-- Detail: Untested: Windows 11, Windows 10, Linux (Ubuntu, Fedora), macOS; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17. Development builds have run only on the maintainer's Windows 11 machine (T1.1); Linux and macOS have not been built.
+- Detail: Untested: Windows 11, Windows 10, Linux (Ubuntu, Fedora), macOS; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17. Development builds have run only on the maintainer's Windows 11 machine (T1.1). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux, and macOS has not been built.
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
@@ -57,8 +57,8 @@ Last reviewed: 2026-12-05 (T1.6, IPC bindings, pre-alpha).
 ### KI-11: "Open log folder" is not tested on Linux and macOS
 - Area: UI and platform
 - Since: 2026-12-04 (T1.5; updated in the T1.5 fix and the T1.5 check)
-- Detail: On Windows the command starts `explorer.exe` with the folder (ADR-0012); the maintainer confirmed in a normally started release build that the log folder opens. On Linux and macOS it uses the `open` crate (`xdg-open` and similar, `/usr/bin/open`), which has not been built or run there; the log paths on those systems are also unchecked.
-- Closed by: the Linux and macOS checks after CI exists (T1.7).
+- Detail: On Windows the command starts `explorer.exe` with the folder (ADR-0012); the maintainer confirmed in a normally started release build that the log folder opens. On Linux and macOS it uses the `open` crate (`xdg-open` and similar, `/usr/bin/open`). Since T1.7 that code compiles and passes clippy on Linux in CI, but it has not run on Linux or macOS, and the log paths on those systems are unchecked.
+- Closed by: a manual check on Linux and macOS (the manual test scripts of Checkpoints C and D).
 
 ### KI-12: Log redaction recognizes only the usual shapes of secrets
 - Area: security (logs)
