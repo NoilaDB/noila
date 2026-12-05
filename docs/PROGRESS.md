@@ -2,16 +2,16 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.6 — Spikes, split into T1.6a to T1.6d (one spike branch and one ADR each)
-- Status: T1.6a done (ADR-0004), T1.6b done (ADR-0005), T1.6c done (ADR-0006). Next: T1.6d.
-- Order agreed with the maintainer on 2026-12-04: a → b → c → d.
-- Next action: T1.6d, IPC type generation: `specta` (with `tauri-specta`) versus `ts-rs` (ADR-0007).
-  1. Spike code on `spike/T1.6d-ipc-types`, pushed and not merged; only ADR-0007 is merged.
-  2. Compare them on the real command shape: `open_log_folder` and `CommandError` (ADR-0012), a `Channel`, and Rust enums and options; check the license and the release status (ADR-0001: the Tauri 2 line of `specta` and `tauri-specta` is still at release candidates, `ts-rs` 12.0.1 is stable).
-  3. KI-10 closes when the chosen generator is wired in, after the spike.
-- Waiting for the maintainer (does not block T1.6):
+- Current task: the IPC bindings task right after T1.6 (ADR-0007 point 3, closes KI-10). T1.6 is complete.
+- Status: T1.6a done (ADR-0004), T1.6b done (ADR-0005), T1.6c done (ADR-0006), T1.6d done (ADR-0007).
+- Next action: the IPC bindings task, chosen by the maintainer on 2026-12-05 to run separately right after T1.6 ("T1.6 dan keyin alohida"). Commits carry "Task: T1.6".
+  1. Look for a tauri-specta release without `paste` (its main branch dropped `#[specta::specta]` and `paste`); otherwise add tauri-specta `=2.0.0-rc.29`, specta `=2.0.0-rc.28` and specta-typescript `=0.0.15`, with Tauri's `specta` feature.
+  2. If `paste` is still in the tree: an ignore entry for RUSTSEC-2024-0436 in `deny.toml` with a reason and an expiry date at most three months ahead, and a `KNOWN_ISSUES.md` entry.
+  3. Bindings in one committed file under `apps/desktop/src/ipc/`, exported by an explicit step; a Rust test fails when they differ from a fresh export; the file is excluded from Prettier; the handler comes from the same `collect_commands!` list, with the builder kept for the whole run.
+  4. The UI uses the generated `openLogFolder` and keeps `isCommandError`; the handwritten wrapper and `CommandError` type in `commands.ts` go; KI-10 closes.
+- Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
-- After T1.6: the rest of Checkpoint B (MASTER.md §13): branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04.
+- After the IPC bindings task: the rest of Checkpoint B (MASTER.md §13): branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04.
 
 ## Blockers and questions for the maintainer
 - During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
@@ -34,12 +34,17 @@
   - the task that adds `mysql_async` also bans `webpki-roots` with `wrappers = ["mysql_async"]`;
   - T2.3: the operating system's roots are read once with `rustls-native-certs`, each checked with `RootCertStore::add` before it reaches `mysql_async`, plus the connection's CA file; `UnknownIssuer` with system roots tells the user to add the server's CA file (Windows keeps only part of its roots locally);
   - T2.4: `keyring-core` 1.1.0 with `windows-native-keyring-store`, `zbus-secret-service-keyring-store` (`rt-tokio-crypto-rust`) and `apple-native-keyring-store` (`keychain`). First look for a release of the Linux store on zbus 6; if there is none, add ignore entries for RUSTSEC-2026-0370, -0371 and -0372 with a reason, an expiry date and a `KNOWN_ISSUES.md` entry. A Windows credential holds at most 2,560 bytes, so T2.4 decides how larger secrets (SSH private keys) are stored.
+- Notes for IPC commands, from ADR-0007:
+  - the default error mode stays ("Throw"): an ACL refusal rejects with a plain string, so the UI checks every rejection with `isCommandError`;
+  - no global cast of 64-bit integers to `number`: each `i64` and `u64` that crosses IPC gets a per-field decision; values that can pass 2^53 (cell values, §7.5) are strings on the wire;
+  - a channel is typed with the binding's own type (the deserialize phase) until upstream types channel payloads with the serialize phase;
+  - the next tauri-specta release removes `#[specta::specta]` and needs Tauri's command metadata (Tauri 2.13.0 or later).
 - Notes for the data grid (T3.1 to T3.7), from ADR-0005:
   - T3.2 adds `@glideapps/glide-data-grid` at exactly `6.0.4-alpha24`, with its peers `lodash`, `marked` and `react-responsive-carousel` declared explicitly, and only a wrapper component imports it;
   - going to a row past 33,554,432 px of grid height must set scrollTop proportionally, because Glide's `scrollTo` lands short (6,640 rows short at row 500,000 of 1,000,000);
   - copy must not turn NULL into the text "NULL"; the accessibility table gets a Narrator check;
   - T3.2 reviews the choice if there is still no stable 6.0.4 release.
-- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`, `spike/T1.6c-self-contained`).
+- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`, `spike/T1.6c-self-contained`, `spike/T1.6d-ipc-types`). After a spike that changes the app, the release binary is rebuilt from `main`, so that a normally started `noila.exe` is not the spike build.
 - Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
@@ -54,6 +59,34 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.6d — IPC type generation spike: specta and tauri-specta vs ts-rs — 2026-12-05
+- Spike branch `spike/T1.6d-ipc-types` (commit `e0858c8`), pushed and not merged. Both generators are in the app crate behind the features `ipc-specta` and `ipc-ts-rs`, with a spike module, a panel shown only in the running app, the README and the raw results in `spikes/t1-6d-ipc-types/`. ADR branch `docs/T1.6d-adr-0007`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
+- Maintainer decisions in this session (question dialog, 2026-12-05):
+  1. "tauri-specta (Recommended)": tauri-specta 2.0.0-rc.29 with specta 2.0.0-rc.28, pinned exactly. This approves the pre-release and an ignore entry with an expiry date for the `paste` advisory until a release without it;
+  2. "T1.6 dan keyin alohida (Recommended)": the generator is wired in by a separate task right after T1.6, which closes KI-10.
+- What was measured (details and numbers in ADR-0007):
+  - on the same Rust types: the generated TypeScript against the `serde_json` output with `tsc` (strict, `exactOptionalPropertyTypes`), Prettier and ESLint, in default and configured forms, and specta's per-field overrides;
+  - a drift check before and after renaming a command argument;
+  - three release builds, and the tauri-specta build in the running app (channel events, a command error, an ACL refusal, 64-bit values);
+  - dependency trees for three targets, `cargo deny`, clippy with every feature combination;
+  - release status from crates.io and GitHub.
+- Main findings:
+  - only tauri-specta generates the command wrappers. A renamed argument failed its drift check, and the regenerated binding sent the new key. With ts-rs nothing failed, and the handwritten wrapper kept sending the old key;
+  - with default settings, ts-rs types disagree with serde in 5 places (`bigint` for 64-bit integers, a required `detail` that serde omits). Configured, neither generator had a type error. specta refuses `i64` and `u64` until told how to export them;
+  - tauri-specta types a `Channel` argument with the deserialize phase. Its 2024-edition `invoke_handler(&self)` needs a builder that lives for the whole run;
+  - `paste` (RUSTSEC-2024-0436, unmaintained) comes in through specta's `function` feature and fails `cargo deny`. tauri-specta's unreleased main branch removes it together with `#[specta::specta]`;
+  - `noila.exe` grows by 512 bytes with ts-rs and by 328,704 bytes with tauri-specta;
+  - neither generator's output is Prettier-formatted;
+  - in the webview, an ACL refusal is a plain string, and 64-bit values lose precision.
+- The spike's release binary was replaced by a build from `main` (`target/release/noila.exe`, 12,852,224 bytes) after the ADR branch was created.
+- `pnpm check`:
+  - on the spike branch: nine steps pass, and `cargo deny` fails on the `paste` advisory (a finding);
+  - on the ADR branch: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0.
+- `pnpm check:int`: NOT RUN, no database work (it does not exist until T2.2).
+- Not verified: listed in ADR-0007 (Linux and macOS, events, mocks and semantic types, a dev-dependency-only setup, the next tauri-specta release, string representations for 64-bit values, compile time).
+- CHANGELOG: no user-visible change. Known issues: KI-10 now names the chosen generator and the task that closes it.
+- Files: `docs/adr/0007-ipc-type-generation.md` (new), `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md`, this file.
+
 ### T1.6c — Self-contained dependencies spike: TLS, credentials, SQLite — 2026-12-05
 - Spike branch `spike/T1.6c-self-contained` (commits `0d4f7bd`, `5324c13`, `969221c`), pushed and not merged: `spikes/t1-6c-self-contained/` with the program, its own `Cargo.lock` and `deny.toml`, the README and the raw results. ADR branch `docs/T1.6c-adr-0006`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
 - Maintainer decisions in this session (question dialog, 2026-12-05):

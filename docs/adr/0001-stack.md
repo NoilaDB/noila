@@ -45,6 +45,7 @@ Constraints that shape the stack:
 - Input for the spike, not a decision. Observed on 2026-12-04:
   - the Tauri 2 line of `specta` and `tauri-specta` is still at release candidates (2.0.0-rc.28 and 2.0.0-rc.29), and their latest stable releases are 1.x;
   - the latest `ts-rs` is 12.0.1, a stable release.
+- Decided on 2026-12-05: tauri-specta 2.0.0-rc.29 with specta 2.0.0-rc.28, pinned exactly, because only it also generates the command wrappers, so nothing is written twice. It is wired in by a separate task right after T1.6 (ADR-0007).
 
 **TLS**
 - **rustls with the `ring` provider** (preferred by §5).
@@ -78,7 +79,7 @@ The stack is MASTER.md §5, unchanged:
 | Credentials | `keyring` (Linux: pure-Rust Secret Service backend, not libdbus) + encrypted vault fallback | confirmed by spike T1.6c, as `keyring-core` with one store crate per platform (ADR-0006) |
 | HTTP for AI | `reqwest` with rustls, default features off | fixed |
 | AI | our own `LlmProvider` trait; adapters hand-written on `reqwest` or wrapping the `genai` crate (decide in T5.1) | open: T5.1 |
-| IPC types | generated from Rust (`specta` or `ts-rs`, ADR-0007). Never hand-written twice. | open: ADR-0007 (spike T1.6d) |
+| IPC types | generated from Rust (`specta` or `ts-rs`, ADR-0007). Never hand-written twice. | decided by spike T1.6d: tauri-specta with specta, release candidates pinned exactly (ADR-0007) |
 | Rust tests | `cargo test`, `testcontainers` | fixed |
 | Frontend tests | Vitest + Testing Library; WebDriver smoke tests through `tauri-driver` (Windows, Linux) | fixed |
 | Lint and audit | rustfmt, clippy, ESLint, Prettier, `cargo deny`, JS license checker | fixed |

@@ -100,6 +100,11 @@ ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintaine
 - **`webpki-roots`:** spike T1.6c confirmed that it comes only through `mysql_async` on all four targets, and that `cargo deny` licenses pass with the exception from T1.6a. The task that adds `mysql_async` also bans `webpki-roots` with `wrappers = ["mysql_async"]`, so that no other crate can bring it in (ADR-0006). The spike showed the ban failing for a second dependent and passing without one.
 - **Credentials:** the app uses `keyring-core` 1.1.0 and the store crates (`windows-native-keyring-store` 1.1.0, `zbus-secret-service-keyring-store` 1.0.1, `apple-native-keyring-store` 1.0.3) instead of the `keyring` wrapper. All are MIT OR Apache-2.0, so no new exception is needed.
 
+## Update in T1.6d (2026-12-05)
+
+- **IPC type generation:** tauri-specta 2.0.0-rc.29, specta 2.0.0-rc.28 and specta-typescript 0.0.15 (all MIT) are chosen (ADR-0007). With them come specta-macros, specta-serde, specta-util and tauri-specta-macros (MIT), `paste` 1.0.15 (MIT OR Apache-2.0) and `Inflector` 0.11.4 (BSD-2-Clause). `cargo deny` licenses pass, so no license exception is needed. `paste` is reported unmaintained (RUSTSEC-2024-0436); ADR-0007 point 2 handles that advisory.
+- The versions are release candidates, pinned exactly with the maintainer's approval (ADR-0007 point 1). The survey row below lists the latest stable releases, which are for Tauri 1.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.
