@@ -1,0 +1,11 @@
+# tsc --noEmit -p apps/desktop/tsconfig.json (TypeScript 6.0.3, strict, exactOptionalPropertyTypes)
+# serde_json samples vs. the generated types, defaults of both generators
+# specta: tauri-specta 2.0.0-rc.29 Typescript::default() + dangerously_cast_bigints_to_number(), samples checked against the _Serialize types
+# ts-rs: 12.0.1, Config::new() (large ints = bigint), no #[ts(...)] attributes
+
+src/ipc/spike/samples.ts-rs.ts(25,9): error TS2322: Type 'number' is not assignable to type 'Cell'.
+src/ipc/spike/samples.ts-rs.ts(29,9): error TS2322: Type 'number' is not assignable to type 'Cell'.
+src/ipc/spike/samples.ts-rs.ts(33,9): error TS2322: Type 'number' is not assignable to type 'Cell'.
+src/ipc/spike/samples.ts-rs.ts(42,5): error TS2322: Type 'number' is not assignable to type 'bigint'.
+src/ipc/spike/samples.ts-rs.ts(56,5): error TS2741: Property 'detail' is missing in type '{ code: string; message: string; }' but required in type 'CommandError'.
+(no error lines for samples.specta.ts)

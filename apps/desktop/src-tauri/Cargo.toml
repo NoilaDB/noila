@@ -31,6 +31,16 @@ regex = "=1.13.2"
 serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting", "macros"] }
 
+# SPIKE T1.6d: the two IPC type generators, each behind its own feature (spike branch only).
+specta = { version = "=2.0.0-rc.28", optional = true, features = ["derive"] }
+specta-typescript = { version = "=0.0.15", optional = true }
+tauri-specta = { version = "=2.0.0-rc.29", optional = true, features = ["derive", "typescript"] }
+ts-rs = { version = "=12.0.1", optional = true }
+
+[features]
+ipc-specta = ["dep:specta", "dep:specta-typescript", "dep:tauri-specta", "tauri/specta"]
+ipc-ts-rs = ["dep:ts-rs"]
+
 [target.'cfg(not(windows))'.dependencies]
 # Opens the log folder on Linux (`xdg-open` and similar) and macOS (`/usr/bin/open`); the webview gets no opener
 # command. The crate that the opener plugin uses, without the plugin's D-Bus dependencies. Windows starts

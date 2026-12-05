@@ -1,0 +1,80 @@
+# cargo tree -p noila -e normal --target <t> [--features <f>] --prefix none --format '{p} {l}', deduplicated;
+# crates that each feature adds to the app's normal (release) dependencies, compared with no generator feature.
+# The x86_64-apple-darwin list is the same as aarch64-apple-darwin (not printed).
+
+## x86_64-pc-windows-msvc: 218 crates without a generator
+### +ipc-ts-rs (221 crates)
+termcolor v1.4.1 Unlicense OR MIT
+ts-rs v12.0.1 MIT
+ts-rs-macros v12.0.1 MIT
+### +ipc-specta (227 crates)
+Inflector v0.11.4 BSD-2-Clause
+paste v1.0.15 MIT OR Apache-2.0
+specta v2.0.0-rc.28 MIT
+specta-macros v2.0.0-rc.28 MIT
+specta-serde v0.0.15 MIT
+specta-typescript v0.0.15 MIT
+specta-util v0.0.15 MIT
+tauri-specta v2.0.0-rc.29 MIT
+tauri-specta-macros v2.0.0-rc.29 MIT
+
+## x86_64-unknown-linux-gnu: 252 crates without a generator
+### +ipc-ts-rs (255 crates)
+termcolor v1.4.1 Unlicense OR MIT
+ts-rs v12.0.1 MIT
+ts-rs-macros v12.0.1 MIT
+### +ipc-specta (261 crates)
+Inflector v0.11.4 BSD-2-Clause
+paste v1.0.15 MIT OR Apache-2.0
+specta v2.0.0-rc.28 MIT
+specta-macros v2.0.0-rc.28 MIT
+specta-serde v0.0.15 MIT
+specta-typescript v0.0.15 MIT
+specta-util v0.0.15 MIT
+tauri-specta v2.0.0-rc.29 MIT
+tauri-specta-macros v2.0.0-rc.29 MIT
+
+## aarch64-apple-darwin: 220 crates without a generator
+### +ipc-ts-rs (223 crates)
+termcolor v1.4.1 Unlicense OR MIT
+ts-rs v12.0.1 MIT
+ts-rs-macros v12.0.1 MIT
+### +ipc-specta (229 crates)
+Inflector v0.11.4 BSD-2-Clause
+paste v1.0.15 MIT OR Apache-2.0
+specta v2.0.0-rc.28 MIT
+specta-macros v2.0.0-rc.28 MIT
+specta-serde v0.0.15 MIT
+specta-typescript v0.0.15 MIT
+specta-util v0.0.15 MIT
+tauri-specta v2.0.0-rc.29 MIT
+tauri-specta-macros v2.0.0-rc.29 MIT
+
+## paste: who pulls it in (Windows target, +ipc-specta)
+paste v1.0.15 (proc-macro)
+├── specta v2.0.0-rc.28
+│   ├── noila v0.0.0 (E:\Projects\Noila\apps\desktop\src-tauri)
+│   ├── specta-serde v0.0.15
+│   │   └── tauri-specta v2.0.0-rc.29
+│   │       └── noila v0.0.0 (E:\Projects\Noila\apps\desktop\src-tauri)
+│   ├── specta-typescript v0.0.15
+│   │   ├── noila v0.0.0 (E:\Projects\Noila\apps\desktop\src-tauri)
+│   │   └── tauri-specta v2.0.0-rc.29 (*)
+│   ├── specta-util v0.0.15
+│   │   └── tauri-specta v2.0.0-rc.29 (*)
+│   ├── tauri v2.13.0
+│   │   ├── noila v0.0.0 (E:\Projects\Noila\apps\desktop\src-tauri)
+│   │   ├── tauri-plugin-log v2.10.2
+│   │   │   └── noila v0.0.0 (E:\Projects\Noila\apps\desktop\src-tauri)
+│   │   ├── tauri-plugin-window-state v2.5.1
+│   │   │   └── noila v0.0.0 (E:\Projects\Noila\apps\desktop\src-tauri)
+│   │   └── tauri-specta v2.0.0-rc.29 (*)
+│   └── tauri-specta v2.0.0-rc.29 (*)
+└── tauri-specta v2.0.0-rc.29 (*)
+
+## Features
+- tauri-specta 2.0.0-rc.29 depends on `tauri = { version = "^2", features = ["specta"] }`, so tauri itself is built with
+  its `specta` feature (specta `^2.0.0-rc.16` with `function` and `derive`) in the release binary.
+- specta's `function` feature is what pulls in `paste` (`function = ["specta-macros?/DO_NOT_USE_function", "dep:paste"]`
+  in specta 2.0.0-rc.28's Cargo.toml).
+- ts-rs 12.0.1 has the default feature `serde-compat`; `termcolor` comes from ts-rs-macros (serde warnings).

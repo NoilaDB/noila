@@ -4,12 +4,37 @@
 mod error;
 mod logging;
 mod redact;
+mod spike_ipc;
 
 use tauri::Manager;
 
 /// The application configuration from `tauri.conf.json`, compiled into the binary.
 fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
+}
+
+/// SPIKE T1.6d: the command handler, from tauri-specta with `ipc-specta`, otherwise Tauri's own.
+#[cfg(feature = "ipc-specta")]
+fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    // `Builder::invoke_handler(&self)` returns `impl Fn + 'static` in a 2024-edition crate, so the opaque type
+    // captures the borrow of the builder and the builder must live for 'static: leaked once at start-up.
+    let builder: &'static _ = Box::leak(Box::new(
+        tauri_specta::Builder::<tauri::Wry>::new().commands(tauri_specta::collect_commands![
+            logging::open_log_folder,
+            spike_ipc::run_query,
+            spike_ipc::spike_denied
+        ]),
+    ));
+    builder.invoke_handler()
+}
+
+#[cfg(not(feature = "ipc-specta"))]
+fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        logging::open_log_folder,
+        spike_ipc::run_query,
+        spike_ipc::spike_denied
+    ]
 }
 
 /// Start-up after the logger is installed.
@@ -30,7 +55,7 @@ fn main() {
     tauri::Builder::default()
         // Restores the window size, position and maximized state of the last run (MASTER.md §4.1).
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![logging::open_log_folder])
+        .invoke_handler(invoke_handler())
         .setup(|app| {
             // First, so that the rest of start-up can log (MASTER.md §7.10).
             logging::init(app.handle());

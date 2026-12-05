@@ -1,0 +1,31 @@
+# Drift check, 2026-12-05. Mutation: the Rust argument of run_query renamed from on_event to on_progress
+# (Tauri then expects the key onProgress). Nothing else changed.
+
+## 1. Drift tests against the committed files (cargo test -p noila --features ipc-specta,ipc-ts-rs bindings_are_current)
+test spike_ipc::tests::specta_bindings_are_current ... FAILED
+test spike_ipc::tests::ts_rs_bindings_are_current ... ok
+thread 'spike_ipc::tests::specta_bindings_are_current' (48416) panicked at apps\desktop\src-tauri\src\spike_ipc.rs:245:9:
+specta.ts is out of date; run the export test
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.04s
+
+## 2. Type check before regenerating (pnpm --filter @noila/desktop exec tsc --noEmit -p tsconfig.json)
+tsc exit code 0
+
+## 3. Regenerate (the export tests), then what changed in the generated files
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.03s
+diff -r <before>/specta-unified.ts <after>/specta-unified.ts
+14c14
+< 	runQuery: (sql: string, options: QueryOptions, onEvent: Channel<QueryEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<QueryId>("run_query", { sql, options, onEvent }, _options),
+---
+> 	runQuery: (sql: string, options: QueryOptions, onProgress: Channel<QueryEvent>, _options?: InvokeOptions) => __TAURI_INVOKE<QueryId>("run_query", { sql, options, onProgress }, _options),
+diff -r <before>/specta.ts <after>/specta.ts
+14c14
+< 	runQuery: (sql: string, options: QueryOptions_Deserialize, onEvent: Channel<QueryEvent_Deserialize>, _options?: InvokeOptions) => __TAURI_INVOKE<QueryId>("run_query", { sql, options, onEvent }, _options),
+---
+> 	runQuery: (sql: string, options: QueryOptions_Deserialize, onProgress: Channel<QueryEvent_Deserialize>, _options?: InvokeOptions) => __TAURI_INVOKE<QueryId>("run_query", { sql, options, onProgress }, _options),
+
+## 4. Type check after regenerating
+tsc exit code 0
+
+## 5. The handwritten ts-rs wrapper still sends the old key:
+16:  return invoke<QueryId>("run_query", { sql, options, onEvent });

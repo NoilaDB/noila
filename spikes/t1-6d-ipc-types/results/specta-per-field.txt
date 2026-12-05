@@ -1,0 +1,15 @@
+# specta: the default (no dangerously_cast_bigints_to_number) with per-field overrides, 2026-12-05.
+# Overrides tried (spike_ipc.rs, then reverted):
+#   Cell::Int(#[specta(type = String)] i64), QueryEvent::Done { #[specta(type = f64 / u32)] rows_affected: u64 },
+#   QueryOptions { #[specta(type = Option<f64> / Option<u32>)] timeout_ms: Option<u64> }
+# Result: the export succeeds once every i64 and u64 has an override. The override changes only the TypeScript
+# type; serde still writes a JSON number, so a string override needs a matching serde change (not tried).
+
+## with f64 as the stand-in: f64 is exported as 'number | null' (the export models NaN and infinity as null)
+rowsAffected: number | null;
+
+## with u32 as the stand-in (generated lines):
+export type Cell = null | string | { hex: string };
+rowsAffected: number;
+timeoutMs: number | null,
+timeoutMs?: number | null,

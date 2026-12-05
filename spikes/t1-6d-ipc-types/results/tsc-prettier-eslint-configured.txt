@@ -1,0 +1,32 @@
+# Configured: ts-rs with #[ts(optional)] on CommandError.detail and Config::with_large_int("number");
+# specta as before, plus specta-unified.ts (disable_serde_phases).
+
+## tsc --noEmit -p apps/desktop/tsconfig.json
+exit code 0 (no errors)
+
+## prettier --check (Prettier 3.10.2, the repository's .prettierrc.json)
+Checking formatting...
+[warn] apps/desktop/src/ipc/generated/specta-unified.ts
+[warn] apps/desktop/src/ipc/generated/specta.ts
+[warn] apps/desktop/src/ipc/generated/ts-rs/Cell.ts
+[warn] apps/desktop/src/ipc/generated/ts-rs/Column.ts
+[warn] apps/desktop/src/ipc/generated/ts-rs/CommandError.ts
+[warn] apps/desktop/src/ipc/generated/ts-rs/QueryEvent.ts
+[warn] apps/desktop/src/ipc/generated/ts-rs/QueryOptions.ts
+[warn] apps/desktop/src/ipc/spike/samples.specta.ts
+[warn] apps/desktop/src/ipc/spike/samples.ts-rs.ts
+[warn] Code style issues found in 9 files. Run Prettier with --write to fix.
+
+## eslint --max-warnings 0 (strictTypeChecked)
+
+<repo>\apps\desktop\src\ipc\spike\samples.specta.ts
+  28:9   error  This number literal will lose precision at runtime  no-loss-of-precision
+  41:21  error  This number literal will lose precision at runtime  no-loss-of-precision
+
+<repo>\apps\desktop\src\ipc\spike\samples.ts-rs.ts
+  29:9   error  This number literal will lose precision at runtime  no-loss-of-precision
+  42:21  error  This number literal will lose precision at runtime  no-loss-of-precision
+
+✖ 4 problems (4 errors, 0 warnings)
+
+(the generated files have no ESLint findings; the four errors are the i64::MAX and u64::MAX sample values)

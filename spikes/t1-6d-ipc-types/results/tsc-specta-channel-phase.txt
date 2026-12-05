@@ -1,0 +1,18 @@
+# tauri-specta 2.0.0-rc.29 (serde phases on): the UI types its Channel with what Rust serializes (QueryEvent_Serialize).
+# The generated runQuery parameter is Channel<QueryEvent_Deserialize>, so tsc refuses it.
+# tsc --noEmit -p apps/desktop/tsconfig.json, apps/desktop/src/spike/IpcSpike.tsx at that point:
+
+src/spike/IpcSpike.tsx(42,58): error TS2345: Argument of type 'Channel<QueryEvent_Serialize>' is not assignable to parameter of type 'Channel<QueryEvent_Deserialize>'.
+  Type 'QueryEvent_Deserialize' is not assignable to type 'QueryEvent_Serialize'.
+    Type '{ kind: "failed"; error: CommandError_Deserialize; }' is not assignable to type 'QueryEvent_Serialize'.
+      Type '{ kind: "failed"; error: CommandError_Deserialize; }' is not assignable to type '{ kind: "failed"; error: CommandError_Serialize; }'.
+        The types of 'error.detail' are incompatible between these types.
+          Type 'string | null' is not assignable to type 'string'.
+            Type 'null' is not assignable to type 'string'.
+src/spike/IpcSpike.tsx(48,50): error TS2345: Argument of type 'Channel<QueryEvent_Serialize>' is not assignable to parameter of type 'Channel<QueryEvent_Deserialize>'.
+  Type 'QueryEvent_Deserialize' is not assignable to type 'QueryEvent_Serialize'.
+    Type '{ kind: "failed"; error: CommandError_Deserialize; }' is not assignable to type 'QueryEvent_Serialize'.
+      Type '{ kind: "failed"; error: CommandError_Deserialize; }' is not assignable to type '{ kind: "failed"; error: CommandError_Serialize; }'.
+        The types of 'error.detail' are incompatible between these types.
+          Type 'string | null' is not assignable to type 'string'.
+            Type 'null' is not assignable to type 'string'.

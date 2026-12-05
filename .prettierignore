@@ -4,3 +4,7 @@ pnpm-lock.yaml
 Cargo.lock
 # Markdown is edited by hand, and no tool may rewrite docs/MASTER.md (MASTER.md §10.6).
 *.md
+# SPIKE T1.6d: generator output is not Prettier-formatted (finding), and copies of it in the results.
+apps/desktop/src/ipc/generated/
+apps/desktop/src/ipc/spike/samples.*.ts
+spikes/t1-6d-ipc-types/results/

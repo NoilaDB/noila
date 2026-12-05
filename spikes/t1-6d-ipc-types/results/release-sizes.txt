@@ -1,0 +1,10 @@
+# Release builds of target/release/noila.exe with pnpm tauri build [--features <f>] on the spike branch, Windows 11,
+# Rust 1.100.1, 2026-12-05, one after the other in this order. The spike module and panel are in all three builds.
+# Seconds are wall-clock times of incremental builds (dependencies already compiled, except tauri with its specta
+# feature and the specta crates in the last one), not a benchmark.
+
+| Features | Size (bytes) | Difference | Build (s) |
+|---|---|---|---|
+| none | 12987904 | 0 | 26 |
+| ipc-ts-rs | 12988416 | 512 | 19 |
+| ipc-specta | 13316608 | 328704 | 57 |

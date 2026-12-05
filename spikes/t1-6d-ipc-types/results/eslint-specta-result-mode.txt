@@ -1,0 +1,24 @@
+# tauri-specta with ErrorHandlingMode::Result (errors returned as { status: "error", error: CommandError_Serialize }).
+# eslint --max-warnings 0 on the generated file (strictTypeChecked), 2026-12-05:
+
+<repo>\apps\desktop\src\ipc\generated\specta-result-mode.ts
+   97:30  error  Type parameter E is used only once in the function signature  @typescript-eslint/no-unnecessary-type-parameters
+  102:35  error  Unsafe assignment of an `any` value                           @typescript-eslint/no-unsafe-assignment
+  102:47  error  Unexpected any. Specify a different type                      @typescript-eslint/no-explicit-any
+
+✖ 3 problems (3 errors, 0 warnings)
+
+
+# The generated runtime helper (lines 97-104):
+async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
+    try {
+        return { status: "ok", data: await result };
+    } catch (e) {
+        if (e instanceof Error) throw e;
+        return { status: "error", error: e as any };
+    }
+}
+
+# At run time the ACL refusal rejects with a string (windows-runtime.txt, "specta spikeDenied"), not an Error,
+# so in this mode it would come back as { status: "error", error: "Command spike_denied not allowed by ACL" }
+# typed as CommandError_Serialize. Not run in the app: read from the helper above.

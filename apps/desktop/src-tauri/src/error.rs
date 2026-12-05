@@ -6,6 +6,8 @@ use serde::Serialize;
 /// with the first command that runs SQL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-specta", derive(specta::Type))]
+#[cfg_attr(feature = "ipc-ts-rs", derive(ts_rs::TS))]
 pub struct CommandError {
     /// A stable code in SCREAMING_SNAKE_CASE. The UI chooses its translated message by this code.
     pub code: &'static str,
@@ -13,6 +15,7 @@ pub struct CommandError {
     pub message: String,
     /// Technical detail, such as the operating system's error text. Never a secret (R6).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ipc-ts-rs", ts(optional))]
     pub detail: Option<String>,
 }
 

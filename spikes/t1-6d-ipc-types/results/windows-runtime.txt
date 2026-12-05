@@ -1,0 +1,135 @@
+// Copied with the panel's Copy results button from the release build with --features ipc-specta (tauri-specta's invoke handler), on Windows 11, 2026-12-05. A first instance started through File Explorer showed the same panel; this text was copied from a second instance of the same build, which the desktop-control tool started when asked to bring the window forward.
+// 'specta ...' calls go through the generated bindings, 'ts-rs ...' through the handwritten wrappers in apps/desktop/src/ipc/spike/ts-rs-commands.ts.
+[
+ {
+  "name": "specta runQuery",
+  "value": {
+   "resolved": 7
+  }
+ },
+ {
+  "name": "specta channel events",
+  "value": [
+   {
+    "kind": "columns",
+    "columns": [
+     {
+      "name": "id",
+      "typeName": "BIGINT UNSIGNED",
+      "nullable": false
+     },
+     {
+      "name": "note",
+      "typeName": "TEXT",
+      "nullable": true
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "rows": [
+     [
+      1,
+      "first"
+     ],
+     [
+      9223372036854776000,
+      null
+     ],
+     [
+      -3,
+      {
+       "hex": "00ff"
+      }
+     ]
+    ]
+   },
+   {
+    "kind": "done",
+    "rowsAffected": 18446744073709552000,
+    "warnings": 1,
+    "elapsedMs": 12
+   }
+  ]
+ },
+ {
+  "name": "specta runQuery empty",
+  "value": {
+   "rejected": true,
+   "typeof": "object",
+   "isCommandError": true,
+   "error": {
+    "code": "QUERY_EMPTY",
+    "message": "The query is empty."
+   }
+  }
+ },
+ {
+  "name": "specta spikeDenied",
+  "value": {
+   "rejected": true,
+   "typeof": "string",
+   "isCommandError": false,
+   "error": "Command spike_denied not allowed by ACL"
+  }
+ },
+ {
+  "name": "ts-rs runQuery",
+  "value": {
+   "resolved": 7
+  }
+ },
+ {
+  "name": "ts-rs channel events",
+  "value": [
+   {
+    "kind": "columns",
+    "columns": [
+     {
+      "name": "id",
+      "typeName": "BIGINT UNSIGNED",
+      "nullable": false
+     },
+     {
+      "name": "note",
+      "typeName": "TEXT",
+      "nullable": true
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "rows": [
+     [
+      1,
+      "first"
+     ],
+     [
+      9223372036854776000,
+      null
+     ],
+     [
+      -3,
+      {
+       "hex": "00ff"
+      }
+     ]
+    ]
+   },
+   {
+    "kind": "done",
+    "rowsAffected": 18446744073709552000,
+    "warnings": 1,
+    "elapsedMs": 12
+   }
+  ]
+ },
+ {
+  "name": "precision",
+  "value": {
+   "rowsAffected": 18446744073709552000,
+   "rowsAffectedIsSafeInteger": false,
+   "secondRowFirstCell": 9223372036854776000
+  }
+ }
+]

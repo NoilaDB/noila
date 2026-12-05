@@ -7,7 +7,15 @@ import tseslint from "typescript-eslint";
 
 // Lint rules for the whole repository (MASTER.md §11.1). R4: rules are not loosened to make code pass.
 export default defineConfig(
-  globalIgnores(["**/dist/", "target/", "apps/desktop/src-tauri/gen/"]),
+  globalIgnores([
+    "**/dist/",
+    "target/",
+    "apps/desktop/src-tauri/gen/",
+    // SPIKE T1.6d: generated bindings, serde samples with 64-bit literals, and copies of results.
+    "apps/desktop/src/ipc/generated/",
+    "apps/desktop/src/ipc/spike/samples.*.ts",
+    "spikes/t1-6d-ipc-types/results/",
+  ]),
   {
     linterOptions: {
       reportUnusedDisableDirectives: "error",
