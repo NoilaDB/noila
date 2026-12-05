@@ -31,7 +31,7 @@ export const en = {
   },
   help: {
     menu: "Help",
-    openLogFolder: "Open log folder",
+    openLogFolder: "Open the log folder",
     openLogFolderFailed: "The log folder could not be opened.",
   },
   theme: {
