@@ -47,7 +47,7 @@ The repository layout is MASTER.md §6.
 | Component | Responsibility | Key libraries (stack: ADR-0001; licenses: ADR-0002) |
 |---|---|---|
 | `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
-| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. | Tauri 2 and its plugins |
+| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. | Tauri 2 and its plugins, tauri-specta (ADR-0007) |
 | `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version | `mysql_async` (ADR-0004), rustls |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
@@ -138,7 +138,7 @@ Invariants (R8):
 
 ## 4. IPC contract (MASTER.md §7.6)
 
-- **Typed commands.** Every command is a typed Tauri command. TypeScript types are generated from the Rust types (ADR-0007), never written by hand a second time.
+- **Typed commands.** Every command is a typed Tauri command. Its TypeScript wrapper and types are generated from the Rust code by tauri-specta (ADR-0007), never written by hand a second time. A test fails when the committed bindings differ from a fresh export.
 - **Structured errors.** Errors have the shape `{ code, message, detail?, serverCode?, position? }`; never a bare string. Error messages never contain secrets.
 - **Streaming.** Large results use Tauri `Channel`s in chunks (section 3.2).
 - **Least privilege.** The webview is granted only the plugin permissions it needs:
@@ -217,7 +217,7 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0004](adr/0004-mysql-driver.md) | MySQL and MariaDB driver: `mysql_async`, with a license exception for `webpki-roots` | accepted (spike T1.6a) |
 | [0005](adr/0005-data-grid.md) | Data grid: Glide Data Grid 6.0.4-alpha24 | accepted (spike T1.6b) |
 | [0006](adr/0006-self-contained-dependencies.md) | Self-contained dependencies: rustls with `ring`, OS roots, `keyring-core` stores, bundled SQLite | accepted (spike T1.6c) |
-| 0007 | IPC type generation: `specta` vs `ts-rs` | planned, spike T1.6d |
+| [0007](adr/0007-ipc-type-generation.md) | IPC type generation: tauri-specta with specta (release candidates) | accepted (spike T1.6d) |
 | [0008](adr/0008-workspace-skeleton.md) | Workspace skeleton conventions | accepted |
 | [0009](adr/0009-tooling.md) | Tooling, checks and license exceptions | accepted |
 | [0010](adr/0010-ui-shell.md) | UI shell: layout, themes, preferences, native feel | accepted |
