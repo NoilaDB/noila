@@ -3,15 +3,14 @@
 ## Now
 - Phase: 1 — v0.1 Foundation
 - Current task: T1.8 Release pipeline (MASTER.md §13).
-- Status: T1.7 CI is complete (ADR-0013): `pnpm check` on Windows and Linux and the changelog gate run on every pull request, and the three checks are required by the ruleset `main`.
-- Next action: T1.8, started by the maintainer on 2026-12-05 ("T1.8 ni boshla"). Notes for T1.8 below.
+- Status: T1.8 in progress on the branch `ci/T1.8-release-pipeline`, draft pull request #10 (ADR-0014). The release workflow, the runtime-dependency gate and the release checks are built; the dry run of the pull request passed on Windows, Ubuntu and macOS (run 47494213655). The maintainer decided on 2026-12-05: releases ship .deb and .rpm but no AppImage; the Microsoft components get a `NOTICE` section; the agent deletes the test release afterwards.
+- Next action: after a green dry run of the last commit, the agent prepares a test branch with version `0.0.1-test.1`, the maintainer pushes the tag `v0.0.1-test.1` and approves the `release` environment, and the agent checks the draft release, attaches the gate output to the pull request and deletes the test release, tag and branch (T1.8 AC).
 - Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
-- During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
-- Before T1.8 is merged: decide on WebKitGTK inside the Linux AppImage, after T1.8 has checked what the AppImage bundles (ADR-0002).
+- MASTER.md §9.1 still names the Linux AppImage as a release artifact. Releases ship .deb and .rpm only, by the maintainer's decision of 2026-12-05 (ADR-0014, KI-16); the maintainer updates §9.1 (§10.6). Does not block T1.8.
 
 ### Other notes
 - GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on). Since Checkpoint B: the ruleset `main` and the environment `release` (`CLAUDE.md`, "Constants"; ADR-0003).

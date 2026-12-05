@@ -4,7 +4,8 @@
 #   `release`, checks each binary's runtime dependencies, then checks latest.json and attaches SHA256SUMS.txt.
 #   The maintainer tests the draft and publishes it.
 # - A pull request that changes the pipeline or the build: the same builds as a dry run, without signing, without a
-#   release and without secrets; the installers are kept as workflow artifacts.
+#   release and without secrets; the installers are kept as workflow artifacts. The Linux dry run also builds the
+#   AppImage, which releases do not ship (the maintainer's decision, ADR-0014), to report what it would carry.
 name: Release
 
 on:
@@ -110,6 +111,7 @@ jobs:
         include:
           - os: windows-latest
           - os: ubuntu-22.04
+            dry-run-args: --bundles deb,rpm,appimage
           - os: macos-latest
             tauri-args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin x86_64-apple-darwin
@@ -214,7 +216,7 @@ jobs:
       - name: Build the installers without signing
         uses: ./.github/actions/bundle
         with:
-          tauri-args: --no-sign ${{ matrix.tauri-args }}
+          tauri-args: --no-sign ${{ matrix.tauri-args }} ${{ matrix.dry-run-args }}
           rust-targets: ${{ matrix.rust-targets }}
           binary-target: ${{ matrix.binary-target }}
           github-token: ${{ github.token }}

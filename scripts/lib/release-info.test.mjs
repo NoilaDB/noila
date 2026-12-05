@@ -215,7 +215,8 @@ describe("checkUpdaterManifest", () => {
     repository: "NoilaDB/noila",
     assets: [
       "Noila_0.1.0_x64-setup.exe",
-      "Noila_0.1.0_amd64.AppImage",
+      "Noila_0.1.0_amd64.deb",
+      "Noila-0.1.0-1.x86_64.rpm",
       "Noila_0.1.0_universal.app.tar.gz",
     ],
   };
@@ -226,7 +227,9 @@ describe("checkUpdaterManifest", () => {
     platforms: {
       "windows-x86_64": { signature: "c2ln", url: url("Noila_0.1.0_x64-setup.exe") },
       "windows-x86_64-nsis": { signature: "c2ln", url: url("Noila_0.1.0_x64-setup.exe") },
-      "linux-x86_64": { signature: "c2ln", url: url("Noila_0.1.0_amd64.AppImage") },
+      "linux-x86_64": { signature: "c2ln", url: url("Noila_0.1.0_amd64.deb") },
+      "linux-x86_64-deb": { signature: "c2ln", url: url("Noila_0.1.0_amd64.deb") },
+      "linux-x86_64-rpm": { signature: "c2ln", url: url("Noila-0.1.0-1.x86_64.rpm") },
       "darwin-x86_64": { signature: "c2ln", url: url("Noila_0.1.0_universal.app.tar.gz") },
       "darwin-aarch64": { signature: "c2ln", url: url("Noila_0.1.0_universal.app.tar.gz") },
     },
@@ -239,9 +242,20 @@ describe("checkUpdaterManifest", () => {
         "darwin-aarch64",
         "darwin-x86_64",
         "linux-x86_64",
+        "linux-x86_64-deb",
+        "linux-x86_64-rpm",
         "windows-x86_64",
         "windows-x86_64-nsis",
       ],
+    });
+  });
+
+  it("requires an entry for each Linux package type", () => {
+    const withoutRpm = manifest();
+    delete withoutRpm.platforms["linux-x86_64-rpm"];
+    expect(checkUpdaterManifest(withoutRpm, release)).toEqual({
+      ok: false,
+      reasons: ["platform linux-x86_64-rpm is missing"],
     });
   });
 
@@ -267,10 +281,10 @@ describe("checkUpdaterManifest", () => {
 
   it("decodes escaped asset names", () => {
     const spaced = manifest();
-    spaced.platforms["linux-x86_64"].url = url("Noila%200.1.0.AppImage");
+    spaced.platforms["linux-x86_64"].url = url("Noila%200.1.0.deb");
     const result = checkUpdaterManifest(spaced, {
       ...release,
-      assets: [...release.assets, "Noila 0.1.0.AppImage"],
+      assets: [...release.assets, "Noila 0.1.0.deb"],
     });
     expect(result.ok).toBe(true);
   });

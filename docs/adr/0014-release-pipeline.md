@@ -13,6 +13,11 @@ Rules that apply:
 - ADR-0003: the release process, the `release` environment (Checkpoint B: only `v*` tags, the maintainer approves each run, no administrator bypass).
 - ADR-0002 left two questions for T1.8: Microsoft's terms for the WebView2 bootstrapper and the static C runtime, and whether the AppImage redistributes WebKitGTK.
 
+The maintainer chose in a question dialog on 2026-12-05, after the second dry run:
+1. "Faqat .deb va .rpm (Recommended)": releases ship the .deb and .rpm packages and no AppImage, so no LGPL library is redistributed. This departs from MASTER.md §9.1, which names the AppImage as the primary Linux artifact; the maintainer updates §9.1 under §10.6. Dry runs keep building the AppImage and reporting what it carries;
+2. "NOTICE ga yozuv (Recommended)": `NOTICE` names the two Microsoft components and their terms; the installer gets no license page;
+3. "Sen o'chir (Recommended)": after the test pre-release is recorded, the agent deletes its draft release, its tag and its branch.
+
 ## Options considered
 
 **Creating the draft release**
@@ -47,6 +52,18 @@ Rules that apply:
 **Caching**
 - **No build cache in release runs (chosen).** Release binaries are built from a clean state, so a cache entry cannot change what is signed. The cost is a full build, 10 to 25 minutes per platform.
 
+**Linux packages** (maintainer's choice 1)
+- What the AppImage carries, from the dry-run report: 171 libraries from 113 Debian packages of `ubuntu-22.04`. Among them are WebKitGTK and JavaScriptCore, GTK 3, GLib, GStreamer, libsoup, GnuTLS, libgcrypt, libsecret and libsystemd (LGPL); nettle, libidn2 and libunistring (LGPL-3 or GPL-2, either); and libdbus. The .deb depends only on `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and carries none of them.
+- **The .deb and the .rpm only (chosen).** Nothing under the LGPL is redistributed, and R2 stays as written. Linux users need a distribution that provides WebKitGTK 4.1 (KI-16).
+- **The AppImage as well, with a list of its packages, versions, licenses and source links in every release.** Not chosen: it needs an R2 exception and a way to meet the LGPL's source requirements for over a hundred packages.
+- **Decide later.** Not chosen: ADR-0002 asked for the decision before T1.8 is merged.
+
+**Microsoft's terms** (maintainer's choice 2)
+- Read on 2026-12-05: the Microsoft Software License Terms for the Microsoft Edge WebView2 Runtime, section 2, allow distributing the bootstrapper with an application. They require the developer to obtain it from Microsoft, to have distributors and external end users "agree to terms that protect it and Microsoft" at least as much as Microsoft's terms (2(b)(ii)), to indemnify Microsoft, and not to subject it to a license that requires source disclosure. Section 9 requires a notice when SmartScreen stays on. No attribution is required. A research agent read the Visual Studio 2022 and 2026 license terms ("Distributable Code"; `windows-latest` has Visual Studio 2026): they have the same end-user condition and no attribution clause, and the static runtime libraries are not on Microsoft's list of distributable files, a point that Microsoft's documentation leaves open. Those pages were not read a second time.
+- **A section in `NOTICE` that names both components and their terms (chosen).** It tells users that these parts are Microsoft software under Microsoft's terms, not under Apache-2.0. Most open-source projects that ship them add nothing.
+- **A license page in the installer that users accept.** Not chosen: one more step for every user.
+- **Nothing beyond this record.** Not chosen.
+
 ## Decision
 
 **Workflow `Release`** (`.github/workflows/release.yml`)
@@ -55,18 +72,19 @@ Rules that apply:
 - Jobs for a tag:
   1. `draft release` (`ubuntu-22.04`): `scripts/release-info.mjs` checks the version and the tag and writes the release notes; then the job creates the draft release with the title "Noila <version>" (marked as a pre-release when the version has a pre-release part). A re-run reuses the draft of its first attempt. A published release with the tag stops the run.
   2. `bundle (<os>)` on `windows-latest`, `ubuntu-22.04` and `macos-latest`, in the environment `release`: builds, signs and uploads with tauri-action, then runs the gate. macOS builds `universal-apple-darwin`.
-  3. `checksums` (`ubuntu-22.04`): downloads the draft's assets; `scripts/release-assets.mjs` checks that `latest.json` has the version, and a signature and a URL to an asset of this release for `windows-x86_64`, `linux-x86_64`, `darwin-x86_64` and `darwin-aarch64`; then the job attaches `SHA256SUMS.txt`. Each build job updates `latest.json` in turn, so this check catches a platform lost when two jobs finish at once.
-- Jobs for a pull request: `dry run (<os>)` on the same three platforms, with `contents: read`: the version check, then the same build with `--no-sign`, the gate, and the installers as workflow artifacts.
+  3. `checksums` (`ubuntu-22.04`): downloads the draft's assets; `scripts/release-assets.mjs` checks that `latest.json` has the version, and a signature and a URL to an asset of this release for `windows-x86_64`, `linux-x86_64`, `linux-x86_64-deb`, `linux-x86_64-rpm`, `darwin-x86_64` and `darwin-aarch64`; then the job attaches `SHA256SUMS.txt`. Each build job updates `latest.json` in turn, so this check catches a platform lost when two jobs finish at once. Without an AppImage, tauri-action 1.0.0 gives the generic `linux-x86_64` entry to the first Linux signature it finds (read in its source).
+- Jobs for a pull request: `dry run (<os>)` on the same three platforms, with `contents: read`: the version check, then the same build with `--no-sign`, the gate, and the installers as workflow artifacts. The Linux dry run adds `--bundles deb,rpm,appimage`, so the AppImage report keeps running.
 - The platform list is written once, as a YAML anchor shared by `bundle` and `dry run`.
 
 **Composite action `bundle`** (`.github/actions/bundle/action.yml`)
 - On Linux: `libwebkit2gtk-4.1-dev`, `librsvg2-dev` and `patchelf`, the build dependencies from tauri-action's example without the tray library, which Noila does not use.
 - Rust from `rust-toolchain.toml`, plus the macOS targets; Node.js and pnpm as in CI (ADR-0013).
 - `tauri-apps/tauri-action` 1.0.0, pinned by SHA (ADR-0001 row), with `projectPath: apps/desktop`. The signing secrets are set only on this step.
+- On Linux, an informational step that never fails: the `Depends` field of the .deb and, when an AppImage was built, its libraries with the Debian package of each (the first match of `dpkg -S`), in the log and the job summary.
 - Then `node scripts/runtime-deps.mjs`, which also writes its table to the job summary.
 
 **Bundle configuration** (`apps/desktop/src-tauri/tauri.conf.json`)
-- `bundle.active: true`; targets `nsis`, `appimage`, `deb`, `rpm`, `app` and `dmg` (each platform builds its own).
+- `bundle.active: true`; targets `nsis`, `deb`, `rpm`, `app` and `dmg` (each platform builds its own). No `appimage` (maintainer's choice 1).
 - Windows: `webviewInstallMode: embedBootstrapper`, NSIS `installMode: currentUser`. The Visual C++ runtime stays statically linked (`staticVCRuntime` keeps its default).
 - `createUpdaterArtifacts: true`; `plugins.updater.pubkey` holds the public key from `CLAUDE.md` (minisign key ID `534ADD5776746771`), and `plugins.updater.endpoints` the endpoint from ADR-0003. The plugin itself is added in T1.9.
 - Metadata: publisher "Erkin Pardayev" and copyright "Copyright 2026 Erkin Pardayev", as in `NOTICE`; license `Apache-2.0`; homepage the repository; category `DeveloperTool`; Debian section `database`.
@@ -76,6 +94,9 @@ Rules that apply:
 - Reads the binary's direct dependencies with the platform tool, and fails on any library that the platform's table in `docs/runtime-deps.md` does not list, or when the tool reports none. Windows compares DLL names without regard to case. Listed libraries that the binary does not use are reported, not failed.
 - `dumpbin.exe` is found with `vswhere`, as Rust's MSVC linker detection finds the linker.
 
+**Notices** (maintainer's choice 2)
+- `NOTICE` has a section "Microsoft components in the Windows release" for the WebView2 bootstrapper and the statically linked Visual C++ runtime, with links to their terms.
+
 ## Consequences
 
 - A release run needs one approval from the maintainer. After the approval, the signing key is in the environment of the whole `tauri build`, so dependency build scripts and the frontend build run next to it. That is how Tauri signs. The pinned lock files, `cargo deny`, the license checks and the protected environment limit what runs there.
@@ -83,3 +104,24 @@ Rules that apply:
 - Dry runs add a non-required check of 15 to 25 minutes to pull requests that touch the build. Their installers are unsigned and are not release artifacts.
 - `pnpm tauri build` now builds installers and needs `--no-sign` without the key (`CLAUDE.md`, `CONTRIBUTING.md`). On Windows it downloads the NSIS tools and Microsoft's WebView2 bootstrapper at build time.
 - A rename of a job, of a platform key in `latest.json`, or of the binary needs the workflow, the scripts and their tests changed together.
+- On Linux, in-app updates depend on the .deb and .rpm packages, not on the AppImage that ADR-0003 expected. Whether the updater can install them is checked in T1.9 (KI-15). Users of other distributions have no package until an AppImage or another format is decided (KI-16).
+- MASTER.md §9.1 and ADR-0003 still name the AppImage. The maintainer updates §9.1 (§10.6); ADR-0003 points here.
+- wry 0.58.2 starts WebView2 with `msSmartScreenProtection` turned off unless an app sets its own browser arguments (read in its source). Noila sets none. The WebView2 Runtime terms (section 9) require a notice to users when SmartScreen stays on, so setting `additionalBrowserArgs` later must keep that flag.
+
+## What was verified, and what was not
+
+Verified on 2026-12-05:
+- Locally, on Windows 11:
+  - `pnpm check` passes, with tests for the version, tag, release-notes, `latest.json`, checksum and gate logic in `scripts/lib/release-info.test.mjs` and `scripts/lib/runtime-deps.test.mjs`;
+  - `pnpm tauri build --no-bundle` builds; `node scripts/runtime-deps.mjs` passes on `noila.exe` with 26 DLLs, none of them `VCRUNTIME140.dll` or `WebView2Loader.dll`; the same script fails with exit code 1 on `notepad.exe`, whose DLLs are not listed;
+  - `node scripts/release-info.mjs` passes on version 0.0.0 in six places, and fails on the tag `v0.0.1` ("does not match the version 0.0.0") and on `v0.0.0` without a CHANGELOG section;
+  - `node scripts/release-assets.mjs` on a folder of sample files writes a `SHA256SUMS.txt` that `sha256sum --check` accepts, and fails when the version or the tag does not match `latest.json`.
+- Read in the Tauri CLI 2.13.0 source, not run: `--no-sign` skips the updater signatures; without it and without `TAURI_SIGNING_PRIVATE_KEY`, bundling ends with the error quoted above; the NSIS bundler puts only build metadata, not the pre-release part, into `VIProductVersion`; the .rpm bundler converts a pre-release version into a form RPM accepts.
+- First dry run (pull request #10, run 47491803423, commit 453c1ed):
+  - `windows-latest`: passed in 5 minutes 14 seconds. The NSIS installer is 4.88 MiB, with the WebView2 bootstrapper downloaded from `go.microsoft.com` at build time. The gate passed with the same 26 DLLs as the local build;
+  - `ubuntu-22.04`: the AppImage, the .deb and the .rpm were built; the gate failed as expected, on 14 libraries, because the Linux list was still empty;
+  - `macos-latest`: the universal `Noila.app`, `Noila_0.0.0_universal.dmg` (9.18 MiB) and the updater archive `Noila.app.tar.gz` (9.44 MiB) were built, and `otool -L` covered both architectures; the gate failed as expected, on 14 system libraries, because the macOS list was still empty;
+  - the two lists in `docs/runtime-deps.md` were written from that output, and both pass when the tool output in the logs is checked against them.
+- Second dry run (run 47494213655, commit 8a0119a): all three jobs passed. `windows-latest` in 3 minutes 40 seconds, `ubuntu-22.04` in 5 minutes 41 seconds, `macos-latest` in 6 minutes 54 seconds. The Linux report: the .deb `Depends: libwebkit2gtk-4.1-0, libgtk-3-0`; the AppImage, 80 MB, carries 171 libraries from 113 Debian packages (the basis of maintainer's choice 1).
+- Read in the tauri-action 1.0.0 source, not run: without an AppImage signature, the generic `linux-x86_64` entry of `latest.json` goes to the first Linux signature, and every signature also gets a `linux-x86_64-<bundle>` entry.
+- The WebView2 Runtime terms were read on Microsoft's page by a second agent (sections 2, 3 and 9); the SmartScreen flag was read in wry 0.58.2 (`src/webview2/mod.rs`).

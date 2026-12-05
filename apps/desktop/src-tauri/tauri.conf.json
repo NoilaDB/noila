@@ -39,7 +39,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "appimage", "deb", "rpm", "app", "dmg"],
+    "targets": ["nsis", "deb", "rpm", "app", "dmg"],
     "createUpdaterArtifacts": true,
     "publisher": "Erkin Pardayev",
     "copyright": "Copyright 2026 Erkin Pardayev",

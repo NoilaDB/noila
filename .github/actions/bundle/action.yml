@@ -85,8 +85,9 @@ runs:
         updaterJsonPreferNsis: true
         uploadWorkflowArtifacts: ${{ inputs.upload-workflow-artifacts }}
 
-    # Informational, never fails (ADR-0014): what the .deb depends on, and which third-party libraries the AppImage
-    # carries, with the Debian package each copy came from. Parts of WebKitGTK and GTK are LGPL (ADR-0002).
+    # Informational, never fails (ADR-0014): what the .deb depends on and, when an AppImage was built (dry runs
+    # only), which third-party libraries it carries, with the Debian package each copy came from. Releases ship no
+    # AppImage, because it would redistribute LGPL libraries (ADR-0002, ADR-0014).
     - name: Report the Linux package contents
       if: runner.os == 'Linux'
       continue-on-error: true
@@ -94,10 +95,19 @@ runs:
       run: |
         bundle=target/release/bundle
         deb=$(find "$bundle/deb" -name '*.deb' | head -n 1)
-        appimage=$(find "$bundle/appimage" -name '*.AppImage' | head -n 1)
         work=$(mktemp -d)
         echo "== .deb Depends"
         dpkg-deb --field "$deb" Depends | tee "$work/depends.txt"
+        {
+          echo "### Linux packages"
+          echo ""
+          echo ".deb \`Depends\`: \`$(cat "$work/depends.txt")\`"
+        } >>"$GITHUB_STEP_SUMMARY"
+        appimage=$(find "$bundle" -path '*/appimage/*.AppImage' | head -n 1)
+        if [ -z "$appimage" ]; then
+          echo "No AppImage was built."
+          exit 0
+        fi
         echo "== AppImage: $(du -h "$appimage" | cut -f1)"
         (cd "$work" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
         find "$work/squashfs-root" -type f -name '*.so*' -printf '%f\n' | sort -u >"$work/libs.txt"
@@ -108,11 +118,8 @@ runs:
         echo "== $(wc -l <"$work/libs.txt") libraries inside the AppImage, by Debian package"
         cat "$work/libs-by-package.txt"
         {
-          echo "### Linux packages"
           echo ""
-          echo ".deb \`Depends\`: \`$(cat "$work/depends.txt")\`"
-          echo ""
-          echo "AppImage: $(wc -l <"$work/libs.txt") bundled libraries from these Debian packages:"
+          echo "AppImage (dry run only): $(wc -l <"$work/libs.txt") bundled libraries from these Debian packages:"
           echo ""
           cut -f1 "$work/libs-by-package.txt" | sort | uniq -c | sort -rn | awk '{ printf "- `%s` (%s)\n", $2, $1 }'
         } >>"$GITHUB_STEP_SUMMARY"

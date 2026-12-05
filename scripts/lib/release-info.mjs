@@ -124,11 +124,14 @@ export function releaseNotes(changelog, version) {
   return { ok: true, notes: section };
 }
 
-// The updater platforms that every release must serve (MASTER.md §9.1): Windows and Linux on x86-64, and macOS
-// on both architectures, which the universal build covers.
+// The updater platforms that every release must serve (MASTER.md §9.1, ADR-0014): Windows on x86-64; Linux on
+// x86-64, as the generic entry and one entry per package type (releases ship the .deb and the .rpm, no AppImage);
+// macOS on both architectures, which the universal build covers.
 export const UPDATER_PLATFORMS = [
   "windows-x86_64",
   "linux-x86_64",
+  "linux-x86_64-deb",
+  "linux-x86_64-rpm",
   "darwin-x86_64",
   "darwin-aarch64",
 ];

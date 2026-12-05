@@ -81,5 +81,11 @@ Last reviewed: 2026-12-05 (T1.8, pre-alpha).
 ### KI-15: The Linux and macOS installers are not tested
 - Area: distribution
 - Since: 2026-12-05 (T1.8)
-- Detail: The release pipeline builds the AppImage, the .deb and .rpm packages and the universal .dmg, and checks the binaries' runtime dependencies, but none of them has been installed or started. Whether installs from the .deb and .rpm packages can update themselves is not checked (ADR-0003). The macOS build is best effort (MASTER.md §9.1).
+- Detail: The release pipeline builds the .deb and .rpm packages and the universal .dmg, and checks the binaries' runtime dependencies, but none of them has been installed or started. Whether installs from the .deb and .rpm packages can update themselves is not checked; they are the only Linux packages, so in-app updates on Linux depend on it (ADR-0014). The macOS build is best effort (MASTER.md §9.1).
 - Closed by: the manual tests at Checkpoints C, D and F, and T1.9 for the update path of each package type.
+
+### KI-16: There is no portable Linux package (AppImage)
+- Area: distribution
+- Since: 2026-12-05 (T1.8)
+- Detail: Releases ship only the .deb and .rpm packages, which need a distribution that provides WebKitGTK 4.1 and GTK 3 (for example Ubuntu 22.04 and later, Debian 12 and later, Fedora). An AppImage would carry its own copies of 171 libraries from 113 Debian packages, many of them LGPL (WebKitGTK, GTK, GLib, GStreamer, GnuTLS), which R2 does not accept; the maintainer decided on 2026-12-05 not to ship it (ADR-0014). MASTER.md §9.1 still names the AppImage as the primary Linux artifact.
+- Closed by: a decision by the maintainer to ship an AppImage under an approved license exception, or the update of MASTER.md §9.1 that records the .deb and .rpm packages as the Linux artifacts.

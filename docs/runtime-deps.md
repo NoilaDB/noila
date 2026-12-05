@@ -48,7 +48,7 @@ The Visual C++ runtime (`vcruntime`) is linked statically, so there is no `VCRUN
 
 Checked on `ubuntu-22.04`, the release build machine (T1.8). Building there sets the glibc floor at 2.35 (§9.1).
 
-These are the platform webview and the libraries of the desktop that it needs: glibc, GLib, GTK 3, WebKitGTK 4.1 and libsoup 3. The .deb and .rpm packages declare WebKitGTK and GTK as dependencies, so the package manager installs them. The release workflow reports which of these libraries the AppImage carries (ADR-0014). No OpenSSL, D-Bus or xdo library is used (R5, ADR-0009).
+These are the platform webview and the libraries of the desktop that it needs: glibc, GLib, GTK 3, WebKitGTK 4.1 and libsoup 3. The .deb and .rpm packages declare WebKitGTK and GTK as dependencies, so the package manager installs them. Releases ship no AppImage: it would carry its own copies of these libraries and about 160 more, many of them LGPL (ADR-0014). No OpenSSL, D-Bus or xdo library is used (R5, ADR-0009).
 
 | Library | Provided by | Used for |
 |---|---|---|
