@@ -45,7 +45,7 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
 
 ## Commands
-Recorded in T1.1, extended in T1.2. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
+Recorded in T1.1, extended in T1.2 and T1.6. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
 
 | Command | What it does |
 |---|---|
@@ -54,6 +54,7 @@ Recorded in T1.1, extended in T1.2. Run from the repository root. Toolchain: Rus
 | `pnpm format` | Formats the code with Prettier (Markdown is excluded) |
 | `pnpm lint` | ESLint only |
 | `pnpm test` | Vitest only (UI and script tests) |
+| `pnpm ipc:bindings` | Writes `apps/desktop/src/ipc/bindings.ts` from the command list in `src-tauri/src/ipc.rs` (tauri-specta, ADR-0007). Added in T1.6; `cargo test` fails while the file is out of date. |
 | `pnpm check:int` | Integration tests against `noila-test` containers. Created in T2.2; does not exist yet. |
 | `pnpm tauri dev` | Runs the app with the Vite development server on port 1420 |
 | `pnpm tauri build` | Builds the release binary. Installers are off until T1.8 (ADR-0008). |

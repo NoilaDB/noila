@@ -161,3 +161,26 @@ Not verified:
 - the next tauri-specta release (only its merged pull request was read);
 - serde string representations for 64-bit values together with a type override;
 - compile time as a benchmark.
+
+## Update in T1.6, IPC bindings (2026-12-05)
+
+The wiring task from point 3, run right after T1.6d.
+
+- **No release without `paste` yet.** On 2026-12-05 the crates.io index still listed tauri-specta 2.0.0-rc.29, specta 2.0.0-rc.28 and specta-typescript 0.0.15 as the latest versions, and tauri-specta and specta still depend on `paste`. So the pins from point 1 were added, with Tauri's `specta` feature.
+- **The advisory entry (point 2).**
+  - `deny.toml` ignores RUSTSEC-2024-0436 with `expiry = "2027-03-05"` and `allow = ["specta", "tauri-specta"]`; both fields are part of cargo-deny 0.22.3.
+  - Tested with changed copies of the configuration: with a past expiry date, and with `tauri-specta` left out of `allow`, `cargo deny check advisories` failed again. Without the entry it fails as in the spike.
+  - The entry is KI-13.
+- **Wiring (point 3).**
+  - `apps/desktop/src-tauri/src/ipc.rs` holds the one `collect_commands!` list, the handler with the builder leaked once, and the tests.
+  - The export step is `pnpm ipc:bindings`. It runs the ignored test `ipc::tests::export_bindings`, which writes `apps/desktop/src/ipc/bindings.ts`, with a first line that names the command.
+  - The drift check is `ipc::tests::committed_bindings_match_a_fresh_export`, part of `cargo test`. It failed before the file existed, and passes with the committed file.
+  - The file is excluded from Prettier, which reports it unformatted when not excluded. ESLint and `tsc` pass on it without changes.
+  - `commands.ts` is gone. Its type guard is now `apps/desktop/src/ipc/command-error.ts`, and the help menu calls `commands.openLogFolder()`.
+- **`CommandError` has two phases.**
+  - Although the Rust type is only serialized, specta exports `CommandError_Serialize` (`detail?: string`), `CommandError_Deserialize` (`detail?: string | null`) and their union `CommandError`.
+  - `isCommandError` narrows to `CommandError_Serialize`, the shape the Rust side sends.
+- **Mutation check.** With `detail` renamed by serde on the Rust side, the drift check failed. After `pnpm ipc:bindings`, `tsc` failed in `HelpMenu.tsx` (TS2339, `detail` does not exist), where the UI reads it.
+- **In the running app.** The release build was started through File Explorer on Windows 11, and "Open log folder" was chosen in the help menu. The log file got "opening the log folder …" with no error, and a File Explorer window showed the log folder.
+- **Size.** `noila.exe` is 13,147,648 bytes, 295,424 bytes more than the build from `main` before this task (12,852,224).
+- **Not verified:** Linux and macOS, as before. The ACL refusal and channels were not checked again; the spike measured them with the same versions.

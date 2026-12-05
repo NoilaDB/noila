@@ -1,0 +1,72 @@
+//! The commands the webview can call, and their TypeScript bindings (MASTER.md §7.6, ADR-0007).
+//!
+//! One list, [`builder`], gives both the command handler and the bindings in `apps/desktop/src/ipc/bindings.ts`.
+//! The bindings are written by an explicit step, `pnpm ipc:bindings`, never at start-up. A test fails when the
+//! committed file differs from a fresh export, so `pnpm check` catches a command or type that changed without
+//! its bindings.
+
+use tauri::Wry;
+use tauri::ipc::Invoke;
+
+use crate::logging;
+
+/// Every command the webview can call. A new command also needs its entry in `build.rs` and a permission in a
+/// capability, and the bindings are regenerated.
+fn builder() -> tauri_specta::Builder<Wry> {
+    tauri_specta::Builder::<Wry>::new()
+        .commands(tauri_specta::collect_commands![logging::open_log_folder])
+}
+
+/// The command handler for [`tauri::Builder::invoke_handler`]. Called once, at start-up.
+pub fn invoke_handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
+    // `invoke_handler(&self)` returns `impl Fn + 'static`, which in a 2024-edition crate captures the borrow of the
+    // builder, so the builder must live for the whole run: it is leaked once (ADR-0007).
+    let builder: &'static tauri_specta::Builder<Wry> = Box::leak(Box::new(builder()));
+    builder.invoke_handler()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use specta_typescript::Typescript;
+
+    use super::builder;
+
+    /// Written above tauri-specta's own "do not edit" line.
+    const HEADER: &str = "// Regenerate with `pnpm ipc:bindings` after changing a command or a type it uses (ADR-0007).";
+
+    /// The committed bindings file.
+    fn bindings_path() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/ipc/bindings.ts")
+    }
+
+    /// Writes the bindings to `path`. Fails if a command uses a type that cannot be exported as it is, such as a
+    /// 64-bit integer without an explicit decision (ADR-0007 point 6).
+    fn export(path: &Path) {
+        builder()
+            .export(Typescript::default().header(HEADER), path)
+            .unwrap();
+    }
+
+    /// The drift check (ADR-0007 point 3).
+    #[test]
+    fn committed_bindings_match_a_fresh_export() {
+        let fresh = tempfile::tempdir().unwrap();
+        let fresh_path = fresh.path().join("bindings.ts");
+        export(&fresh_path);
+        let exported = std::fs::read_to_string(&fresh_path).unwrap();
+        let committed = std::fs::read_to_string(bindings_path()).unwrap_or_default();
+        assert!(
+            committed == exported,
+            "apps/desktop/src/ipc/bindings.ts is out of date: run `pnpm ipc:bindings` and commit the file"
+        );
+    }
+
+    /// The export step, run by `pnpm ipc:bindings`. Ignored, so that a normal `cargo test` only checks the file.
+    #[test]
+    #[ignore = "writes apps/desktop/src/ipc/bindings.ts; run it with `pnpm ipc:bindings`"]
+    fn export_bindings() {
+        export(&bindings_path());
+    }
+}

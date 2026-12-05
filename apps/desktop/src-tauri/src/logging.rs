@@ -100,6 +100,7 @@ fn report_without_log(message: &str) {
 /// Opens the log folder in the file manager, creating it first if needed. Called from the help menu in the
 /// status bar. Synchronous, so it runs on the main thread; it only starts a process, which is quick.
 #[tauri::command]
+#[specta::specta]
 pub fn open_log_folder(app: AppHandle) -> Result<(), CommandError> {
     open_folder(&app).map_err(|error| {
         tracing::error!("could not open the log folder: {error}");

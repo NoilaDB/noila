@@ -111,7 +111,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | Rust toolchain (`rust-toolchain.toml`, with rustfmt and clippy) | 1.100.1 | T1.1 |
 | Node.js (`engines`) | ^26.14.0 | T1.1 |
 | pnpm (`packageManager`) | 12.26.0 | T1.1 |
-| `tauri` (crate) | 2.13.0 | T1.1; default features without `dbus` since T1.2 (ADR-0009) |
+| `tauri` (crate) | 2.13.0 | T1.1; default features without `dbus` since T1.2 (ADR-0009); with `specta` since T1.6 (ADR-0007) |
 | `tauri-build` (crate) | 2.8.0 | T1.1 |
 | `@tauri-apps/api` | 2.13.0 | T1.1 |
 | `@tauri-apps/cli` | 2.13.0 | T1.1 |
@@ -155,6 +155,9 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `regex` (crate) | 1.13.2 | T1.5 (ADR-0012) |
 | `time` (crate, features `std`, `formatting`, `macros`) | 0.3.55 | T1.5 (ADR-0012) |
 | `open` (crate, Linux and macOS only) | 5.4.5 | T1.5 (ADR-0012); Windows uses `explorer.exe` since the T1.5 fix |
+| `tauri-specta` (crate, features `derive`, `typescript`; release candidate) | 2.0.0-rc.29 | T1.6, IPC bindings (ADR-0007) |
+| `specta` (crate, feature `derive`; release candidate) | 2.0.0-rc.28 | T1.6, IPC bindings (ADR-0007) |
+| `specta-typescript` (crate) | 0.0.15 | T1.6, IPC bindings (ADR-0007) |
 
 ## Consequences
 

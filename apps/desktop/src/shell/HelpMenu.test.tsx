@@ -27,7 +27,8 @@ describe("HelpMenu", () => {
     await chooseOpenLogFolder();
 
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("open_log_folder");
+    // The generated wrapper (ipc/bindings.ts): no arguments and no invoke options.
+    expect(invoke).toHaveBeenCalledWith("open_log_folder", undefined, undefined);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("menu")).toBeNull();
   });

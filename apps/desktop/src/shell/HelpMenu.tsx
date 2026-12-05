@@ -8,7 +8,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { isCommandError, openLogFolder } from "../ipc/commands";
+import { commands } from "../ipc/bindings";
+import { isCommandError } from "../ipc/command-error";
 
 /**
  * The help menu in the status bar. "Open log folder" shows the folder of the log file (MASTER.md §7.10) in the
@@ -42,7 +43,7 @@ export function HelpMenu() {
         <DropdownMenuContent align="end" side="top">
           <DropdownMenuItem
             onSelect={() => {
-              openLogFolder().catch((error: unknown) => {
+              commands.openLogFolder().catch((error: unknown) => {
                 setFailure(
                   isCommandError(error) && error.detail !== undefined
                     ? { detail: error.detail }

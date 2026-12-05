@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod error;
+mod ipc;
 mod logging;
 mod redact;
 
@@ -30,7 +31,8 @@ fn main() {
     tauri::Builder::default()
         // Restores the window size, position and maximized state of the last run (MASTER.md §4.1).
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![logging::open_log_folder])
+        // The app's commands, from the same list as their TypeScript bindings (ADR-0007).
+        .invoke_handler(ipc::invoke_handler())
         .setup(|app| {
             // First, so that the rest of start-up can log (MASTER.md §7.10).
             logging::init(app.handle());

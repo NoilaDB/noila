@@ -21,7 +21,13 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 unused-ignored-advisory = "deny"
-ignore = []
+ignore = [
+    # `paste` is unmaintained, not vulnerable: a build-time macro crate of specta 2.0.0-rc.28 and tauri-specta
+    # 2.0.0-rc.29, which have no release without it. tauri-specta's main branch drops it. Approved by the
+    # maintainer in T1.6d (ADR-0007 point 2); KNOWN_ISSUES.md KI-13. `allow` limits it to those two crates, and
+    # after the expiry date the advisory fails the check again.
+    { id = "RUSTSEC-2024-0436", reason = "unmaintained build-time macro crate of specta and tauri-specta; ADR-0007, KI-13", expiry = "2027-03-05", allow = ["specta", "tauri-specta"] },
+]
 
 [licenses]
 # MASTER.md R2. A license not listed here fails the check: stop and ask the maintainer.

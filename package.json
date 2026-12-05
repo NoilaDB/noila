@@ -11,6 +11,7 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "format": "prettier --write .",
+    "ipc:bindings": "cargo test -p noila --locked -- --ignored --exact ipc::tests::export_bindings",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "tauri": "pnpm --filter @noila/desktop tauri"

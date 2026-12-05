@@ -139,6 +139,9 @@ Invariants (R8):
 ## 4. IPC contract (MASTER.md §7.6)
 
 - **Typed commands.** Every command is a typed Tauri command. Its TypeScript wrapper and types are generated from the Rust code by tauri-specta (ADR-0007), never written by hand a second time. A test fails when the committed bindings differ from a fresh export.
+  - One list of commands, in `apps/desktop/src-tauri/src/ipc.rs`, gives both the command handler and the bindings. A new command also needs its entry in `build.rs` and a permission in a capability.
+  - `pnpm ipc:bindings` writes the bindings to `apps/desktop/src/ipc/bindings.ts`, which is committed. The app never writes them at start-up.
+  - The UI calls `commands.<name>()` from that file and checks each rejection with `isCommandError` (`apps/desktop/src/ipc/command-error.ts`), because a refusal by Tauri rejects with a plain string.
 - **Structured errors.** Errors have the shape `{ code, message, detail?, serverCode?, position? }`; never a bare string. Error messages never contain secrets.
 - **Streaming.** Large results use Tauri `Channel`s in chunks (section 3.2).
 - **Least privilege.** The webview is granted only the plugin permissions it needs:
