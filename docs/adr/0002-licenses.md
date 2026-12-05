@@ -95,6 +95,11 @@ ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintaine
 
 - **`@glideapps/glide-data-grid`:** the package is MIT, but spike T1.6b found that 6.0.3 makes `caniuse-lite` (CC-BY-4.0) a production package. It comes through `@linaria/react` 4 and the Babel packages behind it, which are build-time code and are not in the bundle. The JavaScript check counts installed production packages, so 6.0.3 fails it. 6.0.4-alpha24 uses `@linaria/react` 6 and passes. The maintainer chose 6.0.4-alpha24 (ADR-0005), so no new exception is needed, and the `caniuse-lite` exception stays development-only.
 
+## Update in T1.6c (2026-12-05)
+
+- **`webpki-roots`:** spike T1.6c confirmed that it comes only through `mysql_async` on all four targets, and that `cargo deny` licenses pass with the exception from T1.6a. The task that adds `mysql_async` also bans `webpki-roots` with `wrappers = ["mysql_async"]`, so that no other crate can bring it in (ADR-0006). The spike showed the ban failing for a second dependent and passing without one.
+- **Credentials:** the app uses `keyring-core` 1.1.0 and the store crates (`windows-native-keyring-store` 1.1.0, `zbus-secret-service-keyring-store` 1.0.1, `apple-native-keyring-store` 1.0.3) instead of the `keyring` wrapper. All are MIT OR Apache-2.0, so no new exception is needed.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.

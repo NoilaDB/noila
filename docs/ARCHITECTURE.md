@@ -52,7 +52,7 @@ The repository layout is MASTER.md §6.
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version | `mysql_async` (ADR-0004), rustls |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
 | `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9) | `russh` |
-| `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8) | `keyring`, `argon2`, `chacha20poly1305` |
+| `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8) | `keyring-core` with one store crate per platform (ADR-0006), `argon2`, `chacha20poly1305` |
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
@@ -216,7 +216,7 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0003](adr/0003-updater-and-release.md) | Updater and release process | accepted |
 | [0004](adr/0004-mysql-driver.md) | MySQL and MariaDB driver: `mysql_async`, with a license exception for `webpki-roots` | accepted (spike T1.6a) |
 | [0005](adr/0005-data-grid.md) | Data grid: Glide Data Grid 6.0.4-alpha24 | accepted (spike T1.6b) |
-| 0006 | Self-contained dependencies: TLS, keyring backend, bundled SQLite | planned, spike T1.6c |
+| [0006](adr/0006-self-contained-dependencies.md) | Self-contained dependencies: rustls with `ring`, OS roots, `keyring-core` stores, bundled SQLite | accepted (spike T1.6c) |
 | 0007 | IPC type generation: `specta` vs `ts-rs` | planned, spike T1.6d |
 | [0008](adr/0008-workspace-skeleton.md) | Workspace skeleton conventions | accepted |
 | [0009](adr/0009-tooling.md) | Tooling, checks and license exceptions | accepted |

@@ -49,7 +49,7 @@ Constraints that shape the stack:
 **TLS**
 - **rustls with the `ring` provider** (preferred by §5).
 - The other rustls provider, **`aws-lc-rs`**, is not preferred.
-- The source of trusted root certificates is still open: the operating system's trust store, or a bundled list. Licensing makes this a real choice (ADR-0002). It is decided in spike T1.6c and in T2.3.
+- The source of trusted root certificates is still open: the operating system's trust store, or a bundled list. Licensing makes this a real choice (ADR-0002). It is decided in spike T1.6c and in T2.3. Decided on 2026-12-05: `ring` is the only provider; HTTPS uses the platform verifier, and MySQL gets the operating system's roots plus the connection's CA file, with the bundled list off (ADR-0006).
 
 **AI provider adapters**
 - Hand-written adapters on `reqwest`, or wrappers around the `genai` crate. Decided in T5.1.
@@ -71,11 +71,11 @@ The stack is MASTER.md §5, unchanged:
 | Async runtime | tokio | fixed |
 | MySQL/MariaDB | `mysql_async` (confirmed or replaced by spike T1.6a) | confirmed by spike T1.6a: ADR-0004 |
 | PostgreSQL (v0.7) | `tokio-postgres` + `deadpool-postgres` | fixed |
-| TLS | rustls everywhere, `ring` provider preferred. No OpenSSL, no native-tls. | fixed; the root certificate source is decided in T1.6c and T2.3 |
+| TLS | rustls everywhere, `ring` provider preferred. No OpenSSL, no native-tls. | decided by spike T1.6c: `ring` only; roots from the platform verifier for HTTPS and from the OS store plus a CA file for MySQL (ADR-0006) |
 | App storage | `rusqlite` with the `bundled` feature | fixed |
 | SQL parsing | `sqlparser` | fixed |
 | SSH | `russh` | fixed |
-| Credentials | `keyring` (Linux: pure-Rust Secret Service backend, not libdbus) + encrypted vault fallback | backend confirmed by spike T1.6c (ADR-0006) |
+| Credentials | `keyring` (Linux: pure-Rust Secret Service backend, not libdbus) + encrypted vault fallback | confirmed by spike T1.6c, as `keyring-core` with one store crate per platform (ADR-0006) |
 | HTTP for AI | `reqwest` with rustls, default features off | fixed |
 | AI | our own `LlmProvider` trait; adapters hand-written on `reqwest` or wrapping the `genai` crate (decide in T5.1) | open: T5.1 |
 | IPC types | generated from Rust (`specta` or `ts-rs`, ADR-0007). Never hand-written twice. | open: ADR-0007 (spike T1.6d) |
