@@ -4,7 +4,7 @@ use serde::Serialize;
 
 /// A command error: `{ code, message, detail? }`, never a bare string. `serverCode` and `position` are added
 /// with the first command that runs SQL.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandError {
     /// A stable code in SCREAMING_SNAKE_CASE. The UI chooses its translated message by this code.

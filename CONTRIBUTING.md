@@ -44,6 +44,7 @@ Run `pnpm install` once in the repository root. Then these commands are availabl
 | `pnpm format` | Formats the code with Prettier |
 | `pnpm lint` | Runs ESLint |
 | `pnpm test` | Runs the Vitest tests |
+| `pnpm ipc:bindings` | Writes the TypeScript bindings of the Rust commands to `apps/desktop/src/ipc/bindings.ts`. Run it after changing a command or a type it uses, and commit the file; `pnpm check` fails while it is out of date. |
 | `pnpm check:int` | Integration tests against database containers (requires Docker). Not available yet. |
 | `pnpm tauri dev` | Runs the app in development mode |
 | `pnpm tauri build` | Builds the release binary. Installers are not configured yet. |

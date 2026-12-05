@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCommandError } from "./commands";
+import { isCommandError } from "./command-error";
 
 describe("isCommandError", () => {
   it("accepts the command error shape, with or without detail", () => {
