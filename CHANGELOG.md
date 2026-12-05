@@ -20,4 +20,10 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 - A help menu in the status bar with "Open log folder", which shows the log folder in the file manager. Checked on Windows 11; experimental on Linux and macOS, where it is not tested yet (KI-11).
 - Installers, built for each release: a Windows setup program that installs for the current user only and installs Microsoft's WebView2 Runtime if it is missing; .deb and .rpm packages for Linux, which use the WebKitGTK of the system; a universal .dmg for macOS. The Linux and macOS installers are experimental and not tested yet (KI-15). The installers are not code-signed (KI-14). Each release lists the SHA-256 checksums of its files, and its update files carry signatures for the in-app updater that comes in a later version. No release has been published yet.
 
+## [0.0.1-test.1] - 2026-12-05
+
+### Added
+
+- A test pre-release that checks the release pipeline (T1.8). It is not for use and is deleted after the check.
+
 [Unreleased]: https://github.com/noiladb/noila/commits/main
