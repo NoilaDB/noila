@@ -3,13 +3,12 @@
 ## Now
 - Phase: 1 — v0.1 Foundation
 - Current task: T1.6 — Spikes, split into T1.6a to T1.6d (one spike branch and one ADR each)
-- Status: T1.6a done (ADR-0004), T1.6b done (ADR-0005). Next: T1.6c.
+- Status: T1.6a done (ADR-0004), T1.6b done (ADR-0005), T1.6c done (ADR-0006). Next: T1.6d.
 - Order agreed with the maintainer on 2026-12-04: a → b → c → d.
-- Next action: T1.6c, self-contained dependencies: the TLS stack, the keyring backend on Linux and bundled SQLite; confirm that no OpenSSL is in the tree (ADR-0006).
-  1. Spike code on `spike/T1.6c-self-contained`, pushed and not merged; only ADR-0006 is merged.
-  2. Decide how the operating system's root certificates reach `mysql_async` (ADR-0004 point 3) without `webpki-roots` at run time.
-  3. Check the Linux keyring backend without system libraries that a user must install (R5); Linux is not built yet, so state what can and cannot be verified on Windows.
-- Later spike: d) IPC type generation (ADR-0007, closes KI-10 once wired in).
+- Next action: T1.6d, IPC type generation: `specta` (with `tauri-specta`) versus `ts-rs` (ADR-0007).
+  1. Spike code on `spike/T1.6d-ipc-types`, pushed and not merged; only ADR-0007 is merged.
+  2. Compare them on the real command shape: `open_log_folder` and `CommandError` (ADR-0012), a `Channel`, and Rust enums and options; check the license and the release status (ADR-0001: the Tauri 2 line of `specta` and `tauri-specta` is still at release candidates, `ts-rs` 12.0.1 is stable).
+  3. KI-10 closes when the chosen generator is wired in, after the spike.
 - Waiting for the maintainer (does not block T1.6):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - After T1.6: the rest of Checkpoint B (MASTER.md §13): branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04.
@@ -30,12 +29,17 @@
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
   - the driver rules in ADR-0004 point 5 each need a test: never drop a running query's future, finish every result with `drop_result()`, take each statement's status at its end, cancel only with `KILL QUERY`.
+- Notes for TLS and credentials, from ADR-0006:
+  - the first task that uses TLS installs the `ring` provider once at startup (with `#[expect(deprecated)]` while rustls 0.23.48 marks the function deprecated), tests that a default provider exists, and bans `aws-lc-rs` and `aws-lc-sys` in `deny.toml`;
+  - the task that adds `mysql_async` also bans `webpki-roots` with `wrappers = ["mysql_async"]`;
+  - T2.3: the operating system's roots are read once with `rustls-native-certs`, each checked with `RootCertStore::add` before it reaches `mysql_async`, plus the connection's CA file; `UnknownIssuer` with system roots tells the user to add the server's CA file (Windows keeps only part of its roots locally);
+  - T2.4: `keyring-core` 1.1.0 with `windows-native-keyring-store`, `zbus-secret-service-keyring-store` (`rt-tokio-crypto-rust`) and `apple-native-keyring-store` (`keychain`). First look for a release of the Linux store on zbus 6; if there is none, add ignore entries for RUSTSEC-2026-0370, -0371 and -0372 with a reason, an expiry date and a `KNOWN_ISSUES.md` entry. A Windows credential holds at most 2,560 bytes, so T2.4 decides how larger secrets (SSH private keys) are stored.
 - Notes for the data grid (T3.1 to T3.7), from ADR-0005:
   - T3.2 adds `@glideapps/glide-data-grid` at exactly `6.0.4-alpha24`, with its peers `lodash`, `marked` and `react-responsive-carousel` declared explicitly, and only a wrapper component imports it;
   - going to a row past 33,554,432 px of grid height must set scrollTop proportionally, because Glide's `scrollTo` lands short (6,640 rows short at row 500,000 of 1,000,000);
   - copy must not turn NULL into the text "NULL"; the accessibility table gets a Narrator check;
   - T3.2 reviews the choice if there is still no stable 6.0.4 release.
-- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`).
+- Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`, `spike/T1.6c-self-contained`).
 - Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
@@ -50,6 +54,28 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.6c — Self-contained dependencies spike: TLS, credentials, SQLite — 2026-12-05
+- Spike branch `spike/T1.6c-self-contained` (commits `0d4f7bd`, `5324c13`, `969221c`), pushed and not merged: `spikes/t1-6c-self-contained/` with the program, its own `Cargo.lock` and `deny.toml`, the README and the raw results. ADR branch `docs/T1.6c-adr-0006`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
+- Maintainer decisions in this session (question dialog, 2026-12-05):
+  1. "OS roots + CA file (Recommended)": MySQL gets the operating system's roots plus the connection's CA file, and the bundled list stays off (ADR-0004 point 3 kept);
+  2. "Ignore until zbus 6 (Recommended)": T2.4 uses the zbus Secret Service store, with advisory ignore entries if no zbus 6 release exists by then;
+  3. "No, mark not measured (Recommended)": no Linux container test now; T1.7 and T2.4 cover Linux at run time.
+- What was measured (details and numbers in ADR-0006):
+  - on Windows 11: rustls-native-certs (52 roots, then 53), a root that Windows fetched on demand during platform verification, six `mysql_async` root-source cases against a `noila-test` MySQL 8.4.10 container with a test CA, reqwest with the platform verifier and the updater endpoint, Credential Manager round trip and limits, the bundled SQLite, and the DLL imports of the spike and of `noila.exe`;
+  - for the four targets: dependency trees, crates with a `links` key, and `cargo deny` with a `webpki-roots` wrappers ban.
+- Main findings:
+  - no OpenSSL, native-tls, libdbus, libmysqlclient or aws-lc on any target; `ring` is the only provider, and `webpki-roots` comes only through `mysql_async`;
+  - Windows keeps only part of its roots locally (82 of Mozilla's 112 were missing); the platform verifier fetches a missing root, rustls-native-certs cannot;
+  - reqwest with `rustls-no-provider` panics without an installed provider; rustls 0.23.48 marks `ring::default_provider()` deprecated (no post-quantum key exchange);
+  - a Windows credential holds at most 2,560 bytes (1,280 UTF-16 code units for a password);
+  - the Linux Secret Service store pulls zbus 5, whose zvariant, zbus_names and zvariant_derive are unmaintained (RUSTSEC-2026-0370 to -0372);
+  - `noila.exe` already contains SQLite 3.54.1 and imports neither `sqlite3.dll` nor `VCRUNTIME140.dll`; SQL cannot call `load_extension()`.
+- The MySQL container (label `noila-test`) and its password file were removed afterwards; only test values were written to Credential Manager, and the entry was deleted. Paths, the user name and the name of a machine-local root certificate are replaced with placeholders in the committed results.
+- `pnpm check` on the ADR branch: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0. The spike crate is its own workspace: rustfmt and clippy clean there; its `cargo deny` fails by design (the wrappers ban test and the zbus advisories, both in its results). `pnpm check:int`: NOT RUN, it does not exist yet (T2.2); the MySQL case ran by hand against a `noila-test` container.
+- Not verified: listed in ADR-0006 (Linux and macOS at run time, MariaDB, client certificates, an unparsable OS root, the updater plugin's own request, proxies, revocation, networks that block the root download, binary size).
+- CHANGELOG: no user-visible change. Known issues: none changed; the zbus advisories become an entry if T2.4 adds ignore entries.
+- Files: `docs/adr/0006-self-contained-dependencies.md` (new), `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/ARCHITECTURE.md`, this file.
+
 ### T1.6b — Data grid spike: Glide Data Grid vs TanStack Table + Virtual — 2026-12-04
 - Spike branch `spike/T1.6b-data-grid` (commit `9e9c200`), pushed and not merged: the spike page in `apps/desktop/src/spike/` (the branch's `main.tsx` renders it instead of the app shell) and `spikes/t1-6b-data-grid/` with the README and the raw results. ADR branch `docs/T1.6b-adr-0005`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
 - Maintainer decision in this session: "Glide 6.0.4-alpha24 (Recommended)": Glide Data Grid, pinned at the pre-release 6.0.4-alpha24, used only through a wrapper, with the `scrollTo` workaround in our code, reviewed in T3.2 if no stable release comes (ADR-0005, ADR-0002 update).
