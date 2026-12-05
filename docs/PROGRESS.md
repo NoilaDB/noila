@@ -90,8 +90,11 @@
   - `CLAUDE.md` "Constants": the public key, the branch rules and the release environment;
   - ADR-0003 "Update at Checkpoint B";
   - notes for T1.7 and T1.8 under "Other notes".
-- Checked the ruleset in practice: see the results below this list.
-- `pnpm check`: see below. `pnpm check:int`: NOT RUN, no database work.
+- The ruleset in practice:
+  - this pull request (#7) was `MERGEABLE` with merge state `CLEAN` and no review, so the 0-approval rule and the unattributed-changes setting let the maintainer's own pull request through;
+  - GitHub reported `viewerCanMergeAsAdmin: false`, consistent with no bypass;
+  - a direct push to `main` was NOT tested: the agent's own permission check refused the command, and the agent did not try another way. The rules read back from `GET /repos/NoilaDB/noila/rules/branches/main` list deletion, non-fast-forward, linear history and the pull-request rule.
+- `pnpm check`: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0. `pnpm check:int`: NOT RUN, no database work.
 - Not verified: a release run that uses the environment, its tag rule, its approval and its secrets (T1.8).
 - CHANGELOG: no user-visible change (`Changelog: skip`). Known issues: none changed.
 - Files: `CLAUDE.md`, `docs/adr/0003-updater-and-release.md`, this file.
