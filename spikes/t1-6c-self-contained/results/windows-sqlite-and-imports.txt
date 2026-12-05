@@ -6,7 +6,7 @@ sqlite: 51 compile options: ATOMIC_INTRINSICS=0 COMPILER=msvc-1951 DEFAULT_AUTOV
 sqlite: json_object works: {"a":1}
 sqlite: fts5: available
 sqlite: rtree: available
-sqlite: load_extension() from SQL: refused (not authorized)      (added in a second commit, same day)
+sqlite: load_extension() from SQL: refused (not authorized)      (added in a second commit, 2026-12-05)
 sqlite: running from <repo>\spikes\t1-6c-self-contained\target\release\spike-self-contained.exe
 
 $ python pe_imports.py spike-self-contained.exe target/release/noila.exe   (PE import table, including delay-load imports)
