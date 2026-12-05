@@ -1,0 +1,92 @@
+# Builds the Noila installers for the runner's platform with tauri-action, then checks the runtime dependencies of
+# the binary (ADR-0014). Used by the release workflow for releases (signed, uploaded to the draft) and for dry runs
+# on pull requests (`--no-sign`, kept as workflow artifacts). The caller checks out the repository first.
+name: Bundle
+description: Build the installers for one platform and check the binary's runtime dependencies.
+
+inputs:
+  tauri-args:
+    description: Arguments for `tauri build`.
+    default: ""
+  rust-targets:
+    description: Rust targets to add, separated by spaces (the universal macOS build needs both architectures).
+    default: ""
+  binary-target:
+    description: The target triple whose release folder holds the binary to check; empty for the host target.
+    default: ""
+  release-id:
+    description: The draft release to upload to; empty for a build without a release.
+    default: ""
+  tag:
+    description: The tag of that release, used for the download URLs in latest.json.
+    default: ""
+  github-token:
+    description: Token for tauri-action's uploads.
+    required: true
+  signing-key:
+    description: The updater signing key; empty with `--no-sign`.
+    default: ""
+  signing-key-password:
+    description: The password of the signing key.
+    default: ""
+  upload-workflow-artifacts:
+    description: Whether to keep the installers as workflow artifacts.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # Build-time headers only. The .deb and .rpm packages declare the runtime libraries themselves.
+    - name: Install the Linux build dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev patchelf
+
+    - name: Install Rust
+      shell: bash
+      env:
+        RUST_TARGETS: ${{ inputs.rust-targets }}
+      run: |
+        rustup toolchain install
+        if [ -n "$RUST_TARGETS" ]; then
+          # Word splitting is intended: one argument per target.
+          # shellcheck disable=SC2086
+          rustup target add $RUST_TARGETS
+        fi
+        rustup show active-toolchain
+
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: package.json
+
+    - name: Install pnpm
+      shell: bash
+      run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+
+    - name: Install npm dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Build the installers
+      uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.signing-key }}
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.signing-key-password }}
+      with:
+        projectPath: apps/desktop
+        args: ${{ inputs.tauri-args }}
+        releaseId: ${{ inputs.release-id }}
+        tagName: ${{ inputs.tag }}
+        releaseDraft: true
+        updaterJsonPreferNsis: true
+        uploadWorkflowArtifacts: ${{ inputs.upload-workflow-artifacts }}
+
+    - name: Check the runtime dependencies
+      shell: bash
+      env:
+        BINARY_TARGET: ${{ inputs.binary-target }}
+      run: node scripts/runtime-deps.mjs ${BINARY_TARGET:+--target "$BINARY_TARGET"}

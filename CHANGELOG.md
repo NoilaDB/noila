@@ -18,5 +18,6 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 - The window no longer behaves like a browser page: reload, back and forward, zoom, print, the browser's context menu and dropping a file on the window are turned off.
 - A log file, `noila.log`, in the app's log folder (for example `%LOCALAPPDATA%/dev.noiladb.noila/logs` on Windows). Passwords, tokens and keys are removed from each line before it is written. A new file is started after 5 MB, and at most five log files are kept.
 - A help menu in the status bar with "Open log folder", which shows the log folder in the file manager. Checked on Windows 11; experimental on Linux and macOS, where it is not tested yet (KI-11).
+- Installers, built for each release: a Windows setup program that installs for the current user only and installs Microsoft's WebView2 Runtime if it is missing; an AppImage, a .deb and an .rpm package for Linux; a universal .dmg for macOS. The Linux and macOS installers are experimental and not tested yet. The installers are not code-signed. Each release lists the SHA-256 checksums of its files, and its update files carry signatures for the in-app updater that comes in a later version. No release has been published yet.
 
 [Unreleased]: https://github.com/noiladb/noila/commits/main

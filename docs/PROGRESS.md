@@ -4,7 +4,7 @@
 - Phase: 1 — v0.1 Foundation
 - Current task: T1.8 Release pipeline (MASTER.md §13).
 - Status: T1.7 CI is complete (ADR-0013): `pnpm check` on Windows and Linux and the changelog gate run on every pull request, and the three checks are required by the ruleset `main`.
-- Next action: first record the result of the `CI` run on `main` for the T1.7 merge commit (the last acceptance criterion of T1.7); then T1.8, when the maintainer starts it. Notes for T1.8 below.
+- Next action: T1.8, started by the maintainer on 2026-12-05 ("T1.8 ni boshla"). Notes for T1.8 below.
 - Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
@@ -74,7 +74,7 @@
     - run 47489362401 failed: "Checked 1 commits from eda8b8b to 2a375d6. FAIL changelog: no entry under [Unreleased] in CHANGELOG.md…", exit code 1;
     - with the label `skip-changelog` added, run 47489496409 passed: "the pull request has the label skip-changelog";
     - its `CI` run was cancelled when the pull request was closed (not needed for the test);
-  - **a green run on `main`:** the `CI` run for the squash-merge commit on `main` starts only after this entry is merged, so its result is recorded in the next change to this file (see "Now"). Before the merge, both platforms were green on the pull request (below);
+  - **a green run on `main`:** run 47490538219 of `CI`, the push of the squash-merge commit c8ba522: `check (windows-latest)` passed in 8 minutes 43 seconds and `check (ubuntu-22.04)` in 6 minutes 9 seconds (read once after the merge, recorded in T1.8). Before the merge, both platforms were green on the pull request (below);
   - the three checks are required by the ruleset `main` since 2026-12-05 06:37 UTC, added through `gh` after both platforms were green and read back from `rules/branches/main`: `check (windows-latest)`, `check (ubuntu-22.04)`, `changelog`, each accepted from the GitHub Actions app only, without the "up to date" requirement.
 - Also checked:
   - the gate script on real history: pull request #6 fails, #7 (trailer) passes, the T1.5 fix commit (an entry) passes, #6 with the label passes;

@@ -13,8 +13,24 @@ const SKIP_TRAILER = /^Changelog:[ \t]*skip[ \t]*$/im;
  * @returns {string | null} null when the file has no `## [Unreleased]` heading
  */
 export function unreleasedSection(changelog) {
+  return changelogSection(changelog, "Unreleased");
+}
+
+/**
+ * A section of a Keep a Changelog file: the lines after its `## [<name>]` heading (optionally followed by
+ * ` - <date>`), up to the next `## ` heading or the first link reference definition. The name is compared
+ * without regard to case.
+ * @param {string} changelog
+ * @param {string} name for example `Unreleased` or `0.1.0`
+ * @returns {string | null} null when the file has no such heading
+ */
+export function changelogSection(changelog, name) {
   const lines = changelog.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((line) => /^## \[Unreleased\]\s*$/i.test(line));
+  const wanted = name.toLowerCase();
+  const start = lines.findIndex((line) => {
+    const heading = /^## \[([^\]]+)\](?:\s+-\s+\S.*)?\s*$/.exec(line);
+    return heading !== null && heading[1].toLowerCase() === wanted;
+  });
   if (start === -1) {
     return null;
   }
