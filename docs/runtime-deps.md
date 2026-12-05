@@ -46,14 +46,44 @@ The Visual C++ runtime (`vcruntime`) is linked statically, so there is no `VCRUN
 
 ## Linux
 
-Filled in from the first CI build on `ubuntu-22.04` (T1.8).
+Checked on `ubuntu-22.04`, the release build machine (T1.8). Building there sets the glibc floor at 2.35 (§9.1).
+
+These are the platform webview and the libraries of the desktop that it needs: glibc, GLib, GTK 3, WebKitGTK 4.1 and libsoup 3. The .deb and .rpm packages declare WebKitGTK and GTK as dependencies, so the package manager installs them. The release workflow reports which of these libraries the AppImage carries (ADR-0014). No OpenSSL, D-Bus or xdo library is used (R5, ADR-0009).
 
 | Library | Provided by | Used for |
 |---|---|---|
+| `libwebkit2gtk-4.1.so.0` | WebKitGTK 4.1 | The webview |
+| `libjavascriptcoregtk-4.1.so.0` | WebKitGTK 4.1 | The webview's JavaScript engine |
+| `libsoup-3.0.so.0` | libsoup 3 | The HTTP library of WebKitGTK 4.1, used for the app's own URL schemes |
+| `libgtk-3.so.0` | GTK 3 | Windows and widgets |
+| `libgdk-3.so.0` | GTK 3 | GTK's windowing layer |
+| `libgdk_pixbuf-2.0.so.0` | gdk-pixbuf | Window icons |
+| `libcairo.so.2` | cairo | Drawing, used with GTK |
+| `libgio-2.0.so.0` | GLib | GIO: files, application and settings functions |
+| `libgobject-2.0.so.0` | GLib | The GObject type system |
+| `libglib-2.0.so.0` | GLib | The main loop and utilities |
+| `libgcc_s.so.1` | GCC runtime | Stack unwinding |
+| `libm.so.6` | glibc | Math functions |
+| `libc.so.6` | glibc | The C library |
+| `ld-linux-x86-64.so.2` | glibc | The dynamic loader |
 
 ## macOS
 
-Filled in from the first CI build on `macos-latest` (T1.8).
+Checked on `macos-latest` with the universal binary, both architectures (T1.8). All of these are part of macOS; WKWebView is the platform webview.
 
 | Library | Provided by | Used for |
 |---|---|---|
+| `/usr/lib/libSystem.B.dylib` | macOS | The C library and system calls |
+| `/usr/lib/libobjc.A.dylib` | macOS | The Objective-C runtime, used to call AppKit and WebKit |
+| `/usr/lib/libiconv.2.dylib` | macOS | Character-set conversion |
+| `/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit` | macOS | The webview (WKWebView) |
+| `/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit` | macOS | Windows, menus and events |
+| `/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation` | macOS | Basic Objective-C types |
+| `/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation` | macOS | Basic C types and the run loop |
+| `/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics` | macOS | Drawing and display geometry |
+| `/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore` | macOS | Core Animation layers |
+| `/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo` | macOS | Display refresh timing |
+| `/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync` | macOS | Color management |
+| `/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices` | macOS | Window server and accessibility functions |
+| `/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices` | macOS | File system and launch services |
+| `/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon` | macOS | Keyboard layout functions |

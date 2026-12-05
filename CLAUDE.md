@@ -60,5 +60,7 @@ Recorded in T1.1, extended in T1.2 and T1.6. Run from the repository root. Toolc
 | `pnpm ipc:bindings` | Writes `apps/desktop/src/ipc/bindings.ts` from the command list in `src-tauri/src/ipc.rs` (tauri-specta, ADR-0007). Added in T1.6; `cargo test` fails while the file is out of date. |
 | `pnpm check:int` | Integration tests against `noila-test` containers. Created in T2.2; does not exist yet. |
 | `pnpm tauri dev` | Runs the app with the Vite development server on port 1420 |
-| `pnpm tauri build` | Builds the release binary. Installers are off until T1.8 (ADR-0008). |
+| `pnpm tauri build --no-sign` | Builds the release binary and the installers for the host platform, without the updater signatures (since T1.8, ADR-0014). Without `--no-sign` it stops after bundling, because the signing key exists only in the `release` environment. On Windows the first run downloads the NSIS tools and Microsoft's WebView2 bootstrapper. |
+| `pnpm tauri build --no-bundle` | Builds only the release binary, at `target/release/noila.exe` |
+| `node scripts/runtime-deps.mjs` | The runtime-dependency gate on that binary, against `docs/runtime-deps.md` (ADR-0014) |
 | `pnpm tauri icon icon/app-icon.svg` | Regenerates the app icons from the SVG source (ADR-0008) |

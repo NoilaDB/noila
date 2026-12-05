@@ -85,6 +85,38 @@ runs:
         updaterJsonPreferNsis: true
         uploadWorkflowArtifacts: ${{ inputs.upload-workflow-artifacts }}
 
+    # Informational, never fails (ADR-0014): what the .deb depends on, and which third-party libraries the AppImage
+    # carries, with the Debian package each copy came from. Parts of WebKitGTK and GTK are LGPL (ADR-0002).
+    - name: Report the Linux package contents
+      if: runner.os == 'Linux'
+      continue-on-error: true
+      shell: bash
+      run: |
+        bundle=target/release/bundle
+        deb=$(find "$bundle/deb" -name '*.deb' | head -n 1)
+        appimage=$(find "$bundle/appimage" -name '*.AppImage' | head -n 1)
+        work=$(mktemp -d)
+        echo "== .deb Depends"
+        dpkg-deb --field "$deb" Depends | tee "$work/depends.txt"
+        echo "== AppImage: $(du -h "$appimage" | cut -f1)"
+        (cd "$work" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
+        find "$work/squashfs-root" -type f -name '*.so*' -printf '%f\n' | sort -u >"$work/libs.txt"
+        while read -r lib; do
+          package=$(dpkg -S "*/$lib" 2>/dev/null | head -n 1 | cut -d: -f1 || true)
+          printf '%s\t%s\n' "${package:-unknown}" "$lib"
+        done <"$work/libs.txt" | sort >"$work/libs-by-package.txt"
+        echo "== $(wc -l <"$work/libs.txt") libraries inside the AppImage, by Debian package"
+        cat "$work/libs-by-package.txt"
+        {
+          echo "### Linux packages"
+          echo ""
+          echo ".deb \`Depends\`: \`$(cat "$work/depends.txt")\`"
+          echo ""
+          echo "AppImage: $(wc -l <"$work/libs.txt") bundled libraries from these Debian packages:"
+          echo ""
+          cut -f1 "$work/libs-by-package.txt" | sort | uniq -c | sort -rn | awk '{ printf "- `%s` (%s)\n", $2, $1 }'
+        } >>"$GITHUB_STEP_SUMMARY"
+
     - name: Check the runtime dependencies
       shell: bash
       env:
