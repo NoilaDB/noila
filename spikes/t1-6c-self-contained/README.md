@@ -18,7 +18,7 @@ Throwaway code for MASTER.md §13 T1.6c: the TLS stack, the source of trusted ro
   - `mysql-tls <port> <dir>`: six root-source cases against a `noila-test` MySQL container, then connect times.
   - `https <dir>`, `get <url>`: reqwest without a provider, then with ring: a local TLS server with the test certificate, the project's updater endpoint, and any URL.
   - `keyring`: Unicode round trip, size limits, delete, read after delete, in the platform store.
-  - `sqlite`: version, compile options, JSON, FTS5 and R*Tree.
+  - `sqlite`: version, compile options, JSON, FTS5, R*Tree, and whether SQL can call `load_extension()`.
 - `deny.toml`: the repository's `deny.toml` plus two candidate entries (a CDLA-Permissive-2.0 exception for webpki-roots and a ban of webpki-roots with `wrappers = ["mysql_async"]`).
 - `results/`: the raw output. Paths, the user name and the name of a machine-local root certificate are replaced with placeholders.
 

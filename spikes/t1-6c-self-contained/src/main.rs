@@ -584,6 +584,13 @@ fn sqlite() -> Res<()> {
             Err(e) => println!("sqlite: {name}: not available ({e})"),
         }
     }
+    // ENABLE_LOAD_EXTENSION is compiled in; SQLite keeps the SQL function off until the C API turns it on.
+    match conn.query_row("SELECT load_extension('does-not-exist')", [], |r| {
+        r.get::<_, Option<String>>(0)
+    }) {
+        Ok(v) => println!("sqlite: load_extension() from SQL: allowed (returned {v:?})"),
+        Err(e) => println!("sqlite: load_extension() from SQL: refused ({e})"),
+    }
     let exe: PathBuf = std::env::current_exe()?;
     println!("sqlite: running from {}", exe.display());
     Ok(())
