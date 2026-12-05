@@ -1,0 +1,39 @@
+# The changelog gate (MASTER.md §10.2, T1.7, ADR-0013): a pull request changes the [Unreleased] section of
+# CHANGELOG.md, or one of its commits has the trailer `Changelog: skip`, or it has the label `skip-changelog`.
+# Actions are pinned by full commit SHA (MASTER.md §9.3).
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    name: changelog
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      # The whole history, so that the merge base and every commit of the pull request are present.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      # Inputs go through the environment, never into the script text, so a label name cannot inject commands.
+      - name: Check the changelog
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: node scripts/check-changelog.mjs

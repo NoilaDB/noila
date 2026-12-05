@@ -1,0 +1,81 @@
+# `pnpm check` on Windows and Linux for every pull request and every push to main (MASTER.md §11.3, T1.7, ADR-0013).
+# Actions are pinned by full commit SHA (MASTER.md §9.3); the comment after each pin names its release.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The version scripts/check.mjs requires (ADR-0009).
+  CARGO_DENY_VERSION: 0.22.3
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows first (MASTER.md §1); ubuntu-22.04 for the glibc floor of the Linux build (ADR-0003).
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # WebKitGTK and GTK headers for compiling Tauri; the package pulls in GTK 3, libsoup 3 and JavaScriptCore.
+      - name: Install Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev
+
+      # rustup is on the runners; this installs the toolchain and components named in rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+
+      # Dependencies and installed tools such as cargo-deny; saved from main only, so pull requests do not fill the
+      # cache.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install cargo-deny
+        run: |
+          if [ "$(cargo deny --version 2>/dev/null)" != "cargo-deny $CARGO_DENY_VERSION" ]; then
+            cargo install cargo-deny --locked --version "$CARGO_DENY_VERSION"
+          fi
+          cargo deny --version
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      # The pnpm version from the `packageManager` field of package.json.
+      - name: Install pnpm
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm --version
+
+      - name: Install npm dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: pnpm check
+        run: pnpm check
