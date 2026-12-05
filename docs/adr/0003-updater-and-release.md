@@ -115,3 +115,9 @@ Chosen by the maintainer in a question dialog on 2026-12-05. The agent applied t
   - T1.7 adds the CI jobs as required status checks.
 - **Two-factor authentication** is on for the maintainer's GitHub account, as the maintainer reported ("Ha, yoqilgan"). The organization does not require it of members; it has one member.
 - Not verified yet: a release run that uses the environment and its secrets (T1.8). The tag rule and the approval are first used by the test pre-release in T1.8.
+
+## Update in T1.8 (2026-12-05)
+
+ADR-0014 builds the release pipeline. Two points of this ADR changed with the maintainer's decisions there:
+- **Linux:** releases ship the .deb and .rpm packages and no AppImage, because the AppImage would redistribute LGPL libraries. In-app updates on Linux therefore depend on the updater installing .deb and .rpm packages, which T1.9 checks (KI-15, KI-16). MASTER.md §9.1 is to be updated by the maintainer.
+- **The pipeline:** one job creates the draft release, the build jobs in the environment `release` sign and upload, and a last job checks `latest.json` and attaches `SHA256SUMS.txt`. Only the build jobs see the signing secrets, so the maintainer approves once per run.

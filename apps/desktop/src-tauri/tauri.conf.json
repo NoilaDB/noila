@@ -38,13 +38,40 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis", "deb", "rpm", "app", "dmg"],
+    "createUpdaterArtifacts": true,
+    "publisher": "Erkin Pardayev",
+    "copyright": "Copyright 2026 Erkin Pardayev",
+    "license": "Apache-2.0",
+    "homepage": "https://github.com/noiladb/noila",
+    "category": "DeveloperTool",
+    "shortDescription": "Open-source desktop database client",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "database"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzNEFERDU3NzY3NDY3NzEKUldSeFozUjJWOTFLVXdSWVJHNTAxc0IwRlZEQ2ZQWENnV1RXNTZGUjZQcWkxZGw3QTdzcFhUYWEK",
+      "endpoints": ["https://github.com/noiladb/noila/releases/latest/download/latest.json"]
+    }
   }
 }

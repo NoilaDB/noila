@@ -105,6 +105,12 @@ ADR-0009 records what T1.2 decided: the JavaScript license checker, `unmaintaine
 - **IPC type generation:** tauri-specta 2.0.0-rc.29, specta 2.0.0-rc.28 and specta-typescript 0.0.15 (all MIT) are chosen (ADR-0007). With them come specta-macros, specta-serde, specta-util and tauri-specta-macros (MIT), `paste` 1.0.15 (MIT OR Apache-2.0) and `Inflector` 0.11.4 (BSD-2-Clause). `cargo deny` licenses pass, so no license exception is needed. `paste` is reported unmaintained (RUSTSEC-2024-0436); ADR-0007 point 2 handles that advisory.
 - The versions are release candidates, pinned exactly with the maintainer's approval (ADR-0007 point 1). The survey row below lists the latest stable releases, which are for Tauri 1.
 
+## Update in T1.8 (2026-12-05)
+
+Both platform-component questions above are decided (ADR-0014):
+- **WebKitGTK inside the AppImage:** the AppImage that Tauri builds carries 171 libraries from 113 Debian packages, WebKitGTK, GTK, GLib, GStreamer and GnuTLS among them, many under the LGPL. The maintainer decided that releases ship only the .deb and .rpm packages, which depend on the distribution's WebKitGTK and carry none of these libraries ("Faqat .deb va .rpm (Recommended)"). R2 stays as written; no exception is made. MASTER.md §9.1 is to be updated by the maintainer (KI-16).
+- **WebView2 bootstrapper and static Microsoft C runtime:** Microsoft's terms allow distributing both with an application and require no attribution; they ask that end users agree to terms that protect Microsoft. The maintainer chose a `NOTICE` section that names both components and their terms, without a license page in the installer ("NOTICE ga yozuv (Recommended)").
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.

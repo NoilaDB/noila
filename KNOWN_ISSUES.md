@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-05 (T1.7, pre-alpha).
+Last reviewed: 2026-12-05 (T1.8, pre-alpha).
 
 ## Open
 
@@ -15,7 +15,7 @@ Last reviewed: 2026-12-05 (T1.7, pre-alpha).
 ### KI-2: No platform or database server version has been tested
 - Area: platforms and servers
 - Since: 2026-12-04
-- Detail: Untested: Windows 11, Windows 10, Linux (Ubuntu, Fedora), macOS; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17. Development builds have run only on the maintainer's Windows 11 machine (T1.1). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux, and macOS has not been built.
+- Detail: Untested: Windows 11, Windows 10, Linux (Ubuntu, Fedora), macOS; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17. Development builds have run only on the maintainer's Windows 11 machine (T1.1). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); none of them has been installed yet (KI-15).
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
@@ -71,3 +71,21 @@ Last reviewed: 2026-12-05 (T1.7, pre-alpha).
 - Since: 2026-12-05 (T1.6, IPC bindings)
 - Detail: `paste` 1.0.15 is reported unmaintained (RUSTSEC-2024-0436; not a vulnerability). It is a build-time macro crate that specta 2.0.0-rc.28 and tauri-specta 2.0.0-rc.29 use, and no release of them is without it. `deny.toml` ignores the advisory for those two crates only, until 2027-03-05; after that date `cargo deny` fails again (ADR-0007 point 2).
 - Closed by: a tauri-specta release without `paste` (its main branch has dropped it), adopted with the next specta release.
+
+### KI-14: The installers are not code-signed
+- Area: distribution
+- Since: 2026-12-05 (T1.8)
+- Detail: The Windows installer and the macOS app carry no Authenticode or Apple Developer ID signature. Windows SmartScreen warns before the installer runs, and macOS Gatekeeper blocks the app until the user allows it. The updater signatures are separate: they cover the update files, not the installers (ADR-0003, ADR-0014).
+- Closed by: code signing, once the maintainer provides credentials (a SignPath Foundation application for Windows; `CODE_SIGNING_POLICY.md` and the README steps past the warnings come in T1.10).
+
+### KI-15: The Linux and macOS installers are not tested
+- Area: distribution
+- Since: 2026-12-05 (T1.8)
+- Detail: The release pipeline builds the .deb and .rpm packages and the universal .dmg, and checks the binaries' runtime dependencies, but none of them has been installed or started. Whether installs from the .deb and .rpm packages can update themselves is not checked; they are the only Linux packages, so in-app updates on Linux depend on it (ADR-0014). The macOS build is best effort (MASTER.md §9.1).
+- Closed by: the manual tests at Checkpoints C, D and F, and T1.9 for the update path of each package type.
+
+### KI-16: There is no portable Linux package (AppImage)
+- Area: distribution
+- Since: 2026-12-05 (T1.8)
+- Detail: Releases ship only the .deb and .rpm packages, which need a distribution that provides WebKitGTK 4.1 and GTK 3 (for example Ubuntu 22.04 and later, Debian 12 and later, Fedora). An AppImage would carry its own copies of 171 libraries from 113 Debian packages, many of them LGPL (WebKitGTK, GTK, GLib, GStreamer, GnuTLS), which R2 does not accept; the maintainer decided on 2026-12-05 not to ship it (ADR-0014). MASTER.md §9.1 still names the AppImage as the primary Linux artifact.
+- Closed by: a decision by the maintainer to ship an AppImage under an approved license exception, or the update of MASTER.md §9.1 that records the .deb and .rpm packages as the Linux artifacts.

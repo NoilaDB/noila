@@ -41,6 +41,26 @@ shadcn/ui
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+Microsoft components in the Windows release
+-------------------------------------------
+The Windows release contains two Microsoft components. They are Microsoft
+software, distributed under Microsoft's license terms, not under the Apache
+License (docs/adr/0014-release-pipeline.md).
+
+Microsoft Edge WebView2 Runtime bootstrapper
+  The Windows installer contains Microsoft's WebView2 bootstrapper, downloaded
+  from Microsoft when the installer is built. It runs only when the WebView2
+  Runtime is missing, and then installs the Runtime from Microsoft.
+  Terms: Microsoft Software License Terms, Microsoft Edge WebView2 Runtime
+  (https://developer.microsoft.com/microsoft-edge/webview2/).
+
+Microsoft Visual C++ runtime
+  noila.exe contains object code from the Microsoft Visual C++ runtime
+  libraries, linked statically by the Microsoft C++ build tools. The Universal
+  C Runtime is part of Windows and is not included.
+  Terms: the license terms of Microsoft Visual Studio and its build tools
+  (https://visualstudio.microsoft.com/license-terms/).
+
 Documentation
 -------------
 CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version 2.1
