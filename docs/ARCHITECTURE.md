@@ -225,5 +225,7 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0009](adr/0009-tooling.md) | Tooling, checks and license exceptions | accepted |
 | [0010](adr/0010-ui-shell.md) | UI shell: layout, themes, preferences, native feel | accepted |
 | [0011](adr/0011-storage.md) | App database and migrations | accepted |
+| [0012](adr/0012-logging.md) | Log file, redaction and the first IPC command | accepted |
+| [0013](adr/0013-ci.md) | CI: `pnpm check` on Windows and Linux, the changelog gate, required checks | accepted |
 
 New ADRs use the [template](adr/0000-template.md).
