@@ -36,10 +36,13 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | REPO_NAME | `noila` |
 | Repository URL | `https://github.com/noiladb/noila`, public, created 2026-12-04 |
 | Updater endpoint | `https://github.com/noiladb/noila/releases/latest/download/latest.json` |
+| Updater public key | `dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzNEFERDU3NzY3NDY3NzEKUldSeFozUjJWOTFLVXdSWVJHNTAxc0IwRlZEQ2ZQWENnV1RXNTZGUjZQcWkxZGw3QTdzcFhUYWEK` (minisign key ID `534ADD5776746771`). Created by the maintainer with `pnpm tauri signer generate` at Checkpoint B (2026-12-05). It goes into `tauri.conf.json` with the updater (T1.8). The private key and its password are only in the maintainer's offline backup and in the `release` environment's secrets; agents never see them (R6). |
 | APP_IDENTIFIER | `dev.noiladb.noila`. NEVER changes after the first public release. |
 | Copyright holder | Erkin Pardayev |
 | Security contact | GitHub private vulnerability reporting on the repository only (enabled 2026-12-04); no email address is published. |
-| GitHub remote | `origin`, `https://github.com/NoilaDB/noila.git`, since 2026-12-04: the repository part of Checkpoint B, done before T1.6 at the maintainer's request. Each task: branch, push, pull request, squash-merge, delete the branch (MASTER.md §10.1). Until CI exists (T1.7), PROGRESS records "CI not run". Branch protection, the updater signing key and GitHub Secrets stay at Checkpoint B. |
+| GitHub remote | `origin`, `https://github.com/NoilaDB/noila.git`, since 2026-12-04: the repository part of Checkpoint B, done before T1.6 at the maintainer's request. Each task: branch, push, pull request, squash-merge, delete the branch (MASTER.md §10.1). Until CI exists (T1.7), PROGRESS records "CI not run". |
+| Branch rules | Ruleset `main` on the default branch, since 2026-12-05 (Checkpoint B): pull request required with 0 approvals (one maintainer, who cannot approve their own pull request), squash only, linear history, no force-push, no deletion, no bypass for anyone. Required CI checks are added in T1.7. |
+| Release environment | GitHub environment `release`, since 2026-12-05 (Checkpoint B): holds the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; only `v*` tags may deploy, the maintainer approves each run, admins cannot bypass. The release job (T1.8) uses it. |
 | Docker | Available for the test harness: Docker Desktop with the Linux engine on the maintainer's Windows 11 machine. Only resources labeled `noila-test` may be touched (R3). |
 | Platforms | Windows 11 first, then Linux, then macOS |
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |

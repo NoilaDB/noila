@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: the rest of Checkpoint B (MASTER.md §13), a human checkpoint: branch protection, the updater signing key (`pnpm tauri signer generate`) and GitHub Secrets. The repository part was done on 2026-12-04. Then T1.7.
-- Status: T1.6 is complete: T1.6a (ADR-0004), T1.6b (ADR-0005), T1.6c (ADR-0006), T1.6d (ADR-0007), and the IPC bindings task that wired tauri-specta in (KI-10 closed).
-- Next action: the maintainer starts the rest of Checkpoint B. The signing key is created and kept by the maintainer; the agent never sees it.
+- Current task: T1.7 CI (MASTER.md §13).
+- Status: T1.6 is complete (ADR-0004 to ADR-0007, and the IPC bindings task). Checkpoint B passed on 2026-12-05.
+- Next action: T1.7, when the maintainer starts it. Notes for T1.7 below.
 - Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
@@ -14,13 +14,17 @@
 - Before T1.8 is merged: decide on WebKitGTK inside the Linux AppImage, after T1.8 has checked what the AppImage bundles (ADR-0002).
 
 ### Other notes
-- GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on).
-- For Checkpoint B (no action now): two-factor authentication on the maintainer's GitHub account is recommended (ADR-0003).
+- GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on). Since Checkpoint B: the ruleset `main` and the environment `release` (`CLAUDE.md`, "Constants"; ADR-0003).
 - Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Until CI exists (T1.7), "CI not run" is recorded. Earlier tasks were merged locally with `git merge --squash`.
 - The status line of `README.md` still says the repository has no application yet; since T1.1 it has an app without features (KI-1). README is updated in T1.10 at the latest.
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
-- Notes for T1.7 (CI): CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub.
+- Notes for T1.7 (CI):
+  - CI needs cargo-deny 0.22.3, and `cargo deny` fetches the RustSec advisory database from GitHub;
+  - add the CI jobs as required status checks to the ruleset `main` (the maintainer's approval first; it is a repository setting);
+  - the ruleset blocks direct pushes to `main`, so the green run on `main` comes from a merged pull request;
+  - the changelog gate reads the `Changelog: skip` trailer (MASTER.md §10.2). The six commits merged through pull requests #1 to #6 have no user-visible change, no `CHANGELOG.md` edit and no trailer, so the gate checks pull requests from T1.7 on, not the old history. The Checkpoint B commit carries the trailer again.
+- Notes for T1.8 (release): the release job uses `environment: release` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, only `v*` tags, the maintainer approves the run); the updater's public key is in `CLAUDE.md`, "Constants", for `tauri.conf.json`.
 - Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
@@ -49,13 +53,52 @@
 | ID | Status | Date | Result as reported by the maintainer |
 |---|---|---|---|
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
-| B | in progress | 2026-12-04 | Repository part done before T1.6 at the maintainer's request: the maintainer created the organization and chose a public repository, and the agent created `NoilaDB/noila` and pushed `main`. Still to do after T1.6: branch protection, the updater signing key, GitHub Secrets. Details in the "Checkpoint B, part 1" entry under Done. |
+| B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
 | C | pending | | |
 | D | pending | | |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+### Checkpoint B, part 2 — branch rules, release environment, signing key — 2026-12-05
+- Branch `docs/checkpoint-b`, squash-merged through a pull request, the first under the new ruleset. Documentation only. CI not run: CI arrives in T1.7.
+- The maintainer started it after the IPC bindings task ("Ha, boshla"). Answers in a question dialog:
+  1. "Bypass'siz ruleset (Recommended)": the branch rules apply to everyone, administrators included;
+  2. "Agent gh orqali (Recommended)": the agent applies the branch rules and the environment through the GitHub API with the maintainer's `gh` login;
+  3. "Tasdiq + faqat v* tag (Recommended)": only `v*` tags reach the signing secrets, and the maintainer approves each release run;
+  4. "Ha, yoqilgan": two-factor authentication is on for the maintainer's GitHub account.
+- Done by the agent, each read back from the API afterwards:
+  - ruleset `main` (id 28806058, active) on the default branch:
+    - pull request required, 0 approvals, squash only;
+    - linear history required;
+    - no force-push, no deletion;
+    - no bypass actors.
+
+    GitHub added `require_extra_approval_for_unattributed_changes: true` by itself. It was left on, because the commits are attributed to `Erkinbek` (checked on pull request #6's commit), and this pull request tests it.
+  - environment `release`:
+    - required reviewer `Erkinbek`, self-review allowed;
+    - custom deployment policy with the single tag pattern `v*`;
+    - `can_admins_bypass: false`. GitHub's default was `true`, which would let an administrator run from another ref; turned off to match answer 3.
+- Done by the maintainer, in their own terminal:
+  - `pnpm tauri signer generate`, with the key files outside the repository;
+  - an offline backup of the private key and its password;
+  - the secrets `TAURI_SIGNING_PRIVATE_KEY` (06:17 UTC) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (06:18 UTC) in the `release` environment;
+  - the public key file shared in the chat.
+
+  The agent listed the secret names only; there are no repository-level secrets. The public key decodes as a minisign public key with key ID `534ADD5776746771`. The agent did not see the private key or the password.
+- Recorded:
+  - `CLAUDE.md` "Constants": the public key, the branch rules and the release environment;
+  - ADR-0003 "Update at Checkpoint B";
+  - notes for T1.7 and T1.8 under "Other notes".
+- The ruleset in practice:
+  - this pull request (#7) was `MERGEABLE` with merge state `CLEAN` and no review, so the 0-approval rule and the unattributed-changes setting let the maintainer's own pull request through;
+  - GitHub reported `viewerCanMergeAsAdmin: false`, consistent with no bypass;
+  - a direct push to `main` was NOT tested: the agent's own permission check refused the command, and the agent did not try another way. The rules read back from `GET /repos/NoilaDB/noila/rules/branches/main` list deletion, non-fast-forward, linear history and the pull-request rule.
+- `pnpm check`: PASS for all ten steps (rustfmt, clippy, cargo test, cargo deny, prettier, eslint, typecheck, vitest, js licenses, r1 names); exit code 0. `pnpm check:int`: NOT RUN, no database work.
+- Not verified: a release run that uses the environment, its tag rule, its approval and its secrets (T1.8).
+- CHANGELOG: no user-visible change (`Changelog: skip`). Known issues: none changed.
+- Files: `CLAUDE.md`, `docs/adr/0003-updater-and-release.md`, this file.
+
 ### T1.6 — IPC bindings generated by tauri-specta — 2026-12-05
 - Branch `feat/T1.6-ipc-bindings`, squash-merged through a pull request. CI not run: CI arrives in T1.7.
 - The maintainer started the task: "Ha, boshla" (yes, start), after T1.6d. The task and its order were decided in T1.6d ("T1.6 dan keyin alohida"). No new decisions were needed.

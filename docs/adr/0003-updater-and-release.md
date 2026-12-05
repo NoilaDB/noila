@@ -98,3 +98,20 @@ The maintainer is a single person. Agents prepare releases, but never publish th
   - that `releases/latest` ignores drafts and pre-releases: during T1.8 and Checkpoint C;
   - self-update of .deb and .rpm installs: T1.8 and T1.9;
   - the runtime-dependency gate: T1.8.
+
+## Update at Checkpoint B (2026-12-05)
+
+Chosen by the maintainer in a question dialog on 2026-12-05. The agent applied the GitHub settings through the API with the maintainer's `gh` login, as they chose, and read them back.
+
+- **Signing key.** The maintainer ran `pnpm tauri signer generate` in their own terminal and kept the private key and its password in an offline backup. The public key (minisign key ID `534ADD5776746771`) is in `CLAUDE.md`, "Constants"; it goes into `tauri.conf.json` when the updater is wired in (T1.8). The agent did not see the private key or the password.
+- **The protected environment is `release`.**
+  - It holds `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as environment secrets, set by the maintainer. There are no repository-level secrets.
+  - The maintainer approves each run (required reviewer, self-review allowed, because there is one maintainer).
+  - Only tags matching `v*` may deploy to it.
+  - Administrators cannot bypass these rules. GitHub's default allows it, which would let a run from another ref reach the secrets ("Tasdiq + faqat v* tag (Recommended)").
+- **Branch rules.**
+  - A ruleset on the default branch requires a pull request (0 approvals, because the maintainer cannot approve their own pull requests), allows only squash merges, requires linear history, and blocks force-pushes and deletion. Nobody can bypass it, administrators included ("Bypass'siz ruleset (Recommended)").
+  - GitHub added `require_extra_approval_for_unattributed_changes: true` to the pull-request rule by default. It is undocumented; reports from other projects say it asks for an extra approval when a commit is not attributed to a GitHub account. It was left on, because the commits here are attributed to the maintainer's account.
+  - T1.7 adds the CI jobs as required status checks.
+- **Two-factor authentication** is on for the maintainer's GitHub account, as the maintainer reported ("Ha, yoqilgan"). The organization does not require it of members; it has one member.
+- Not verified yet: a release run that uses the environment and its secrets (T1.8). The tag rule and the approval are first used by the test pre-release in T1.8.
