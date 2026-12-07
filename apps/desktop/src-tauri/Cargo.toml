@@ -38,7 +38,7 @@ serde = { version = "=1.0.229", default-features = false, features = ["std", "de
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting", "macros"] }
 # `tauri::generate_context!` embeds the plugin configuration of tauri.conf.json (the updater key, ADR-0014) as
 # serde_json values. Already in the tree through Tauri.
-serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 
 [target.'cfg(not(windows))'.dependencies]
 # Opens the log folder on Linux (`xdg-open` and similar) and macOS (`/usr/bin/open`); the webview gets no opener

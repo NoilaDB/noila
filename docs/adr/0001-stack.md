@@ -148,7 +148,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `rusqlite` (crate, `bundled` only) | 0.43.0 | T1.4 (ADR-0011) |
 | `thiserror` (crate) | 2.0.21 | T1.4 |
 | `serde` (crate) | 1.0.229 | T1.4 |
-| `serde_json` (crate) | 1.0.154 | T1.4 |
+| `serde_json` (crate) | 1.0.157 | T1.4; 1.0.157 in T1.8 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 |
 | `tempfile` (crate, tests only) | 3.27.0 | T1.4 |
 | `tauri-plugin-log` (crate) | 2.10.2 | T1.5 (ADR-0012) |
 | `tracing` (crate, features `std` and `log` only) | 0.1.44 | T1.5 (ADR-0012) |

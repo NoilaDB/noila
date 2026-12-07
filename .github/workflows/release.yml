@@ -84,13 +84,12 @@ jobs:
             fi
             echo "Reusing draft release $id for $TAG."
           else
-            flags=(--draft --verify-tag --title "Noila $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
-            if [ "$PRERELEASE" = "true" ]; then
-              flags+=(--prerelease)
-            fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
-            id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-              --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
+            # The ID comes from the create response: the release list may not show a new draft yet.
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent
+            id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f name="Noila $VERSION" -F body=@"$RUNNER_TEMP/notes.md" \
+              -F draft=true -F prerelease="$PRERELEASE" --jq .id)
+            echo "Created draft release $id for $TAG."
           fi
           if ! [[ "$id" =~ ^[0-9]+$ ]]; then
             echo "::error::No draft release found for $TAG."
