@@ -137,11 +137,74 @@ export const UPDATER_PLATFORMS = [
 ];
 
 /**
- * Checks the `latest.json` that tauri-action wrote to the draft release: the version, a signature and a URL for
- * every required platform, and URLs that name an asset of this release under its tag.
+ * Reads the asset list that the release workflow writes before it downloads the draft's assets: one
+ * `<id><TAB><name>` line per asset, as `gh api …/releases/<id>/assets --jq '.[] | "\(.id)\t\(.name)"'` prints it.
+ * @param {string} text
+ * @returns {{ id: string, name: string }[]}
+ */
+export function parseAssetList(text) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      const id = tab === -1 ? "" : line.slice(0, tab);
+      if (!/^\d+$/.test(id)) {
+        throw new Error(`asset list: expected "<id><TAB><name>", got ${JSON.stringify(line)}`);
+      }
+      return { id, name: line.slice(tab + 1) };
+    });
+}
+
+/**
+ * The release asset that an updater URL points to, or a reason why it points to none. tauri-action 1.0.0 writes
+ * REST API asset URLs (`https://api.github.com/repos/<owner>/<name>/releases/assets/<id>`): they stay valid when
+ * the draft is published, and the updater asks for them with `Accept: application/octet-stream`, which returns
+ * the file (ADR-0014). Download URLs under the release's tag (`https://github.com/<owner>/<name>/releases/
+ * download/<tag>/<file>`) are accepted too.
+ * @param {string} url
+ * @param {{ tag: string, repository: string, assets: readonly { id: string, name: string }[] }} release
+ * @returns {{ asset: string } | { reason: string }}
+ */
+function updaterAsset(url, release) {
+  const repository = release.repository.toLowerCase();
+  const api = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/releases\/assets\/(\d+)$/i.exec(
+    url,
+  );
+  if (api !== null) {
+    const [, urlRepository, id] = api;
+    if (urlRepository.toLowerCase() !== repository) {
+      return {
+        reason: `URL ${JSON.stringify(url)} is not in the repository ${release.repository}`,
+      };
+    }
+    const asset = release.assets.find((candidate) => candidate.id === id);
+    return asset === undefined
+      ? {
+          reason: `URL ${JSON.stringify(url)} names asset ${id}, which is not an asset of the release`,
+        }
+      : { asset: asset.name };
+  }
+  const prefix = `https://github.com/${repository}/releases/download/${release.tag}/`;
+  if (url.toLowerCase().startsWith(prefix.toLowerCase())) {
+    const name = decodeURIComponent(url.slice(prefix.length));
+    return release.assets.some((candidate) => candidate.name === name)
+      ? { asset: name }
+      : { reason: `URL points to ${name}, which is not an asset of the release` };
+  }
+  return {
+    reason: `URL ${JSON.stringify(url)} is neither an asset URL of ${release.repository} nor under ${prefix}`,
+  };
+}
+
+/**
+ * Checks the `latest.json` that tauri-action wrote to the draft release: the version, and for every required
+ * platform a URL that resolves to an asset of this release and a signature that equals that asset's `.sig` file.
  * @param {unknown} manifest the parsed latest.json
- * @param {{ version: string, tag: string, repository: string, assets: readonly string[] }} release
- *   `repository` as `owner/name`; `assets` the file names in the release
+ * @param {{ version: string, tag: string, repository: string, assets: readonly { id: string, name: string }[],
+ *   signatures: Readonly<Record<string, string>> }} release
+ *   `repository` as `owner/name`; `assets` the release's assets; `signatures` the contents of its `.sig` files,
+ *   by file name
  * @returns {{ ok: true, platforms: string[] } | { ok: false, reasons: string[] }}
  */
 export function checkUpdaterManifest(manifest, release) {
@@ -154,25 +217,27 @@ export function checkUpdaterManifest(manifest, release) {
     reasons.push(`version is ${JSON.stringify(data.version)}, expected "${release.version}"`);
   }
   const platforms = data.platforms ?? {};
-  const prefix =
-    `https://github.com/${release.repository}/releases/download/${release.tag}/`.toLowerCase();
   for (const name of UPDATER_PLATFORMS) {
     const entry = platforms[name];
     if (entry === undefined) {
       reasons.push(`platform ${name} is missing`);
       continue;
     }
-    if (typeof entry.signature !== "string" || entry.signature.trim() === "") {
+    const signature = typeof entry.signature === "string" ? entry.signature.trim() : "";
+    if (signature === "") {
       reasons.push(`platform ${name} has no signature`);
     }
-    const url = typeof entry.url === "string" ? entry.url : "";
-    if (!url.toLowerCase().startsWith(prefix)) {
-      reasons.push(`platform ${name} URL ${JSON.stringify(url)} is not under ${prefix}`);
+    const resolved = updaterAsset(typeof entry.url === "string" ? entry.url : "", release);
+    if ("reason" in resolved) {
+      reasons.push(`platform ${name} ${resolved.reason}`);
       continue;
     }
-    const asset = decodeURIComponent(url.slice(prefix.length));
-    if (!release.assets.includes(asset)) {
-      reasons.push(`platform ${name} points to ${asset}, which is not an asset of the release`);
+    const sigFile = `${resolved.asset}.sig`;
+    const expected = release.signatures[sigFile];
+    if (expected === undefined) {
+      reasons.push(`platform ${name} points to ${resolved.asset}, which has no ${sigFile}`);
+    } else if (signature !== "" && signature !== expected.trim()) {
+      reasons.push(`platform ${name} has a signature that differs from ${sigFile}`);
     }
   }
   return reasons.length === 0

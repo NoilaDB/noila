@@ -1,13 +1,20 @@
 // The last step of a release run (ADR-0014): checks the draft's latest.json against its assets and writes the
 // SHA256 checksum list. Run by .github/workflows/release.yml on the downloaded assets of the draft release.
-// Usage: node scripts/release-assets.mjs <assets folder> --version <version> --tag <tag> --repository <owner/name>
-// Writes SHA256SUMS.txt into the folder; exits 1 if latest.json is missing or incomplete.
+// Usage: node scripts/release-assets.mjs <assets folder> --asset-list <file> --version <version> --tag <tag>
+//          --repository <owner/name>
+// The asset list has one "<id><TAB><name>" line per asset of the draft. Writes SHA256SUMS.txt into the folder;
+// exits 1 if latest.json is missing or incomplete.
 
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { CHECKSUMS_FILE, checkUpdaterManifest, formatChecksums } from "./lib/release-info.mjs";
+import {
+  CHECKSUMS_FILE,
+  checkUpdaterManifest,
+  formatChecksums,
+  parseAssetList,
+} from "./lib/release-info.mjs";
 
 /**
  * @param {string} message
@@ -20,6 +27,7 @@ function fail(message) {
 
 const { values, positionals } = parseArgs({
   options: {
+    "asset-list": { type: "string" },
     version: { type: "string" },
     tag: { type: "string" },
     repository: { type: "string" },
@@ -28,15 +36,16 @@ const { values, positionals } = parseArgs({
   strict: true,
 });
 const [folder] = positionals;
-const { version, tag, repository } = values;
+const { "asset-list": assetListFile, version, tag, repository } = values;
 if (
   positionals.length !== 1 ||
+  assetListFile === undefined ||
   version === undefined ||
   tag === undefined ||
   repository === undefined
 ) {
   fail(
-    "usage: node scripts/release-assets.mjs <assets folder> --version <v> --tag <tag> --repository <owner/name>",
+    "usage: node scripts/release-assets.mjs <assets folder> --asset-list <file> --version <v> --tag <tag> --repository <owner/name>",
   );
 }
 
@@ -51,13 +60,19 @@ for (const name of assets) {
 if (!assets.includes("latest.json")) {
   fail("the release has no latest.json");
 }
+const signatures = Object.fromEntries(
+  assets
+    .filter((name) => name.endsWith(".sig"))
+    .map((name) => [name, readFileSync(join(folder, name), "utf8")]),
+);
 const manifest = checkUpdaterManifest(
   JSON.parse(readFileSync(join(folder, "latest.json"), "utf8")),
   {
     version,
     tag,
     repository,
-    assets,
+    assets: parseAssetList(readFileSync(assetListFile, "utf8")),
+    signatures,
   },
 );
 if (!manifest.ok) {

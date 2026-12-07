@@ -160,23 +160,25 @@ jobs:
           RELEASE_ID: ${{ needs.draft.outputs.release-id }}
         run: |
           mkdir "$RUNNER_TEMP/assets"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --jq '.[] | "\(.id) \(.name)"' |
-            while read -r asset_id name; do
-              if [ "$name" = "SHA256SUMS.txt" ]; then
-                continue
-              fi
-              curl --fail --silent --show-error --location \
-                --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/octet-stream" \
-                --output "$RUNNER_TEMP/assets/$name" \
-                "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
-            done
+          # The list maps the asset IDs in latest.json to file names; it stays outside the checksummed folder.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" \
+            --jq '.[] | "\(.id)\t\(.name)"' >"$RUNNER_TEMP/asset-list.tsv"
+          while IFS=$'\t' read -r asset_id name; do
+            if [ "$name" = "SHA256SUMS.txt" ]; then
+              continue
+            fi
+            curl --fail --silent --show-error --location \
+              --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/octet-stream" \
+              --output "$RUNNER_TEMP/assets/$name" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          done <"$RUNNER_TEMP/asset-list.tsv"
 
       - name: Check latest.json and write the checksums
         env:
           TAG: ${{ needs.draft.outputs.tag }}
           VERSION: ${{ needs.draft.outputs.version }}
         run: >-
-          node scripts/release-assets.mjs "$RUNNER_TEMP/assets"
+          node scripts/release-assets.mjs "$RUNNER_TEMP/assets" --asset-list "$RUNNER_TEMP/asset-list.tsv"
           --version "$VERSION" --tag "$TAG" --repository "$GITHUB_REPOSITORY"
 
       - name: Attach SHA256SUMS.txt
