@@ -198,23 +198,30 @@ function updaterAsset(url, release) {
 }
 
 /**
- * Checks the `latest.json` that tauri-action wrote to the draft release: the version, and for every required
- * platform a URL that resolves to an asset of this release and a signature that equals that asset's `.sig` file.
+ * Checks the `latest.json` that tauri-action wrote to the draft release: the version, the release notes that the
+ * in-app updater shows (ADR-0015), and for every required platform a URL that resolves to an asset of this release
+ * and a signature that equals that asset's `.sig` file.
  * @param {unknown} manifest the parsed latest.json
- * @param {{ version: string, tag: string, repository: string, assets: readonly { id: string, name: string }[],
- *   signatures: Readonly<Record<string, string>> }} release
- *   `repository` as `owner/name`; `assets` the release's assets; `signatures` the contents of its `.sig` files,
- *   by file name
+ * @param {{ version: string, tag: string, repository: string, notes: string,
+ *   assets: readonly { id: string, name: string }[], signatures: Readonly<Record<string, string>> }} release
+ *   `repository` as `owner/name`; `notes` the version's CHANGELOG.md section; `assets` the release's assets;
+ *   `signatures` the contents of its `.sig` files, by file name
  * @returns {{ ok: true, platforms: string[] } | { ok: false, reasons: string[] }}
  */
 export function checkUpdaterManifest(manifest, release) {
   const reasons = [];
   const data =
-    /** @type {{ version?: unknown, platforms?: Record<string, { signature?: unknown, url?: unknown }> }} */ (
-      manifest ?? {}
-    );
+    /** @type {{ version?: unknown, notes?: unknown,
+     *   platforms?: Record<string, { signature?: unknown, url?: unknown }> }} */ (manifest ?? {});
   if (data.version !== release.version) {
     reasons.push(`version is ${JSON.stringify(data.version)}, expected "${release.version}"`);
+  }
+  // tauri-action trims its inputs, so the notes are compared without surrounding white space.
+  const notes = typeof data.notes === "string" ? data.notes.trim() : "";
+  if (notes === "") {
+    reasons.push("notes are empty, expected the CHANGELOG.md section");
+  } else if (notes !== release.notes.trim()) {
+    reasons.push("notes differ from the CHANGELOG.md section");
   }
   const platforms = data.platforms ?? {};
   for (const name of UPDATER_PLATFORMS) {

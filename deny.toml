@@ -66,6 +66,10 @@ deny = [
     { crate = "openssl-sys", reason = "TLS is rustls only (MASTER.md §5, R5)" },
     { crate = "openssl-src", reason = "TLS is rustls only (MASTER.md §5, R5)" },
     { crate = "native-tls", reason = "TLS is rustls only (MASTER.md §5, R5)" },
+    # rustls uses the `ring` provider only (ADR-0006). aws-lc-rs is rustls's default provider, so a crate that turns
+    # on rustls's default features would bring it in.
+    { crate = "aws-lc-rs", reason = "the rustls provider is ring only (ADR-0006)" },
+    { crate = "aws-lc-sys", reason = "the rustls provider is ring only (ADR-0006)" },
     # libmysqlclient is GPL and a system library (MASTER.md R2, R5).
     { crate = "mysqlclient-sys", reason = "binds libmysqlclient, forbidden by MASTER.md R2" },
     # Binds the system libdbus. The Linux keyring backend must be the pure-Rust Secret Service implementation

@@ -136,6 +136,8 @@ Invariants (R8):
 3. After the user clicks, the core downloads the artifact, verifies its signature against the embedded public key, installs it and restarts.
 4. A failed verification aborts the update and is logged (ADR-0003).
 
+Since T1.9 (ADR-0015): the UI's timers start the automatic checks, the core's `updater::is_update` decides which release is newer, and each signature must also name its version (`requireSignedVersion`).
+
 ## 4. IPC contract (MASTER.md §7.6)
 
 - **Typed commands.** Every command is a typed Tauri command. Its TypeScript wrapper and types are generated from the Rust code by tauri-specta (ADR-0007), never written by hand a second time. A test fails when the committed bindings differ from a fresh export.
@@ -146,13 +148,10 @@ Invariants (R8):
 - **Streaming.** Large results use Tauri `Channel`s in chunks (section 3.2).
 - **Least privilege.** The webview is granted only the plugin permissions it needs:
   - native open and save dialogs;
-  - the updater;
-  - restarting the app after an update;
-  - opening links in the system browser;
   - window-state persistence;
   - logging.
 
-  It gets no shell access, and no file access beyond the dialogs.
+  The updater and opening links in the system browser are Noila's own commands, not plugin permissions (ADR-0015): `check_for_update`, `install_update` (which also restarts the app), the two settings commands, and `open_external_link`, which opens only https URLs. It gets no shell access, and no file access beyond the dialogs.
 - **Strict CSP.** No remote scripts and no network access from the webview. All network I/O happens in Rust.
 - **Secrets.** A secret crosses IPC once, from the UI to the command that stores it in `crates/secrets`. Reads return only whether a secret is set, never its value. The same applies to AI provider keys (T5.3).
 - **Sanitized Markdown.** Markdown shown in the UI (AI output, release notes) is rendered without raw HTML. Links open in the system browser.
@@ -228,5 +227,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0012](adr/0012-logging.md) | Log file, redaction and the first IPC command | accepted |
 | [0013](adr/0013-ci.md) | CI: `pnpm check` on Windows and Linux, the changelog gate, required checks | accepted |
 | [0014](adr/0014-release-pipeline.md) | Release pipeline: installers, signatures, draft release, runtime-dependency gate | accepted |
+| [0015](adr/0015-updater-ui.md) | In-app updater: commands, version rule, dialog, release notes, links | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

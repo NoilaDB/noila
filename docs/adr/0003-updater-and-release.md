@@ -121,3 +121,11 @@ Chosen by the maintainer in a question dialog on 2026-12-05. The agent applied t
 ADR-0014 builds the release pipeline. Two points of this ADR changed with the maintainer's decisions there:
 - **Linux:** releases ship the .deb and .rpm packages and no AppImage, because the AppImage would redistribute LGPL libraries. In-app updates on Linux therefore depend on the updater installing .deb and .rpm packages, which T1.9 checks (KI-15, KI-16). MASTER.md §9.1 is to be updated by the maintainer.
 - **The pipeline:** one job creates the draft release, the build jobs in the environment `release` sign and upload, and a last job checks `latest.json` and attaches `SHA256SUMS.txt`. Only the build jobs see the signing secrets, so the maintainer approves once per run.
+
+## Update in T1.9 (2026-12-07)
+
+ADR-0015 implements the behavior in the app. What it adds to this ADR:
+- The webview reaches the updater only through four commands of Noila's; it has no `updater:` permission. A release is offered only if it is newer by semantic-version precedence, so a manifest cannot downgrade the app, and a pre-release is offered only to a pre-release.
+- `requireSignedVersion` is on: each signature must name the version it was made for, which the Tauri CLI 2.13 writes into the trusted comment.
+- The release notes reach `latest.json`: the draft job passes the `CHANGELOG.md` section to tauri-action, and the `checksums` job fails if `notes` is empty or different.
+- **Linux:** the updater plugin installs .deb packages with `dpkg -i` and .rpm packages with `rpm -U`, through `pkexec`, then a password prompt from `zenity` or `kdialog` piped to `sudo`, then `sudo` (read in its source). So .deb and .rpm installs can update themselves, as long as one of those tools is present. Not tested on Linux yet (KI-15).

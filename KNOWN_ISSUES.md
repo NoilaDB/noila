@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-07 (T1.8, pre-alpha).
+Last reviewed: 2026-12-07 (T1.9, pre-alpha).
 
 ## Open
 
@@ -80,9 +80,9 @@ Last reviewed: 2026-12-07 (T1.8, pre-alpha).
 
 ### KI-15: The Linux and macOS installers are not tested
 - Area: distribution
-- Since: 2026-12-05 (T1.8)
-- Detail: The release pipeline builds the .deb and .rpm packages and the universal .dmg, and checks the binaries' runtime dependencies, but none of them has been installed or started. Whether installs from the .deb and .rpm packages can update themselves is not checked; they are the only Linux packages, so in-app updates on Linux depend on it (ADR-0014). The macOS build is best effort (MASTER.md §9.1).
-- Closed by: the manual tests at Checkpoints C, D and F, and T1.9 for the update path of each package type.
+- Since: 2026-12-05 (T1.8; updated in T1.9)
+- Detail: The release pipeline builds the .deb and .rpm packages and the universal .dmg, and checks the binaries' runtime dependencies, but none of them has been installed or started. They are the only Linux packages, so in-app updates on Linux depend on them (ADR-0014). Since T1.9 the app has the updater; its plugin installs a .deb with `dpkg -i` and an .rpm with `rpm -U`, through `pkexec`, a `zenity` or `kdialog` password prompt piped to `sudo`, or `sudo` (read in its source, ADR-0003 and ADR-0015). None of this has run on Linux, and a system without any of those tools cannot update in the app. Opening links from the release notes on Linux and macOS (the `open` crate) is not tested either. The macOS build is best effort (MASTER.md §9.1).
+- Closed by: the manual tests at Checkpoints C, D and F, including an in-app update from each package type.
 
 ### KI-16: There is no portable Linux package (AppImage)
 - Area: distribution
@@ -95,3 +95,9 @@ Last reviewed: 2026-12-07 (T1.8, pre-alpha).
 - Since: 2026-12-07 (T1.8)
 - Detail: The .deb and .rpm packages install `/usr/lib/Noila/gstreamer-1.0/libgsttauriasset.so`, Tauri's plugin for playing audio and video from `asset://` URLs (Apache-2.0 or MIT). Tauri's bundler adds it to every Linux package and has no setting to leave it out. Noila does not enable Tauri's asset protocol, so the file is never loaded (ADR-0014).
 - Closed by: a Tauri release with a setting that leaves the plugin out, or a decision to remove it from the packages after the build.
+
+### KI-18: Installing an in-app update is not tested yet
+- Area: updater
+- Since: 2026-12-07 (T1.9)
+- Detail: The updater is complete (ADR-0015), and unit tests cover the version rule and the refusal of bad signatures through the plugin, but no update has been installed on any platform: no release exists yet. In a release build on Windows only the automatic check ran (it reached GitHub and logged that no release exists); the help-menu items, the update dialog, the "Update available" button and opening a link from the release notes were not checked in the running app. The release notes in `latest.json` are first produced by the next release run. Until the first release is published, each start of the app logs an `UPDATE_CHECK_FAILED` error. Downloads go through GitHub's API, which allows 60 unauthenticated requests per hour per IP address, so many users behind one address could have to try again later.
+- Closed by: Checkpoint C (install v0.1.0, publish v0.1.1, update in the app on Windows).

@@ -9,10 +9,6 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::path::Path;
-#[cfg(windows)]
-use std::path::PathBuf;
-#[cfg(windows)]
-use std::process::Command;
 
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_log::fern::FormatCallback;
@@ -124,28 +120,13 @@ fn open_folder(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 /// Windows Shell call reported success without opening a window on the maintainer's machine (KI-11).
 #[cfg(windows)]
 fn show_in_file_manager(dir: &Path) -> std::io::Result<()> {
-    use std::os::windows::process::CommandExt;
-
-    // The full path, so that no other `explorer.exe` on the search path is started.
-    let explorer = std::env::var_os("SystemRoot").map_or_else(
-        || PathBuf::from("explorer.exe"),
-        |root| PathBuf::from(root).join("explorer.exe"),
-    );
-    let mut child = Command::new(explorer)
-        .raw_arg(explorer_argument(dir))
-        .spawn()?;
-    // explorer.exe hands the folder to the running File Explorer and exits. Its exit code is not meaningful
-    // (it is 1 on success), so it is only collected, on another thread.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::launch::explorer(&explorer_argument(dir))
 }
 
 /// Opens `dir` with the desktop's launcher: `xdg-open` and similar on Linux, `/usr/bin/open` on macOS.
 #[cfg(not(windows))]
 fn show_in_file_manager(dir: &Path) -> std::io::Result<()> {
-    open::that_detached(dir)
+    crate::launch::with_desktop(dir)
 }
 
 /// The folder as one argument for `explorer.exe`: in double quotes, so that spaces and commas in the path are
@@ -163,6 +144,7 @@ fn explorer_argument(dir: &Path) -> OsString {
 mod tests {
     use std::fs;
     use std::path::Path;
+    use std::sync::Arc;
 
     use tauri_plugin_log::TargetKind;
     use tauri_plugin_log::log::{Level, Log, Record};
@@ -187,12 +169,12 @@ mod tests {
     }
 
     /// The acceptance test of T1.5: secrets logged with the `tracing` macros, as the app does, do not reach
-    /// the log file. This is the only test that installs the global logger.
+    /// the log file. The logger receives only this test's lines (`test_support`).
     #[test]
     fn a_secret_logged_through_tracing_is_redacted_in_the_log_file() {
         let dir = tempfile::tempdir().unwrap();
-        let (max_level, logger) = file_logger(dir.path(), None);
-        tauri_plugin_log::attach_logger(max_level, logger).unwrap();
+        let (_max_level, logger) = file_logger(dir.path(), None);
+        let _guard = crate::test_support::log_on_this_thread(Arc::from(logger));
 
         tracing::warn!(password = "hunter2-field", "signing in as {}", "alice");
         tracing::error!(

@@ -1,10 +1,11 @@
 // Adapted from shadcn/ui (MIT License, Copyright (c) 2023 shadcn), see NOTICE.
 // Changes: only the parts Noila uses; Radix imports from @radix-ui/react-dropdown-menu; the open and close
 // animation classes are removed (no animation dependency); a relative import path for `cn`; formatting;
-// `DropdownMenuItem` without the `inset` and `variant` props.
+// `DropdownMenuItem` without the `inset` and `variant` props. `DropdownMenuCheckboxItem` and
+// `DropdownMenuSeparator` were added in T1.9.
 
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { CircleIcon } from "lucide-react";
+import { CheckIcon, CircleIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../../lib/utils";
 
@@ -51,6 +52,32 @@ function DropdownMenuItem({
       )}
       {...props}
     />
+  );
+}
+
+function DropdownMenuCheckboxItem({
+  className,
+  children,
+  checked,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+  return (
+    <DropdownMenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-checkbox-item"
+      className={cn(
+        "relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      checked={checked}
+      {...props}
+    >
+      <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
+        <DropdownMenuPrimitive.ItemIndicator>
+          <CheckIcon className="size-4" />
+        </DropdownMenuPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </DropdownMenuPrimitive.CheckboxItem>
   );
 }
 
@@ -101,12 +128,27 @@ function DropdownMenuRadioItem({
   );
 }
 
+function DropdownMenuSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
+  return (
+    <DropdownMenuPrimitive.Separator
+      data-slot="dropdown-menu-separator"
+      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      {...props}
+    />
+  );
+}
+
 export {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 };

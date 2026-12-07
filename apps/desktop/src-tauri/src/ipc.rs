@@ -8,13 +8,19 @@
 use tauri::Wry;
 use tauri::ipc::Invoke;
 
-use crate::logging;
+use crate::{links, logging, updater};
 
 /// Every command the webview can call. A new command also needs its entry in `build.rs` and a permission in a
 /// capability, and the bindings are regenerated.
 fn builder() -> tauri_specta::Builder<Wry> {
-    tauri_specta::Builder::<Wry>::new()
-        .commands(tauri_specta::collect_commands![logging::open_log_folder])
+    tauri_specta::Builder::<Wry>::new().commands(tauri_specta::collect_commands![
+        logging::open_log_folder,
+        links::open_external_link,
+        updater::check_for_update,
+        updater::install_update,
+        updater::get_update_settings,
+        updater::set_update_check_automatically,
+    ])
 }
 
 /// The command handler for [`tauri::Builder::invoke_handler`]. Called once, at start-up.

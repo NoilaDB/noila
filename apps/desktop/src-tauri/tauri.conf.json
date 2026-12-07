@@ -71,7 +71,11 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzNEFERDU3NzY3NDY3NzEKUldSeFozUjJWOTFLVXdSWVJHNTAxc0IwRlZEQ2ZQWENnV1RXNTZGUjZQcWkxZGw3QTdzcFhUYWEK",
-      "endpoints": ["https://github.com/noiladb/noila/releases/latest/download/latest.json"]
+      "endpoints": ["https://github.com/noiladb/noila/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

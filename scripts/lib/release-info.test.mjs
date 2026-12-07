@@ -246,17 +246,19 @@ describe("checkUpdaterManifest", () => {
     "Noila-0.1.0-1.x86_64.rpm.sig": "c2lnLXJwbQ==",
     "Noila_0.1.0_universal.app.tar.gz.sig": "c2lnLWFwcA==",
   };
+  const notes = "### Added\n- In-app updates.\n";
   const release = {
     version: "0.1.0",
     tag: "v0.1.0",
     repository: "noiladb/noila",
+    notes,
     assets,
     signatures,
   };
   const api = (id) => `https://api.github.com/repos/NoilaDB/noila/releases/assets/${id}`;
   const manifest = () => ({
     version: "0.1.0",
-    notes: "",
+    notes: "### Added\n- In-app updates.",
     platforms: {
       "linux-x86_64": { signature: "c2lnLWRlYg==", url: api(201) },
       "linux-x86_64-deb": { signature: "c2lnLWRlYg==", url: api(201) },
@@ -299,6 +301,27 @@ describe("checkUpdaterManifest", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("requires the CHANGELOG.md section as the notes, which the in-app updater shows", () => {
+    const empty = manifest();
+    empty.notes = "";
+    expect(checkUpdaterManifest(empty, release)).toEqual({
+      ok: false,
+      reasons: ["notes are empty, expected the CHANGELOG.md section"],
+    });
+    const missing = manifest();
+    delete missing.notes;
+    expect(checkUpdaterManifest(missing, release).ok).toBe(false);
+    const other = manifest();
+    other.notes = "### Added\n- Something else.";
+    expect(checkUpdaterManifest(other, release)).toEqual({
+      ok: false,
+      reasons: ["notes differ from the CHANGELOG.md section"],
+    });
+    const padded = manifest();
+    padded.notes = "\n### Added\n- In-app updates.\n\n";
+    expect(checkUpdaterManifest(padded, release).ok).toBe(true);
+  });
+
   it("requires an entry for each Linux package type", () => {
     const withoutRpm = manifest();
     delete withoutRpm.platforms["linux-x86_64-rpm"];
@@ -311,6 +334,7 @@ describe("checkUpdaterManifest", () => {
   it("lists every problem", () => {
     const broken = manifest();
     broken.version = "0.0.9";
+    broken.notes = "### Old";
     delete broken.platforms["darwin-aarch64"];
     broken.platforms["linux-x86_64"].signature = " ";
     broken.platforms["linux-x86_64-rpm"].signature = "c2lnLWRlYg==";
@@ -324,6 +348,7 @@ describe("checkUpdaterManifest", () => {
       ok: false,
       reasons: [
         'version is "0.0.9", expected "0.1.0"',
+        "notes differ from the CHANGELOG.md section",
         'platform windows-x86_64 URL "https://github.com/noiladb/noila/releases/download/v0.0.9/old.exe" is neither an asset URL of noiladb/noila nor under https://github.com/noiladb/noila/releases/download/v0.1.0/',
         "platform linux-x86_64 has no signature",
         'platform linux-x86_64-deb URL "https://api.github.com/repos/someone/else/releases/assets/201" is not in the repository noiladb/noila',

@@ -1,8 +1,15 @@
 fn main() {
     // Declaring the app's own commands makes each of them need a permission in a capability, as the plugins'
-    // commands do: `allow-open-log-folder` in capabilities/main.json (MASTER.md §7.6, ADR-0012).
-    let attributes = tauri_build::Attributes::new()
-        .app_manifest(tauri_build::AppManifest::new().commands(&["open_log_folder"]));
+    // commands do: `allow-open-log-folder` and the others in capabilities/main.json (MASTER.md §7.6, ADR-0012).
+    let attributes =
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+            "open_log_folder",
+            "open_external_link",
+            "check_for_update",
+            "install_update",
+            "get_update_settings",
+            "set_update_check_automatically",
+        ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {error:#}");
     }
