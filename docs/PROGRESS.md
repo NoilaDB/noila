@@ -4,12 +4,14 @@
 - Phase: 1 — v0.1 Foundation
 - Current task: T1.8 Release pipeline (MASTER.md §13).
 - Status: T1.8 in progress on the branch `ci/T1.8-release-pipeline`, draft pull request #10 (ADR-0014). The release workflow, the runtime-dependency gate and the release checks are built; the dry run of the pull request passed on Windows, Ubuntu and macOS (run 47494213655). The maintainer decided on 2026-12-05: releases ship .deb and .rpm but no AppImage; the Microsoft components get a `NOTICE` section; the agent deletes the test release afterwards.
-- Next action: after a green dry run of the last commit, the agent prepares a test branch with version `0.0.1-test.1`, the maintainer pushes the tag `v0.0.1-test.1` and approves the `release` environment, and the agent checks the draft release, attaches the gate output to the pull request and deletes the test release, tag and branch (T1.8 AC).
+- Test pre-release: the branch `chore/T1.8-test-release` (commit 2f0e784, version `0.0.1-test.1`, never merged) and the tag `v0.0.1-test.1`, pushed by the agent on 2026-12-05 at the maintainer's request ("o'zing qilib yubora olsang qil"; the maintainer was away from the computer). Release run 47519218943: the draft release was created; the maintainer approved the `release` environment on 2026-12-07; the bundle jobs built the installers and then failed at signing (see Blockers). The draft has no assets yet.
+- Next action: once the maintainer has fixed the signing secret, re-run the failed jobs of run 47519218943 (`gh run rerun 47519218943 --failed`; the maintainer approves the environment again), then check the draft release, attach the gate output to the pull request and delete the test release, tag and branch (T1.8 AC, maintainer's choice 3).
 - Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
+- Blocks T1.8: the signing secrets of the `release` environment do not match. In run 47519218943 the Windows and Ubuntu bundle jobs built the installers, then `tauri build` stopped with "failed to decode secret key: incorrect updater private key password: Wrong password for that key". The workflow passes `secrets.TAURI_SIGNING_PRIVATE_KEY` and `secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to tauri-action unchanged; both secrets exist (set on 2026-12-05 at 06:17 and 06:18 UTC). The key decodes, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is not the password of that key: a different password, a trailing space or line break, or a key created without a password. Only the maintainer can check and set it (R6); agents never see the key or its password.
 - MASTER.md §9.1 still names the Linux AppImage as a release artifact. Releases ship .deb and .rpm only, by the maintainer's decision of 2026-12-05 (ADR-0014, KI-16); the maintainer updates §9.1 (§10.6). Does not block T1.8.
 
 ### Other notes

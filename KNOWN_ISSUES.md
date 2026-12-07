@@ -89,3 +89,9 @@ Last reviewed: 2026-12-05 (T1.8, pre-alpha).
 - Since: 2026-12-05 (T1.8)
 - Detail: Releases ship only the .deb and .rpm packages, which need a distribution that provides WebKitGTK 4.1 and GTK 3 (for example Ubuntu 22.04 and later, Debian 12 and later, Fedora). An AppImage would carry its own copies of 171 libraries from 113 Debian packages, many of them LGPL (WebKitGTK, GTK, GLib, GStreamer, GnuTLS), which R2 does not accept; the maintainer decided on 2026-12-05 not to ship it (ADR-0014). MASTER.md §9.1 still names the AppImage as the primary Linux artifact.
 - Closed by: a decision by the maintainer to ship an AppImage under an approved license exception, or the update of MASTER.md §9.1 that records the .deb and .rpm packages as the Linux artifacts.
+
+### KI-17: The Linux packages contain a GStreamer plugin that Noila does not use
+- Area: distribution
+- Since: 2026-12-07 (T1.8)
+- Detail: The .deb and .rpm packages install `/usr/lib/Noila/gstreamer-1.0/libgsttauriasset.so`, Tauri's plugin for playing audio and video from `asset://` URLs (Apache-2.0 or MIT). Tauri's bundler adds it to every Linux package and has no setting to leave it out. Noila does not enable Tauri's asset protocol, so the file is never loaded (ADR-0014).
+- Closed by: a Tauri release with a setting that leaves the plugin out, or a decision to remove it from the packages after the build.
