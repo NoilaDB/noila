@@ -2,12 +2,9 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: none. T1.9 Updater UI is complete (pull request #11, ADR-0015).
-- Status: the app checks for updates after start-up, once a day and from the help menu, shows the version, date and release notes in a dialog, and installs a signed update only after the user clicks; tags `v*` build signed installers and updater files, now with the release notes in `latest.json`. No release has been published, so no update has been installed yet (KI-18).
-- Next action: T1.10 Phase close (MASTER.md §13): `docs/manual-tests/v0.1.md`, the README install section with the SmartScreen explanation, `pnpm release:prepare`; when the maintainer starts it. Then Checkpoint C.
-- Waiting for the maintainer (does not block):
-  - the visual check of T1.3, list in the T1.3 entry below (KI-8);
-  - a look at the update items of T1.9 in a release build: Help → "Check for updates…" (until a release exists it says that Noila could not check), the "Check for updates automatically" checkbox, and its value after a restart (KI-18).
+- Current task: none. T1.10 Phase close is complete (pull request #12, ADR-0016); all Phase 1 tasks are done.
+- Status: the app shell, CI, the release pipeline and signed in-app updates exist; `pnpm release:prepare` prepares a release; `docs/manual-tests/v0.1.md` is the Checkpoint C script; README has the install section. No release has been published yet.
+- Next action: **Checkpoint C** (MASTER.md §12), when the maintainer starts it. Step 1.1 of `docs/manual-tests/v0.1.md` is the agent's: a `chore(release): v0.1.0` pull request (KI-1 replaced, README status line, `pnpm release:prepare 0.1.0`). Then the maintainer tags `v0.1.0` and follows the script; the agent prepares v0.1.1 at step 5.1. The visual check of T1.3 (KI-8) and the update items of T1.9 (KI-18) are steps of the script.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
@@ -16,7 +13,6 @@
 ### Other notes
 - GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on). Since Checkpoint B: the ruleset `main` and the environment `release` (`CLAUDE.md`, "Constants"; ADR-0003).
 - Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Since T1.7 a pull request is merged only after its CI checks pass. Earlier tasks were merged locally with `git merge --squash`.
-- The status line of `README.md` still says the repository has no application yet; since T1.1 it has an app without features (KI-1). README is updated in T1.10 at the latest.
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` to pass. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
@@ -55,6 +51,24 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.10 — Phase close — 2026-12-07
+- Branch `docs/T1.10-phase-close`, pull request #12, squash-merged.
+- The maintainer started the task ("T1.10 ni boshla"). No questions were needed; the agent's decisions are in ADR-0016.
+- What was built:
+  - `pnpm release:prepare <version> [--date YYYY-MM-DD]` (`scripts/release-prepare.mjs`, pure functions in `scripts/lib/release-prepare.mjs`, 17 tests): on a clean tree, sets the new version in `Cargo.toml`, the workspace packages of `Cargo.lock`, `tauri.conf.json` and both `package.json` files; moves `[Unreleased]` under `## [<version>] - <date>` (UTC); appends each open `KNOWN_ISSUES.md` entry (number, title, detail) as "Known issues"; updates the link references; checks the result with the release workflow's functions and `cargo metadata --locked --offline`. It refuses an older or equal version, an invalid one, a dirty tree and an empty `[Unreleased]`, and does not commit;
+  - `docs/manual-tests/v0.1.md`: the Checkpoint C script in seven parts (prepare, tag and build, install and try from the draft, publish, v0.1.1, update in the app, uninstall), each step with its expected result, plus optional steps, what it does not cover, a results table, and the review of the Phase 1 acceptance criteria;
+  - `README.md`: the status line, and an "Install" section with the Windows SmartScreen steps, the checksum check, Linux and macOS (experimental, with the Gatekeeper steps), updates and how to turn the check off, and uninstalling;
+  - `CODE_SIGNING_POLICY.md`: ready for a SignPath Foundation application; says that nothing is signed yet, and lists the missing points (conditions read on signpath.org/terms by a research agent).
+- Acceptance criterion and evidence:
+  - **the script reviewed for completeness against the phase's acceptance criteria:** the table "Coverage of the Phase 1 acceptance criteria" at the end of `docs/manual-tests/v0.1.md` maps each criterion of T1.1 to T1.10 and Checkpoint C to its evidence and to the steps that check it again. Gaps it closes: the T1.3 visual check in the release build (KI-8) and the T1.9 end-to-end proof (KI-18).
+- Also checked:
+  - `release:prepare 0.1.0` in a throwaway worktree of `main` (a local commit, deleted afterwards): exactly six files changed, 16 open entries copied, 34 lines of notes; `node scripts/release-info.mjs --tag v0.1.0` passed on the result; the refusals worked. The first trial found and fixed a bug (the full `cargo metadata` output overflowed Node's 1 MiB buffer);
+  - the run of `CI` on `main` for the T1.9 merge commit acbd8ca (run 47858848583): success.
+- `pnpm check` locally: PASS for all ten steps. `pnpm check:int`: NOT RUN, no database work.
+- Not verified: a real release and each step of the script (Checkpoint C); the README's Linux and macOS steps (KI-15).
+- CHANGELOG: the install instructions and the code signing policy; the first line no longer says that the app runs only from source. Known issues: KI-1, KI-8, KI-14 and KI-18 updated.
+- Files: `scripts/release-prepare.mjs`, `scripts/lib/release-prepare.mjs` and its test (new), `package.json`, `docs/manual-tests/v0.1.md` (new), `README.md`, `CODE_SIGNING_POLICY.md` (new), `CHANGELOG.md`, `KNOWN_ISSUES.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/adr/0016-phase-close.md` (new), ADR-0003, `docs/ARCHITECTURE.md`, this file.
+
 ### T1.9 — Updater UI — 2026-12-07
 - Branch `feat/T1.9-updater-ui`, pull request #11, squash-merged.
 - The maintainer started the task ("T1.9 ni boshla"). No questions were needed; the agent's decisions are in ADR-0015.

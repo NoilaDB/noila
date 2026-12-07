@@ -48,7 +48,7 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
 
 ## Commands
-Recorded in T1.1, extended in T1.2 and T1.6. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
+Recorded in T1.1, extended in T1.2, T1.6 and T1.10. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
 
 | Command | What it does |
 |---|---|
@@ -62,5 +62,6 @@ Recorded in T1.1, extended in T1.2 and T1.6. Run from the repository root. Toolc
 | `pnpm tauri dev` | Runs the app with the Vite development server on port 1420 |
 | `pnpm tauri build --no-sign` | Builds the release binary and the installers for the host platform, without the updater signatures (since T1.8, ADR-0014). Without `--no-sign` it stops after bundling, because the signing key exists only in the `release` environment. On Windows the first run downloads the NSIS tools and Microsoft's WebView2 bootstrapper. |
 | `pnpm tauri build --no-bundle` | Builds only the release binary, at `target/release/noila.exe` |
-| `node scripts/runtime-deps.mjs` | The runtime-dependency gate on that binary, against `docs/runtime-deps.md` (ADR-0014) |
+| `node scripts/runtime-deps.mjs` | The runtime-dependency gate on that binary, against `docs/runtime-deps.md` (ADR-0014). Run it before pushing a change that adds or updates Rust dependencies; macOS is checked only by the dry run. |
+| `pnpm release:prepare <version>` | Prepares a release on a clean branch: sets the version in all six places, moves `[Unreleased]` under the version with today's UTC date, appends the open known issues, and checks the result. Does not commit; commit it as `chore(release): v<version>` (ADR-0016). |
 | `pnpm tauri icon icon/app-icon.svg` | Regenerates the app icons from the SVG source (ADR-0008) |
