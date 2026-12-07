@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Noila",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "identifier": "dev.noiladb.noila",
   "build": {
     "beforeDevCommand": "pnpm dev",
