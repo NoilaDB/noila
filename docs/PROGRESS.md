@@ -2,9 +2,13 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: none. T1.10 Phase close is complete (pull request #12, ADR-0016); all Phase 1 tasks are done.
-- Status: the app shell, CI, the release pipeline and signed in-app updates exist; `pnpm release:prepare` prepares a release; `docs/manual-tests/v0.1.md` is the Checkpoint C script; README has the install section. No release has been published yet.
-- Next action: **Checkpoint C** (MASTER.md §12), when the maintainer starts it. Step 1.1 of `docs/manual-tests/v0.1.md` is the agent's: a `chore(release): v0.1.0` pull request (KI-1 replaced, README status line, `pnpm release:prepare 0.1.0`). Then the maintainer tags `v0.1.0` and follows the script; the agent prepares v0.1.1 at step 5.1. The visual check of T1.3 (KI-8) and the update items of T1.9 (KI-18) are steps of the script.
+- Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Step 1.1, the agent's: the pull request `chore(release): v0.1.0` (#13), from branch `chore/release-v0.1.0`:
+  - `KNOWN_ISSUES.md`: KI-1 closed (removed) by this release, as its entry said; KI-2 retitled and updated for v0.1.0 (tested on the maintainer's Windows 11 PC before publishing; the rest untested);
+  - `CHANGELOG.md`: the sentence "No release has been published yet." removed, and the note on in-app updates reworded for the release notes;
+  - `README.md`: the status line names v0.1.0 as the first release;
+  - `pnpm release:prepare 0.1.0`: version 0.1.0 in all six places, the `[Unreleased]` section moved under `## [0.1.0] - 2026-12-07` with the known issues.
+- Status: all Phase 1 tasks are done; no release has been published yet.
+- Next action: after the pull request is merged, the maintainer runs steps 2.1 to 4.2 of `docs/manual-tests/v0.1.md` (tag `v0.1.0`, approve the `release` environment, test the draft, publish) and reports the results; the agent records them below and prepares v0.1.1 at step 5.1.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer

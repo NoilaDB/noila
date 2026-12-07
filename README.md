@@ -2,7 +2,7 @@
 
 Open-source desktop database client with a safe, multi-provider AI assistant. Works with MySQL and MariaDB; PostgreSQL next.
 
-**Status: pre-alpha.** Version 0.1 is the application shell: the window, themes, logging, the release pipeline and signed in-app updates. It has no database features yet. The first release, v0.1.0, is being prepared; until it is published, there is nothing to download.
+**Status: pre-alpha.** Version 0.1 is the application shell: the window, themes, logging, the release pipeline and signed in-app updates. It has no database features yet. The first release is v0.1.0; see [Install](#install).
 
 ## What Noila is built to be
 
