@@ -60,7 +60,24 @@ function matchMediaStub(query: string): MediaQueryList {
   return list as unknown as MediaQueryList;
 }
 
+/**
+ * jsdom's <dialog> has no `showModal` or `close`. These set the `open` attribute, as the browser does, and
+ * `close` fires the "close" event. The top layer and the backdrop are not modeled.
+ */
+function stubDialog(): void {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (this.hasAttribute("open")) {
+      this.removeAttribute("open");
+      this.dispatchEvent(new Event("close"));
+    }
+  };
+}
+
 export function installStubs(): void {
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
   vi.stubGlobal("matchMedia", matchMediaStub);
+  stubDialog();
 }

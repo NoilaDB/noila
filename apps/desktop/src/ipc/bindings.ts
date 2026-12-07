@@ -11,6 +11,20 @@ export const commands = {
 	 *  status bar. Synchronous, so it runs on the main thread; it only starts a process, which is quick.
 	 */
 	openLogFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_log_folder", undefined, options),
+	/**  Opens `url` in the system browser. Called when a link in rendered Markdown is clicked. */
+	openExternalLink: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external_link", { url }, options),
+	/**  Checks the update endpoint. Returns the update if there is one, and keeps it for `install_update`. */
+	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_for_update", undefined, options),
+	/**
+	 *  Downloads, verifies and installs the update that the last check found, then restarts Noila. On Windows the
+	 *  installer closes Noila and starts the new version; on Linux and macOS the new version is in place when the
+	 *  installer returns, and Noila restarts itself. Returns only on failure.
+	 */
+	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),
+	/**  Whether Noila checks for updates automatically. */
+	getUpdateSettings: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateSettings>("get_update_settings", undefined, options),
+	/**  Turns the automatic update check on or off. */
+	setUpdateCheckAutomatically: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_update_check_automatically", { enabled }, options),
 };
 
 /* Types */
@@ -44,4 +58,37 @@ export type CommandError_Serialize = {
 	message: string,
 	/**  Technical detail, such as the operating system's error text. Never a secret (R6). */
 	detail?: string,
+};
+
+/**  An available update, as the update dialog shows it. */
+export type UpdateInfo = UpdateInfo_Serialize | UpdateInfo_Deserialize;
+
+/**  An available update, as the update dialog shows it. */
+export type UpdateInfo_Deserialize = {
+	/**  The new version. */
+	version: string,
+	/**  The running version. */
+	currentVersion: string,
+	/**  When the release was published, in RFC 3339, if the manifest says. */
+	date?: string | null,
+	/**  The release notes in Markdown, untrusted: the UI renders them without raw HTML (MASTER.md §7.6). */
+	notes?: string | null,
+};
+
+/**  An available update, as the update dialog shows it. */
+export type UpdateInfo_Serialize = {
+	/**  The new version. */
+	version: string,
+	/**  The running version. */
+	currentVersion: string,
+	/**  When the release was published, in RFC 3339, if the manifest says. */
+	date: string | null,
+	/**  The release notes in Markdown, untrusted: the UI renders them without raw HTML (MASTER.md §7.6). */
+	notes: string | null,
+};
+
+/**  The updater settings that the UI shows. */
+export type UpdateSettings = {
+	/**  Check shortly after start-up and once a day. */
+	checkAutomatically: boolean,
 };

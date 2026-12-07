@@ -20,6 +20,9 @@ inputs:
   tag:
     description: The tag of that release, used for the download URLs in latest.json.
     default: ""
+  release-notes:
+    description: The release notes for latest.json, which the in-app updater shows (ADR-0015); empty without a release.
+    default: ""
   github-token:
     description: Token for tauri-action's uploads.
     required: true
@@ -81,6 +84,8 @@ runs:
         args: ${{ inputs.tauri-args }}
         releaseId: ${{ inputs.release-id }}
         tagName: ${{ inputs.tag }}
+        # With `releaseId`, tauri-action uses the body only for the `notes` of latest.json.
+        releaseBody: ${{ inputs.release-notes }}
         releaseDraft: true
         updaterJsonPreferNsis: true
         uploadWorkflowArtifacts: ${{ inputs.upload-workflow-artifacts }}

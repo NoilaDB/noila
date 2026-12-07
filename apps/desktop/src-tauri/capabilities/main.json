@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one).",
+  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links).",
   "windows": ["main"],
-  "permissions": ["core:window:allow-set-theme", "allow-open-log-folder"]
+  "permissions": [
+    "core:window:allow-set-theme",
+    "allow-open-log-folder",
+    "allow-open-external-link",
+    "allow-check-for-update",
+    "allow-install-update",
+    "allow-get-update-settings",
+    "allow-set-update-check-automatically"
+  ]
 }

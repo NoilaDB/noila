@@ -93,3 +93,9 @@ Not verified:
 - Linux and macOS, including their log paths and launchers (KI-11).
 - Rotation at the real 5 MB size, and what happens to rotated files when two instances of the app write the same log.
 - What the user sees when the app database cannot be opened (KI-9): now logged, but no message is shown.
+
+## Update in T1.9 (2026-12-07)
+
+- The code that starts `explorer.exe` moved to `launch.rs`, so that `open_external_link` uses it too; on Linux and macOS both commands use the `open` crate through the same module (ADR-0015). `tauri-plugin-opener` is still not used.
+- The redaction test no longer installs the plugin's logger as the process's global logger: it registers it for its own thread through `test_support.rs`, because the updater tests also check log lines and the `log` crate allows one global logger per process. Its assertions are unchanged.
+- Failed update steps are logged at error level as `update <step> failed (<code>): <detail>`, with the redacted detail; `open_external_link` logs only the host of a URL.

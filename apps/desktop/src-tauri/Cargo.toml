@@ -39,6 +39,16 @@ time = { version = "=0.3.55", default-features = false, features = ["std", "form
 # `tauri::generate_context!` embeds the plugin configuration of tauri.conf.json (the updater key, ADR-0014) as
 # serde_json values. Already in the tree through Tauri.
 serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
+# In-app updates (MASTER.md §9.2, ADR-0015). Default features: `rustls-tls` (reqwest with rustls, no native-tls),
+# `system-proxy` and `zip`. The webview gets none of its commands; it calls ours in updater.rs.
+tauri-plugin-updater = "=2.14.1"
+# The process-wide TLS crypto provider, installed at start-up (ADR-0006). Without default features, which would
+# enable aws-lc-rs; `ring` is the only provider.
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std"] }
+# The version type of the updater's comparator. Already in the tree through the updater plugin.
+semver = "=1.0.28"
+# Checks the links that the webview asks to open (links.rs). Already in the tree through Tauri.
+url = "=2.5.9"
 
 [target.'cfg(not(windows))'.dependencies]
 # Opens the log folder on Linux (`xdg-open` and similar) and macOS (`/usr/bin/open`); the webview gets no opener

@@ -1,29 +1,40 @@
-import { CircleQuestionMarkIcon, FolderOpenIcon } from "lucide-react";
+import { CircleQuestionMarkIcon, FolderOpenIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { commands } from "../ipc/bindings";
 import { isCommandError } from "../ipc/command-error";
+import { checkNow, setCheckAutomatically } from "../updater/update-actions";
+import { useUpdateStore } from "../updater/update-store";
+
+type Failure = { message: "help.openLogFolderFailed" | "update.settingFailed"; detail?: string };
 
 /**
- * The help menu in the status bar. "Open log folder" shows the folder of the log file (MASTER.md §7.10) in the
- * file manager. If that fails, a short message appears next to the menu until it is opened again.
+ * The help menu in the status bar.
+ * - "Check for updates…" opens the update dialog and checks (MASTER.md §9.2).
+ * - "Check for updates automatically" is the setting for the daily check.
+ * - "Open log folder" shows the folder of the log file (MASTER.md §7.10) in the file manager.
+ *
+ * If an action fails, a short message appears next to the menu until it is opened again.
  */
 export function HelpMenu() {
   const { t } = useTranslation();
-  const [failure, setFailure] = useState<{ detail?: string } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const checkAutomatically = useUpdateStore((state) => state.checkAutomatically);
 
   return (
     <>
       {failure !== null && (
         <span role="alert" className="text-destructive" title={failure.detail}>
-          {t("help.openLogFolderFailed")}
+          {t(failure.message)}
         </span>
       )}
       {/* Not modal: a modal menu locks page scrolling by injecting a <style> element, which the CSP blocks. */}
@@ -43,11 +54,37 @@ export function HelpMenu() {
         <DropdownMenuContent align="end" side="top">
           <DropdownMenuItem
             onSelect={() => {
+              void checkNow();
+            }}
+          >
+            <RefreshCwIcon aria-hidden="true" />
+            {t("update.check")}
+          </DropdownMenuItem>
+          <DropdownMenuCheckboxItem
+            checked={checkAutomatically === true}
+            disabled={checkAutomatically === null}
+            onCheckedChange={(checked) => {
+              void setCheckAutomatically(checked).then((failed) => {
+                if (failed !== null) {
+                  setFailure(
+                    failed.detail === undefined
+                      ? { message: "update.settingFailed" }
+                      : { message: "update.settingFailed", detail: failed.detail },
+                  );
+                }
+              });
+            }}
+          >
+            {t("update.checkAutomatically")}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
               commands.openLogFolder().catch((error: unknown) => {
                 setFailure(
                   isCommandError(error) && error.detail !== undefined
-                    ? { detail: error.detail }
-                    : {},
+                    ? { message: "help.openLogFolderFailed", detail: error.detail }
+                    : { message: "help.openLogFolderFailed" },
                 );
               });
             }}

@@ -2,11 +2,12 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: none. T1.8 Release pipeline is complete (pull request #10, ADR-0014).
-- Status: tags `v*` build signed installers and updater files on Windows, Linux (.deb, .rpm) and macOS into a draft release, with `latest.json`, `SHA256SUMS.txt` and the runtime-dependency gate; pull requests that touch the build run the same builds as a dry run.
-- Next action: T1.9 Updater UI (MASTER.md §13), when the maintainer starts it. It also checks two points from ADR-0014: the API asset URLs that tauri-action writes to `latest.json` (rate limit, empty `notes`), and whether .deb and .rpm installs can update themselves (KI-15).
+- Current task: none. T1.9 Updater UI is complete (pull request #11, ADR-0015).
+- Status: the app checks for updates after start-up, once a day and from the help menu, shows the version, date and release notes in a dialog, and installs a signed update only after the user clicks; tags `v*` build signed installers and updater files, now with the release notes in `latest.json`. No release has been published, so no update has been installed yet (KI-18).
+- Next action: T1.10 Phase close (MASTER.md §13): `docs/manual-tests/v0.1.md`, the README install section with the SmartScreen explanation, `pnpm release:prepare`; when the maintainer starts it. Then Checkpoint C.
 - Waiting for the maintainer (does not block):
-  - the visual check of T1.3, list in the T1.3 entry below (KI-8).
+  - the visual check of T1.3, list in the T1.3 entry below (KI-8);
+  - a look at the update items of T1.9 in a release build: Help → "Check for updates…" (until a release exists it says that Noila could not check), the "Check for updates automatically" checkbox, and its value after a restart (KI-18).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
@@ -24,7 +25,7 @@
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
   - the driver rules in ADR-0004 point 5 each need a test: never drop a running query's future, finish every result with `drop_result()`, take each statement's status at its end, cancel only with `KILL QUERY`.
 - Notes for TLS and credentials, from ADR-0006:
-  - the first task that uses TLS installs the `ring` provider once at startup (with `#[expect(deprecated)]` while rustls 0.23.48 marks the function deprecated), tests that a default provider exists, and bans `aws-lc-rs` and `aws-lc-sys` in `deny.toml`;
+  - done in T1.9: the `ring` provider is installed once at start-up (`tls.rs`, with `#[expect(deprecated)]`), a test checks it, and `deny.toml` bans `aws-lc-rs` and `aws-lc-sys`;
   - the task that adds `mysql_async` also bans `webpki-roots` with `wrappers = ["mysql_async"]`;
   - T2.3: the operating system's roots are read once with `rustls-native-certs`, each checked with `RootCertStore::add` before it reaches `mysql_async`, plus the connection's CA file; `UnknownIssuer` with system roots tells the user to add the server's CA file (Windows keeps only part of its roots locally);
   - T2.4: `keyring-core` 1.1.0 with `windows-native-keyring-store`, `zbus-secret-service-keyring-store` (`rt-tokio-crypto-rust`) and `apple-native-keyring-store` (`keychain`). First look for a release of the Linux store on zbus 6; if there is none, add ignore entries for RUSTSEC-2026-0370, -0371 and -0372 with a reason, an expiry date and a `KNOWN_ISSUES.md` entry. A Windows credential holds at most 2,560 bytes, so T2.4 decides how larger secrets (SSH private keys) are stored.
@@ -54,6 +55,33 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.9 — Updater UI — 2026-12-07
+- Branch `feat/T1.9-updater-ui`, pull request #11, squash-merged.
+- The maintainer started the task ("T1.9 ni boshla"). No questions were needed; the agent's decisions are in ADR-0015.
+- What was built:
+  - Rust, in `apps/desktop/src-tauri/src`:
+    - `updater.rs`: the commands `check_for_update`, `install_update`, `get_update_settings` and `set_update_check_automatically`; the version rule `is_update` (newer by precedence, no downgrades, pre-releases only to pre-releases); connect and read timeouts; the error codes `UPDATE_CHECK_FAILED`, `UPDATE_DOWNLOAD_FAILED`, `UPDATE_INSTALL_FAILED`, `UPDATE_NONE_PENDING` and `UPDATE_SIGNATURE_INVALID`, each logged with a redacted detail; the setting `updater.check_automatically` in the app database;
+    - `links.rs`: `open_external_link`, https URLs only, without credentials; `launch.rs`: the shared `explorer.exe` and `open` launchers; `tls.rs`: the `ring` provider, installed first in `main`; `test_support.rs`: a per-thread logger for tests that check log lines;
+    - `tauri.conf.json`: `requireSignedVersion: true` and the `passive` Windows install mode; the updater plugin added in `main.rs`; the five new commands in `ipc.rs`, `build.rs` and `capabilities/main.json`, with no `updater:` permission;
+    - `deny.toml` bans `aws-lc-rs` and `aws-lc-sys` (ADR-0006);
+  - UI, in `apps/desktop/src`:
+    - `markdown/Markdown.tsx`: Markdown from `marked` 18.4.0's lexer rendered to React elements, with no raw HTML, no images and https links as buttons;
+    - `updater/`: the store, the actions, the automatic checks (10 seconds after start-up, then every 24 hours), the update dialog (a native `<dialog>`) and the "Update available" button in the status bar;
+    - the help menu gained "Check for updates…" and "Check for updates automatically";
+  - release: the draft job passes the `CHANGELOG.md` section to tauri-action as `releaseBody`, and `scripts/release-assets.mjs --notes` fails if `notes` in `latest.json` is empty or different.
+- Acceptance criteria and evidence (`pnpm check`, all ten steps PASS):
+  - **unit tests for version comparison:** `updater::tests` for a newer, equal and older version, build metadata and pre-releases;
+  - **the failed-signature path:** against a local HTTP server, with a throwaway key pair made for the tests (the private keys were deleted; only the public key and signatures are in the tests), a tampered package, a package signed by another key, one signed for another version and one signed without a version are each refused with `UPDATE_SIGNATURE_INVALID`, logged once at error level, and refused again by the plugin's `install`; a correctly signed package verifies;
+  - **end-to-end proof:** Checkpoint C, as MASTER.md §13 says.
+- Also checked:
+  - a release build started through File Explorer made its automatic check 10.7 seconds after start-up: its log has `update check failed (UPDATE_CHECK_FAILED): Could not fetch a valid release JSON from the remote`, so the webview's permissions, the settings command and TLS with `ring` work, and GitHub answered with an error status because no release exists;
+  - the run of `CI` on `main` for the T1.8 merge commit 6a0159f (run 47815057894): `check (windows-latest)` and `check (ubuntu-22.04)` passed;
+  - the first dry run on the pull request (run 47837054666) failed the runtime-dependency gate on Windows: the updater's HTTPS client adds `ws2_32.dll`, `crypt32.dll` and `bcrypt.dll`, all part of Windows. The agent had not run `node scripts/runtime-deps.mjs` on the release binary before pushing. They were added to `docs/runtime-deps.md`, with the Security and SystemConfiguration frameworks for macOS, read in the crates' link attributes; the gate then passed locally. The macOS dry run of that run never got a runner and was cancelled after 15 minutes. The second run (47844797376) passed on Windows and Linux; on macOS it confirmed the two frameworks and found a third, OSAKit, which the updater plugin uses to replace the app with administrator rights through AppleScript; it was added too.
+- Not verified: the help-menu items, the dialog and the status-bar button in the running app (the screen locked before they were clicked; component tests cover them); opening a link from the release notes in the running app; installing an update on any platform; the release notes in a real `latest.json`; .deb and .rpm self-update (KI-15, KI-18).
+- `pnpm check:int`: NOT RUN, no database work.
+- CHANGELOG: in-app updates and the release notes. Known issues: KI-15 updated; KI-18 added.
+- Files: `apps/desktop/src-tauri/` (`Cargo.toml`, `build.rs`, `tauri.conf.json`, `capabilities/main.json`, `src/main.rs`, `ipc.rs`, `logging.rs`, and the new `launch.rs`, `links.rs`, `tls.rs`, `test_support.rs`, `updater.rs`), `apps/desktop/` (`package.json`, `src/ipc/bindings.ts`, `src/i18n/en.ts`, `src/shell/HelpMenu.tsx` and its test, `src/shell/StatusBar.tsx`, `src/components/ui/dropdown-menu.tsx`, `src/test-setup.ts`, `src/test/stubs.ts`, and the new `src/markdown/` and `src/updater/`), `.github/workflows/release.yml`, `.github/actions/bundle/action.yml`, `scripts/release-assets.mjs`, `scripts/lib/release-info.mjs` and its test, `deny.toml`, `Cargo.lock`, `pnpm-lock.yaml`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `docs/runtime-deps.md`, `docs/adr/0015-updater-ui.md` (new), ADR-0003, ADR-0006, ADR-0012, ADR-0014, `docs/ARCHITECTURE.md`, this file.
+
 ### T1.8 — Release pipeline — 2026-12-07
 - Branch `ci/T1.8-release-pipeline`, pull request #10, squash-merged.
 - The maintainer started the task ("T1.8 ni boshla"). Answers in a question dialog on 2026-12-05, recorded in ADR-0014:

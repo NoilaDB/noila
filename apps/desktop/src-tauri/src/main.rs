@@ -3,8 +3,14 @@
 
 mod error;
 mod ipc;
+mod launch;
+mod links;
 mod logging;
 mod redact;
+#[cfg(test)]
+mod test_support;
+mod tls;
+mod updater;
 
 use tauri::Manager;
 
@@ -28,9 +34,14 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     reason = "startup invariant: without a running event loop there is no application to fall back to"
 )]
 fn main() {
+    // Before anything can open a TLS connection (ADR-0006).
+    tls::install_crypto_provider();
     tauri::Builder::default()
         // Restores the window size, position and maximized state of the last run (MASTER.md §4.1).
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        // In-app updates (MASTER.md §9.2): configured in tauri.conf.json, used only through updater.rs.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::PendingUpdate::default())
         // The app's commands, from the same list as their TypeScript bindings (ADR-0007).
         .invoke_handler(ipc::invoke_handler())
         .setup(|app| {

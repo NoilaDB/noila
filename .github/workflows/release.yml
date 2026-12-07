@@ -1,7 +1,8 @@
 # The release pipeline (MASTER.md §9.3, ADR-0014).
 # - A `v*` tag, pushed by the maintainer: checks the version and the tag, creates a DRAFT release with the notes
 #   from CHANGELOG.md, builds and signs the installers on Windows, Linux and macOS in the protected environment
-#   `release`, checks each binary's runtime dependencies, then checks latest.json and attaches SHA256SUMS.txt.
+#   `release`, checks each binary's runtime dependencies, then checks latest.json (with the same notes, which the
+#   in-app updater shows; ADR-0015) and attaches SHA256SUMS.txt.
 #   The maintainer tests the draft and publishes it.
 # - A pull request that changes the pipeline or the build: the same builds as a dry run, without signing, without a
 #   release and without secrets; the installers are kept as workflow artifacts. The Linux dry run also builds the
@@ -50,6 +51,7 @@ jobs:
       release-id: ${{ steps.release.outputs.id }}
       tag: ${{ steps.info.outputs.tag }}
       version: ${{ steps.info.outputs.version }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +66,17 @@ jobs:
       - name: Check the version and the tag
         id: info
         run: node scripts/release-info.mjs --tag "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md"
+
+      - name: Pass the notes to the build jobs
+        id: notes
+        run: |
+          # A random delimiter, so that no line of the notes can end the value early.
+          delimiter="NOTES_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "notes<<$delimiter"
+            cat "$RUNNER_TEMP/notes.md"
+            echo "$delimiter"
+          } >>"$GITHUB_OUTPUT"
 
       - name: Create the draft release
         id: release
@@ -131,6 +144,7 @@ jobs:
           binary-target: ${{ matrix.binary-target }}
           release-id: ${{ needs.draft.outputs.release-id }}
           tag: ${{ needs.draft.outputs.tag }}
+          release-notes: ${{ needs.draft.outputs.notes }}
           github-token: ${{ github.token }}
           signing-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -177,9 +191,11 @@ jobs:
         env:
           TAG: ${{ needs.draft.outputs.tag }}
           VERSION: ${{ needs.draft.outputs.version }}
-        run: >-
-          node scripts/release-assets.mjs "$RUNNER_TEMP/assets" --asset-list "$RUNNER_TEMP/asset-list.tsv"
-          --version "$VERSION" --tag "$TAG" --repository "$GITHUB_REPOSITORY"
+        run: |
+          # The notes again from CHANGELOG.md at the tag, to compare with those in latest.json.
+          node scripts/release-info.mjs --tag "$TAG" --notes "$RUNNER_TEMP/notes.md"
+          node scripts/release-assets.mjs "$RUNNER_TEMP/assets" --asset-list "$RUNNER_TEMP/asset-list.tsv" \
+            --notes "$RUNNER_TEMP/notes.md" --version "$VERSION" --tag "$TAG" --repository "$GITHUB_REPOSITORY"
 
       - name: Attach SHA256SUMS.txt
         env:

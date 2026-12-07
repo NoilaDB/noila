@@ -147,3 +147,10 @@ Verified on 2026-12-05:
 - After the evidence was recorded, the agent deleted both test draft releases (470299346 and 472107961), the tags `v0.0.1-test.1` and `v0.0.1-test.2`, and the branches `chore/T1.8-test-release` and `chore/T1.8-test-release-2`, on GitHub and locally (maintainer's choice 3). Read back on 2026-12-07: the repository has no releases, and no test tag or branch remains.
 - Read in the tauri-action 1.0.0 source, not run: without an AppImage signature, the generic `linux-x86_64` entry of `latest.json` goes to the first Linux signature, and every signature also gets a `linux-x86_64-<bundle>` entry.
 - The WebView2 Runtime terms were read on Microsoft's page by a second agent (sections 2, 3 and 9); the SmartScreen flag was read in wry 0.58.2 (`src/webview2/mod.rs`).
+
+## Update in T1.9 (2026-12-07)
+
+The two points left for T1.9 in the consequences above are settled in ADR-0015:
+- **`notes` in `latest.json`**: the draft job passes the version's `CHANGELOG.md` section to the build jobs, which give it to tauri-action as `releaseBody`; `scripts/release-assets.mjs` takes the notes with `--notes` and fails if `notes` is empty or different. Not run yet: only a tag run exercises it.
+- **API asset URLs**: kept. Only the download of an update uses `api.github.com`, once per install; the check reads `releases/latest/download/latest.json`, which is not an API request.
+- **.deb and .rpm**: the updater plugin installs both (ADR-0003, update in T1.9); not tested on Linux yet (KI-15).

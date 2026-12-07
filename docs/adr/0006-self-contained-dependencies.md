@@ -163,3 +163,12 @@ Not verified:
 - tauri-plugin-updater making a request (only reqwest was measured), system proxies, and certificate revocation;
 - Windows machines that block the automatic root download, such as some company networks;
 - the size the TLS crates add to the release binary.
+
+## Update in T1.9 (2026-12-07)
+
+T1.9 is the first task that makes TLS connections, through tauri-plugin-updater. As points 1 and 2 of the decision asked (ADR-0015):
+- `tls::install_crypto_provider` installs rustls's `ring` provider first in `main`, with `#[expect(deprecated)]`, and a unit test checks that the process default is `ring`'s;
+- `deny.toml` bans `aws-lc-rs` and `aws-lc-sys`; `cargo tree --target all` shows neither;
+- the app's direct `rustls` dependency is pinned at 0.23.48 with only the `ring` and `std` features.
+
+Verified on Windows 11: a release build started through File Explorer made its automatic update check 10.7 seconds after start-up; the TLS connection to GitHub worked, and the endpoint's error status (no release yet) was logged as `UPDATE_CHECK_FAILED`. This closes the item "tauri-plugin-updater making a request" in the list below, for Windows; system proxies and revocation stay unverified.
