@@ -61,6 +61,9 @@ The plugin is tauri-plugin-updater 2.14.1 with its default features (`rustls-tls
 **Linux .deb and .rpm installs** (KI-15)
 - The plugin can install both: the bundler marks each binary with its package type, and the updater picks `linux-x86_64-deb` or `linux-x86_64-rpm` from `latest.json`, then runs `dpkg -i` or `rpm -U` through `pkexec`, then a password prompt from `zenity` or `kdialog` piped to `sudo`, then `sudo`. The password stays inside the plugin. Noila restarts itself after the install. Not tested: there is no Linux desktop to test on (KI-15 stays open).
 
+**macOS installs**
+- The plugin replaces `Noila.app` with the new bundle. When the user cannot write to the app's folder, it runs `do shell script … with administrator privileges` through AppleScript (the `osakit` crate, MIT or Apache-2.0), so macOS asks for an administrator password; the current app is deleted only once the new one is in place. Not tested: macOS is best effort (MASTER.md §9.1, KI-15).
+
 ## Decision
 
 1. The webview reaches the updater only through Noila's four commands; no `updater:` permission is granted. The commands, `open_external_link` and their permissions are in `ipc.rs`, `build.rs` and `capabilities/main.json`.
@@ -76,7 +79,7 @@ The plugin is tauri-plugin-updater 2.14.1 with its default features (`rustls-tls
 
 - Every release must be signed by a Tauri CLI that records the version. The release pipeline uses the CLI from the lockfile, which does.
 - The plugin's minor releases may change reqwest, which `configure` uses for the timeouts; the plugin is pinned exactly.
-- The binary now asks for more system libraries, all part of the operating system (R5): on Windows `ws2_32.dll` (sockets), `crypt32.dll` (certificate verification by rustls-platform-verifier) and `bcrypt.dll` (`ring`'s random numbers through getrandom 0.2); on macOS the Security and SystemConfiguration frameworks (certificate verification, and the system proxy settings of reqwest's `system-proxy` feature). They are listed in `docs/runtime-deps.md`. The first dry run of this change failed the runtime-dependency gate on Windows, which is how they were found; the macOS rows come from the crates' link attributes and are confirmed by the dry run.
+- The binary now asks for more system libraries, all part of the operating system (R5): on Windows `ws2_32.dll` (sockets), `crypt32.dll` (certificate verification by rustls-platform-verifier) and `bcrypt.dll` (`ring`'s random numbers through getrandom 0.2); on macOS the Security and SystemConfiguration frameworks (certificate verification, and the system proxy settings of reqwest's `system-proxy` feature) and OSAKit (the plugin's install step, below). They are listed in `docs/runtime-deps.md`. The runtime-dependency gate of the pull request's dry runs found them: first the three Windows DLLs, then OSAKit on macOS, where the two other frameworks, read in the crates' link attributes, were confirmed.
 - A user who turns the automatic check off still sees no reminder; the manual check is always in the help menu.
 - `open_external_link` lets the webview open any https URL in the browser. That is the minimum §7.6 needs; it cannot run programs or open files.
 - The update dialog and the status-bar indicator are in English only until T10.3.

@@ -72,7 +72,7 @@ These are the platform webview and the libraries of the desktop that it needs: g
 
 ## macOS
 
-Checked on `macos-latest` with the universal binary, both architectures (T1.8; T1.9 added the Security and SystemConfiguration frameworks for the updater's HTTPS client, ADR-0015). All of these are part of macOS; WKWebView is the platform webview.
+Checked on `macos-latest` with the universal binary, both architectures (T1.8; T1.9 added the Security and SystemConfiguration frameworks for the updater's HTTPS client, and OSAKit for its install step, ADR-0015). All of these are part of macOS; WKWebView is the platform webview.
 
 | Library | Provided by | Used for |
 |---|---|---|
@@ -92,3 +92,4 @@ Checked on `macos-latest` with the universal binary, both architectures (T1.8; T
 | `/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon` | macOS | Keyboard layout functions |
 | `/System/Library/Frameworks/Security.framework/Versions/A/Security` | macOS | The system's trusted certificates and chain verification, used by rustls-platform-verifier to check TLS certificates |
 | `/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration` | macOS | The system proxy settings, read by reqwest's `system-proxy` feature for update requests |
+| `/System/Library/Frameworks/OSAKit.framework/Versions/A/OSAKit` | macOS | Running AppleScript: when the app's folder is not writable, the updater replaces the app with `do shell script … with administrator privileges`, and macOS asks for the password |
