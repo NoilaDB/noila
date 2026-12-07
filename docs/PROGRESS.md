@@ -2,16 +2,15 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: T1.8 Release pipeline (MASTER.md §13).
-- Status: T1.7 CI is complete (ADR-0013): `pnpm check` on Windows and Linux and the changelog gate run on every pull request, and the three checks are required by the ruleset `main`.
-- Next action: first record the result of the `CI` run on `main` for the T1.7 merge commit (the last acceptance criterion of T1.7); then T1.8, when the maintainer starts it. Notes for T1.8 below.
+- Current task: none. T1.8 Release pipeline is complete (pull request #10, ADR-0014).
+- Status: tags `v*` build signed installers and updater files on Windows, Linux (.deb, .rpm) and macOS into a draft release, with `latest.json`, `SHA256SUMS.txt` and the runtime-dependency gate; pull requests that touch the build run the same builds as a dry run.
+- Next action: T1.9 Updater UI (MASTER.md §13), when the maintainer starts it. It also checks two points from ADR-0014: the API asset URLs that tauri-action writes to `latest.json` (rate limit, empty `notes`), and whether .deb and .rpm installs can update themselves (KI-15).
 - Waiting for the maintainer (does not block):
   - the visual check of T1.3, list in the T1.3 entry below (KI-8).
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
-- During T1.8: review Microsoft's terms for the embedded WebView2 bootstrapper and the static C runtime, and add a `NOTICE` entry if they require one. Both components were accepted at Checkpoint A.
-- Before T1.8 is merged: decide on WebKitGTK inside the Linux AppImage, after T1.8 has checked what the AppImage bundles (ADR-0002).
+- MASTER.md §9.1 still names the Linux AppImage as a release artifact. Releases ship .deb and .rpm only, by the maintainer's decision of 2026-12-05 (ADR-0014, KI-16); the maintainer updates §9.1 (§10.6). Does not block T1.8.
 
 ### Other notes
 - GitHub: the organization `noiladb` (shown as `NoilaDB`) and the public repository `NoilaDB/noila` exist since 2026-12-04, with private vulnerability reporting, secret scanning and push protection on. Issues, wiki and projects have GitHub's defaults (on). Since Checkpoint B: the ruleset `main` and the environment `release` (`CLAUDE.md`, "Constants"; ADR-0003).
@@ -20,7 +19,6 @@
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` to pass. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
-- Notes for T1.8 (release): the release job uses `environment: release` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, only `v*` tags, the maintainer approves the run); the updater's public key is in `CLAUDE.md`, "Constants", for `tauri.conf.json`.
 - Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
@@ -56,6 +54,29 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T1.8 — Release pipeline — 2026-12-07
+- Branch `ci/T1.8-release-pipeline`, pull request #10, squash-merged.
+- The maintainer started the task ("T1.8 ni boshla"). Answers in a question dialog on 2026-12-05, recorded in ADR-0014:
+  1. "Faqat .deb va .rpm (Recommended)": releases ship the .deb and .rpm packages and no AppImage, which would carry 171 libraries from 113 Debian packages, many under the LGPL. MASTER.md §9.1 still names the AppImage; the maintainer updates it (KI-16);
+  2. "NOTICE ga yozuv (Recommended)": `NOTICE` names the WebView2 bootstrapper and the statically linked Visual C++ runtime, with Microsoft's terms;
+  3. "Sen o'chir (Recommended)": the agent deletes the test release, tag and branch after recording the evidence.
+- Decided by the agent (ADR-0014): Tauri's GStreamer plugin `libgsttauriasset.so`, which the Tauri 2.13 bundler adds to every .deb and .rpm, stays and is recorded (KI-17); Noila does not enable the asset protocol, so it is never loaded.
+- What was built:
+  - `.github/workflows/release.yml`: for a `v*` tag, `draft release` (version and tag check, notes from CHANGELOG.md, draft created through the REST API), `bundle` on `windows-latest`, `ubuntu-22.04` and `macos-latest` in the environment `release` (tauri-action 1.0.0 pinned by SHA, then the gate), and `checksums` (`latest.json` check, `SHA256SUMS.txt`); for pull requests that touch the build, `dry run` on the same three platforms without signing;
+  - `.github/actions/bundle/action.yml`, the shared build steps, with a Linux package report;
+  - `scripts/release-info.mjs`, `scripts/release-assets.mjs`, `scripts/runtime-deps.mjs` and their libraries, with tests; `docs/runtime-deps.md`, the allowlist (26 Windows DLLs, 14 Linux and 14 macOS libraries);
+  - `tauri.conf.json`: bundle targets `nsis`, `deb`, `rpm`, `app`, `dmg`; per-user NSIS installer with the embedded WebView2 bootstrapper; updater artifacts with the public key and endpoint from `CLAUDE.md`.
+- Acceptance criteria and evidence:
+  - **a test pre-release tag produces a draft with all artifacts:** `v0.0.1-test.2` on commit ed0ce9f, run 47797530419 (2026-12-07): all jobs passed; the draft had the NSIS installer, the .deb, the .rpm and the macOS updater archive, each with a `.sig`, the universal .dmg, `latest.json` and `SHA256SUMS.txt`. Checked locally: `sha256sum --check` passes, all four signatures verify against the public key (key ID `534ADD5776746771`), and `latest.json` resolves to the right asset for each of its 11 platforms. The maintainer asked the agent to push the test tags ("o'zing qilib yubora olsang qil", "Sen push qil") and approved the environment for each run;
+  - **the gate output is attached to the pull request:** a comment on pull request #10 with the gate output of each platform of run 47797530419 (all PASS).
+  - The first test tag `v0.0.1-test.1` (run 47519218943) found three problems, all fixed before the second: a race in the draft lookup, signing secrets that did not match the key (set again by the maintainer on 2026-12-07), and a `latest.json` check that expected download URLs instead of tauri-action's API asset URLs. Details in ADR-0014.
+  - Both test releases, tags and branches were deleted on 2026-12-07, and the releases list and the remote refs were read back empty.
+- Also changed: `serde_json` 1.0.154 to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, which `cargo deny` began to report during the task.
+- `pnpm check` locally: PASS for all ten steps. `pnpm check:int`: NOT RUN, no database work. Dry runs on the pull request: green on all three platforms.
+- Not verified: installing or starting the Linux and macOS packages (KI-15); in-app updates (T1.9, Checkpoint C); code signing (KI-14).
+- CHANGELOG: the installers. Known issues: KI-2 updated; KI-14, KI-15, KI-16 and KI-17 added.
+- Files: `.github/workflows/release.yml`, `.github/actions/bundle/action.yml`, `scripts/` (release, assets and gate scripts and tests, `changelog-gate.mjs`), `apps/desktop/src-tauri/tauri.conf.json` and `Cargo.toml`, `crates/storage/Cargo.toml`, `Cargo.lock`, `NOTICE`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/runtime-deps.md`, `docs/adr/0014-release-pipeline.md` (new), ADR-0001, ADR-0002, ADR-0003, `docs/ARCHITECTURE.md`, this file.
+
 ### T1.7 — CI — 2026-12-05
 - Branch `ci/T1.7-ci`, pull request #8, squash-merged; the first pull request checked by CI.
 - The maintainer started the task ("Ha, boshla"). Answers in a question dialog, recorded in ADR-0013:
@@ -74,7 +95,7 @@
     - run 47489362401 failed: "Checked 1 commits from eda8b8b to 2a375d6. FAIL changelog: no entry under [Unreleased] in CHANGELOG.md…", exit code 1;
     - with the label `skip-changelog` added, run 47489496409 passed: "the pull request has the label skip-changelog";
     - its `CI` run was cancelled when the pull request was closed (not needed for the test);
-  - **a green run on `main`:** the `CI` run for the squash-merge commit on `main` starts only after this entry is merged, so its result is recorded in the next change to this file (see "Now"). Before the merge, both platforms were green on the pull request (below);
+  - **a green run on `main`:** run 47490538219 of `CI`, the push of the squash-merge commit c8ba522: `check (windows-latest)` passed in 8 minutes 43 seconds and `check (ubuntu-22.04)` in 6 minutes 9 seconds (read once after the merge, recorded in T1.8). Before the merge, both platforms were green on the pull request (below);
   - the three checks are required by the ruleset `main` since 2026-12-05 06:37 UTC, added through `gh` after both platforms were green and read back from `rules/branches/main`: `check (windows-latest)`, `check (ubuntu-22.04)`, `changelog`, each accepted from the GitHub Actions app only, without the "up to date" requirement.
 - Also checked:
   - the gate script on real history: pull request #6 fails, #7 (trailer) passes, the T1.5 fix commit (an entry) passes, #6 with the label passes;

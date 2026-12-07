@@ -47,7 +47,9 @@ Run `pnpm install` once in the repository root. Then these commands are availabl
 | `pnpm ipc:bindings` | Writes the TypeScript bindings of the Rust commands to `apps/desktop/src/ipc/bindings.ts`. Run it after changing a command or a type it uses, and commit the file; `pnpm check` fails while it is out of date. |
 | `pnpm check:int` | Integration tests against database containers (requires Docker). Not available yet. |
 | `pnpm tauri dev` | Runs the app in development mode |
-| `pnpm tauri build` | Builds the release binary. Installers are not configured yet. |
+| `pnpm tauri build --no-sign` | Builds the release binary and the installers for your platform. `--no-sign` skips the updater signatures, whose key only the release pipeline has. |
+| `pnpm tauri build --no-bundle` | Builds only the release binary |
+| `node scripts/runtime-deps.mjs` | Checks the release binary's dynamic libraries against [docs/runtime-deps.md](docs/runtime-deps.md) |
 
 The app turns off the webview's browser shortcuts, including F12 (ADR-0010). In `pnpm tauri dev`, open the developer tools with Shift + right-click and "Inspect".
 
@@ -63,7 +65,7 @@ On Linux (Ubuntu 22.04 or later), also install the WebKitGTK headers that Tauri 
    - for a change with no user-visible effect, add the trailer `Changelog: skip` to the commit message (the pull request label is `skip-changelog`).
 5. Add an entry to `KNOWN_ISSUES.md` for every limitation or untested case your change introduces.
 6. Make sure `pnpm check` passes, and `pnpm check:int` too if your change touches database code. Then open a pull request.
-7. CI runs on every pull request (ADR-0013): `pnpm check` on Windows and on Linux (`check (windows-latest)`, `check (ubuntu-22.04)`), and the changelog check from step 4 (`changelog`). All three must pass before a pull request can be merged; pull requests are squash-merged.
+7. CI runs on every pull request (ADR-0013): `pnpm check` on Windows and on Linux (`check (windows-latest)`, `check (ubuntu-22.04)`), and the changelog check from step 4 (`changelog`). All three must pass before a pull request can be merged; pull requests are squash-merged. A pull request that changes the build or the release pipeline also gets a dry run of the release builds on Windows, Linux and macOS (`dry run (…)`, ADR-0014). It is not required, but reviewers expect it to pass.
 
 Never make checks pass by deleting, skipping or weakening tests, or by loosening lint rules.
 

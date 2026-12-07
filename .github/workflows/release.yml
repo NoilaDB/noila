@@ -1,0 +1,224 @@
+# The release pipeline (MASTER.md §9.3, ADR-0014).
+# - A `v*` tag, pushed by the maintainer: checks the version and the tag, creates a DRAFT release with the notes
+#   from CHANGELOG.md, builds and signs the installers on Windows, Linux and macOS in the protected environment
+#   `release`, checks each binary's runtime dependencies, then checks latest.json and attaches SHA256SUMS.txt.
+#   The maintainer tests the draft and publishes it.
+# - A pull request that changes the pipeline or the build: the same builds as a dry run, without signing, without a
+#   release and without secrets; the installers are kept as workflow artifacts. The Linux dry run also builds the
+#   AppImage, which releases do not ship (the maintainer's decision, ADR-0014), to report what it would carry.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/actions/bundle/**
+      - scripts/release-info.mjs
+      - scripts/release-assets.mjs
+      - scripts/runtime-deps.mjs
+      - scripts/lib/changelog-gate.mjs
+      - scripts/lib/release-info.mjs
+      - scripts/lib/runtime-deps.mjs
+      - docs/runtime-deps.md
+      - apps/desktop/src-tauri/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  draft:
+    name: draft release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release-id: ${{ steps.release.outputs.id }}
+      tag: ${{ steps.info.outputs.tag }}
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Check the version and the tag
+        id: info
+        run: node scripts/release-info.mjs --tag "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md"
+
+      - name: Create the draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.info.outputs.tag }}
+          VERSION: ${{ steps.info.outputs.version }}
+          PRERELEASE: ${{ steps.info.outputs.prerelease }}
+        run: |
+          # A re-run finds the draft of its first attempt; a published release for the tag stops the run.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"")
+          if [ -n "$existing" ]; then
+            read -r id draft <<<"$existing"
+            if [ "$draft" != "true" ]; then
+              echo "::error::A published release already exists for $TAG."
+              exit 1
+            fi
+            echo "Reusing draft release $id for $TAG."
+          else
+            # The ID comes from the create response: the release list may not show a new draft yet.
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent
+            id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f name="Noila $VERSION" -F body=@"$RUNNER_TEMP/notes.md" \
+              -F draft=true -F prerelease="$PRERELEASE" --jq .id)
+            echo "Created draft release $id for $TAG."
+          fi
+          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+            echo "::error::No draft release found for $TAG."
+            exit 1
+          fi
+          echo "id=$id" >>"$GITHUB_OUTPUT"
+
+  bundle:
+    name: bundle (${{ matrix.os }})
+    needs: draft
+    if: github.event_name == 'push'
+    environment: release
+    permissions:
+      contents: write
+    strategy: &platforms
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: ubuntu-22.04
+            dry-run-args: --bundles deb,rpm,appimage
+          - os: macos-latest
+            tauri-args: --target universal-apple-darwin
+            rust-targets: aarch64-apple-darwin x86_64-apple-darwin
+            binary-target: universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, sign and upload the installers
+        uses: ./.github/actions/bundle
+        with:
+          tauri-args: ${{ matrix.tauri-args }}
+          rust-targets: ${{ matrix.rust-targets }}
+          binary-target: ${{ matrix.binary-target }}
+          release-id: ${{ needs.draft.outputs.release-id }}
+          tag: ${{ needs.draft.outputs.tag }}
+          github-token: ${{ github.token }}
+          signing-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  checksums:
+    name: checksums
+    needs: [draft, bundle]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Download the draft's assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.draft.outputs.release-id }}
+        run: |
+          mkdir "$RUNNER_TEMP/assets"
+          # The list maps the asset IDs in latest.json to file names; it stays outside the checksummed folder.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" \
+            --jq '.[] | "\(.id)\t\(.name)"' >"$RUNNER_TEMP/asset-list.tsv"
+          while IFS=$'\t' read -r asset_id name; do
+            if [ "$name" = "SHA256SUMS.txt" ]; then
+              continue
+            fi
+            curl --fail --silent --show-error --location \
+              --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/octet-stream" \
+              --output "$RUNNER_TEMP/assets/$name" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          done <"$RUNNER_TEMP/asset-list.tsv"
+
+      - name: Check latest.json and write the checksums
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: >-
+          node scripts/release-assets.mjs "$RUNNER_TEMP/assets" --asset-list "$RUNNER_TEMP/asset-list.tsv"
+          --version "$VERSION" --tag "$TAG" --repository "$GITHUB_REPOSITORY"
+
+      - name: Attach SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.draft.outputs.release-id }}
+        run: |
+          # A re-run replaces the list of its first attempt.
+          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" \
+            --jq '.[] | select(.name == "SHA256SUMS.txt") | .id')
+          if [ -n "$old" ]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"
+          fi
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" --header "Content-Type: text/plain" \
+            --data-binary "@$RUNNER_TEMP/assets/SHA256SUMS.txt" \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=SHA256SUMS.txt" \
+            >/dev/null
+          echo "SHA256SUMS.txt attached to release $RELEASE_ID."
+
+  dry-run:
+    name: dry run (${{ matrix.os }})
+    if: github.event_name == 'pull_request'
+    strategy: *platforms
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        run: node scripts/release-info.mjs
+
+      - name: Build the installers without signing
+        uses: ./.github/actions/bundle
+        with:
+          tauri-args: --no-sign ${{ matrix.tauri-args }} ${{ matrix.dry-run-args }}
+          rust-targets: ${{ matrix.rust-targets }}
+          binary-target: ${{ matrix.binary-target }}
+          github-token: ${{ github.token }}
+          upload-workflow-artifacts: "true"

@@ -148,7 +148,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `rusqlite` (crate, `bundled` only) | 0.43.0 | T1.4 (ADR-0011) |
 | `thiserror` (crate) | 2.0.21 | T1.4 |
 | `serde` (crate) | 1.0.229 | T1.4 |
-| `serde_json` (crate) | 1.0.154 | T1.4 |
+| `serde_json` (crate) | 1.0.157 | T1.4; 1.0.157 in T1.8 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 |
 | `tempfile` (crate, tests only) | 3.27.0 | T1.4 |
 | `tauri-plugin-log` (crate) | 2.10.2 | T1.5 (ADR-0012) |
 | `tracing` (crate, features `std` and `log` only) | 0.1.44 | T1.5 (ADR-0012) |
@@ -161,6 +161,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `actions/checkout` (GitHub Action, pinned by commit `3d3c42e5aac5ba805825da76410c181273ba90b1`) | 7.0.1 | T1.7 (ADR-0013) |
 | `actions/setup-node` (GitHub Action, pinned by commit `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`) | 7.2.0 | T1.7 (ADR-0013) |
 | `Swatinem/rust-cache` (GitHub Action, pinned by commit `d1527c8f67ef9af357290475d4af4b0fab8f12e0`) | 2.9.3 | T1.7 (ADR-0013) |
+| `tauri-apps/tauri-action` (GitHub Action, pinned by commit `1deb371b0cd8bd54025b384f1cd735e725c4060f`) | 1.0.0 (`action-v1.0.0`) | T1.8 (ADR-0014) |
 
 ## Consequences
 
