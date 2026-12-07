@@ -2,20 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-07 (T1.10, pre-alpha).
+Last reviewed: 2026-12-07 (release of v0.1.0, pre-alpha).
 
 ## Open
 
-### KI-1: The application has no features yet
-- Area: whole product
-- Since: 2026-12-04 (updated in T1.1, T1.3 and T1.10)
-- Detail: Since T1.3 the window shows its layout (sidebar, workspace, AI panel, status bar) with empty states, themes and remembered window and panel sizes, but no database features. Since T1.8 each release gets installers, and since T1.9 the app updates itself; no release has been published yet.
-- Closed by: the first release (v0.1.0), which replaces this entry with its own list of tested and untested platforms.
-
-### KI-2: No platform or database server version has been tested
+### KI-2: Only Windows 11 is tested, on one machine, and no database server
 - Area: platforms and servers
-- Since: 2026-12-04
-- Detail: Untested: Windows 11, Windows 10, Linux (Ubuntu, Fedora), macOS; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17. Development builds have run only on the maintainer's Windows 11 machine (T1.1). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); none of them has been installed yet (KI-15).
+- Since: 2026-12-04 (updated for v0.1.0)
+- Detail: Before it is published, v0.1.0 is tested on one machine, the maintainer's Windows 11 PC, with the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C). Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1.0 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
