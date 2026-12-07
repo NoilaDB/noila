@@ -2,7 +2,7 @@
 
 Open-source desktop database client with a safe, multi-provider AI assistant. Works with MySQL and MariaDB; PostgreSQL next.
 
-**Status: pre-alpha.** Noila is in its bootstrap phase. This repository contains the specification and project documents, but no application yet, and there is nothing to download.
+**Status: pre-alpha.** Version 0.1 is the application shell: the window, themes, logging, the release pipeline and signed in-app updates. It has no database features yet. The first release, v0.1.0, is being prepared; until it is published, there is nothing to download.
 
 ## What Noila is built to be
 
@@ -21,6 +21,54 @@ Open-source desktop database client with a safe, multi-provider AI assistant. Wo
 
   The app works fully without any AI provider.
 - **No telemetry.** The app connects only to the databases and AI endpoints you configure, and to GitHub to check for updates.
+
+## Install
+
+Download the installer for your system from the [latest release](https://github.com/noiladb/noila/releases/latest). Each release lists the SHA-256 checksum of every file in `SHA256SUMS.txt`. Nothing else needs to be installed.
+
+### Windows
+
+Run `Noila_<version>_x64-setup.exe`. It installs Noila for your user account only, so it asks for no administrator rights, and it installs Microsoft's WebView2 Runtime if your PC does not have it (Windows 11 has it). Windows 11 is the first supported system; Windows 10 is not tested yet.
+
+**"Windows protected your PC."** The installer is not code-signed yet ([KNOWN_ISSUES.md](KNOWN_ISSUES.md), KI-14; [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)), so Microsoft Defender SmartScreen does not know its publisher and stops it the first time. To run it:
+1. Click "More info". The publisher shows as "Unknown publisher".
+2. Click "Run anyway".
+
+Your browser may also warn that the file is not commonly downloaded; choose to keep it. To check that the file is the one the release built, compare its checksum with the line for it in `SHA256SUMS.txt`, in PowerShell:
+
+```powershell
+(Get-FileHash .\Noila_<version>_x64-setup.exe -Algorithm SHA256).Hash.ToLower()
+```
+
+### Linux (experimental)
+
+There are two packages, for distributions that provide WebKitGTK 4.1 and GTK 3, such as Ubuntu 22.04 and later, Debian 12 and later, and Fedora:
+- Debian and Ubuntu: `sudo apt install ./Noila_<version>_amd64.deb`
+- Fedora and other RPM distributions: `sudo dnf install ./Noila-<version>-1.x86_64.rpm`
+
+Neither package has been installed on a real system yet (KI-15). There is no AppImage (KI-16).
+
+### macOS (experimental)
+
+Open `Noila_<version>_universal.dmg`, which runs on Apple silicon and Intel Macs, and drag Noila to Applications. The app is not signed with an Apple Developer ID, so macOS blocks it the first time. To open it:
+1. In the message that Apple could not verify Noila, click "Done".
+2. Open System Settings, Privacy & Security, click "Open Anyway" next to the message about Noila, and confirm.
+
+If macOS says that the app is damaged, remove the download's quarantine flag in Terminal, but only for a file whose checksum you have checked: `xattr -dr com.apple.quarantine /Applications/Noila.app`. The macOS build has not been tested yet (KI-15).
+
+### Updates
+
+Noila checks GitHub for a new version 10 seconds after it starts and once a day while it runs. When one exists, an "Update available" button appears in the status bar. The update dialog shows the version, the date and the release notes, and nothing is downloaded until you click "Install and restart". Updates are signed: Noila installs only a package whose signature matches its public key.
+
+To stop the automatic checks, clear "Check for updates automatically" in the help menu (the question mark in the status bar); "Check for updates…" stays available. The check is the only connection Noila makes on its own. It sends no data about you or your databases; GitHub sees the request for the update file and your IP address.
+
+In-app updates are new in v0.1; the update from v0.1.0 to v0.1.1 is their first real test (KI-18). On Linux, installing an update asks for an administrator password.
+
+### Uninstall
+
+- Windows: Settings, Apps, Installed apps, Noila, Uninstall. The uninstaller offers to delete the application data as well (settings, logs and, in later versions, saved connections).
+- Linux: remove the Noila package with your package manager.
+- macOS: move Noila from Applications to the Trash.
 
 ## Roadmap
 

@@ -129,3 +129,10 @@ ADR-0015 implements the behavior in the app. What it adds to this ADR:
 - `requireSignedVersion` is on: each signature must name the version it was made for, which the Tauri CLI 2.13 writes into the trusted comment.
 - The release notes reach `latest.json`: the draft job passes the `CHANGELOG.md` section to tauri-action, and the `checksums` job fails if `notes` is empty or different.
 - **Linux:** the updater plugin installs .deb packages with `dpkg -i` and .rpm packages with `rpm -U`, through `pkexec`, then a password prompt from `zenity` or `kdialog` piped to `sudo`, then `sudo` (read in its source). So .deb and .rpm installs can update themselves, as long as one of those tools is present. Not tested on Linux yet (KI-15).
+
+## Update in T1.10 (2026-12-07)
+
+ADR-0016 implements step 1 of the release pipeline and the documents this ADR left for T1.10:
+- `pnpm release:prepare <version>` sets the version in `Cargo.toml`, the workspace packages of `Cargo.lock`, `tauri.conf.json` and both `package.json` files, moves `[Unreleased]` under the version with the date, and appends the open entries of `KNOWN_ISSUES.md`. It does not commit; the agent commits the result as `chore(release): vX.Y.Z`.
+- `docs/manual-tests/v0.1.md` is the script for Checkpoint C, including the check that a draft release is not offered as an update.
+- `README.md` has the install section with the SmartScreen and Gatekeeper steps, and `CODE_SIGNING_POLICY.md` exists, ready for a SignPath Foundation application; nothing is code-signed yet (KI-14).

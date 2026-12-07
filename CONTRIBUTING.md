@@ -50,6 +50,7 @@ Run `pnpm install` once in the repository root. Then these commands are availabl
 | `pnpm tauri build --no-sign` | Builds the release binary and the installers for your platform. `--no-sign` skips the updater signatures, whose key only the release pipeline has. |
 | `pnpm tauri build --no-bundle` | Builds only the release binary |
 | `node scripts/runtime-deps.mjs` | Checks the release binary's dynamic libraries against [docs/runtime-deps.md](docs/runtime-deps.md) |
+| `pnpm release:prepare <version>` | For maintainers: prepares a release on a clean branch (versions, `CHANGELOG.md`, known issues). It does not commit; see [ADR-0016](docs/adr/0016-phase-close.md). |
 
 The app turns off the webview's browser shortcuts, including F12 (ADR-0010). In `pnpm tauri dev`, open the developer tools with Shift + right-click and "Inspect".
 

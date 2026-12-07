@@ -2,14 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-07 (T1.9, pre-alpha).
+Last reviewed: 2026-12-07 (T1.10, pre-alpha).
 
 ## Open
 
 ### KI-1: The application has no features yet
 - Area: whole product
-- Since: 2026-12-04 (updated in T1.1 and T1.3)
-- Detail: Since T1.3 the window shows its layout (sidebar, workspace, AI panel, status bar) with empty states, themes and remembered window and panel sizes, but no database features. It runs only from source with `pnpm tauri dev`; there is no installer (T1.8) and no release.
+- Since: 2026-12-04 (updated in T1.1, T1.3 and T1.10)
+- Detail: Since T1.3 the window shows its layout (sidebar, workspace, AI panel, status bar) with empty states, themes and remembered window and panel sizes, but no database features. Since T1.8 each release gets installers, and since T1.9 the app updates itself; no release has been published yet.
 - Closed by: the first release (v0.1.0), which replaces this entry with its own list of tested and untested platforms.
 
 ### KI-2: No platform or database server version has been tested
@@ -46,7 +46,7 @@ Last reviewed: 2026-12-07 (T1.9, pre-alpha).
 - Area: UI (webview)
 - Since: 2026-12-04 (T1.3)
 - Detail: Unit tests cover all the handlers in `src/native-feel.ts`. In the running app on Windows, only these were checked: no context menu on chrome, no reload on F5, Ctrl+R and Ctrl+Shift+R, no zoom on Ctrl+= and Ctrl + wheel, all in the dev build. Not checked in the running app: Alt + Left and Right, the mouse's back and forward buttons, touchpad pinch zoom, dropping a file on the window, Shift + right-click "Inspect" in dev builds, and any rule in the release build.
-- Closed by: the maintainer's visual check of T1.3 (list in `docs/PROGRESS.md`), or the WebDriver smoke test of T4.8.
+- Closed by: the maintainer's visual check, now steps 3.4 and 3.5 of `docs/manual-tests/v0.1.md` (Checkpoint C), or the WebDriver smoke test of T4.8.
 
 ### KI-9: If the app database cannot be opened, the app exits without a message
 - Area: start-up
@@ -76,7 +76,7 @@ Last reviewed: 2026-12-07 (T1.9, pre-alpha).
 - Area: distribution
 - Since: 2026-12-05 (T1.8)
 - Detail: The Windows installer and the macOS app carry no Authenticode or Apple Developer ID signature. Windows SmartScreen warns before the installer runs, and macOS Gatekeeper blocks the app until the user allows it. The updater signatures are separate: they cover the update files, not the installers (ADR-0003, ADR-0014).
-- Closed by: code signing, once the maintainer provides credentials (a SignPath Foundation application for Windows; `CODE_SIGNING_POLICY.md` and the README steps past the warnings come in T1.10).
+- Closed by: code signing, once the maintainer provides credentials. Since T1.10, `README.md` explains the steps past the warnings, and `CODE_SIGNING_POLICY.md` is ready for a SignPath Foundation application, with the points still missing (ADR-0016).
 
 ### KI-15: The Linux and macOS installers are not tested
 - Area: distribution
@@ -100,4 +100,4 @@ Last reviewed: 2026-12-07 (T1.9, pre-alpha).
 - Area: updater
 - Since: 2026-12-07 (T1.9)
 - Detail: The updater is complete (ADR-0015), and unit tests cover the version rule and the refusal of bad signatures through the plugin, but no update has been installed on any platform: no release exists yet. In a release build on Windows only the automatic check ran (it reached GitHub and logged that no release exists); the help-menu items, the update dialog, the "Update available" button and opening a link from the release notes were not checked in the running app. The release notes in `latest.json` are first produced by the next release run. Until the first release is published, each start of the app logs an `UPDATE_CHECK_FAILED` error. Downloads go through GitHub's API, which allows 60 unauthenticated requests per hour per IP address, so many users behind one address could have to try again later.
-- Closed by: Checkpoint C (install v0.1.0, publish v0.1.1, update in the app on Windows).
+- Closed by: Checkpoint C (install v0.1.0, publish v0.1.1, update in the app on Windows), steps 3.6 to 6.6 of `docs/manual-tests/v0.1.md`.

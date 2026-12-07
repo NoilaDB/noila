@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "ipc:bindings": "cargo test -p noila --locked -- --ignored --exact ipc::tests::export_bindings",
     "lint": "eslint --max-warnings 0 .",
+    "release:prepare": "node scripts/release-prepare.mjs",
     "test": "vitest run",
     "tauri": "pnpm --filter @noila/desktop tauri"
   },
