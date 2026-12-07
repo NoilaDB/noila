@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-05 (T1.8, pre-alpha).
+Last reviewed: 2026-12-07 (T1.8, pre-alpha).
 
 ## Open
 
