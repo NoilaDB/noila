@@ -11,7 +11,7 @@ A library that is not listed fails the release. Adding one needs a reason in its
 
 ## Windows
 
-Checked on Windows 11 with MSVC 14.51 (T1.8). All of these ship with Windows 10 and Windows 11.
+Checked on Windows 11 with MSVC 14.51 (T1.8; T1.9 added `ws2_32.dll`, `crypt32.dll` and `bcrypt.dll` for the updater's HTTPS client, ADR-0015). All of these ship with Windows 10 and Windows 11.
 
 The Visual C++ runtime (`vcruntime`) is linked statically, so there is no `VCRUNTIME140.dll` (`build.windows.staticVCRuntime`, ADR-0006). The Universal C Runtime is linked dynamically through its `api-ms-win-crt-*` API sets; it is part of Windows 10 and later. The WebView2 loader is linked statically, so there is no `WebView2Loader.dll`; the WebView2 Runtime itself is part of Windows 11, and the installer embeds Microsoft's bootstrapper for machines without it.
 
@@ -21,6 +21,9 @@ The Visual C++ runtime (`vcruntime`) is linked statically, so there is no `VCRUN
 | `ntdll.dll` | Windows | Native system functions used by the Rust standard library |
 | `api-ms-win-core-synch-l1-2-0.dll` | Windows | Wait functions (`WaitOnAddress`) used by the Rust standard library |
 | `bcryptprimitives.dll` | Windows | The system random number generator used by the Rust standard library |
+| `bcrypt.dll` | Windows | The system random number generator (`BCryptGenRandom`) used by `ring` through getrandom 0.2, for TLS |
+| `ws2_32.dll` | Windows | Network sockets (Winsock), used by tokio and socket2 for the updater's HTTPS connections |
+| `crypt32.dll` | Windows | The Windows certificate store and chain verification, used by rustls-platform-verifier to check TLS certificates |
 | `advapi32.dll` | Windows | Registry and security functions |
 | `user32.dll` | Windows | Windows, messages and input |
 | `gdi32.dll` | Windows | Drawing and icons |
@@ -69,7 +72,7 @@ These are the platform webview and the libraries of the desktop that it needs: g
 
 ## macOS
 
-Checked on `macos-latest` with the universal binary, both architectures (T1.8). All of these are part of macOS; WKWebView is the platform webview.
+Checked on `macos-latest` with the universal binary, both architectures (T1.8; T1.9 added the Security and SystemConfiguration frameworks for the updater's HTTPS client, ADR-0015). All of these are part of macOS; WKWebView is the platform webview.
 
 | Library | Provided by | Used for |
 |---|---|---|
@@ -87,3 +90,5 @@ Checked on `macos-latest` with the universal binary, both architectures (T1.8). 
 | `/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices` | macOS | Window server and accessibility functions |
 | `/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices` | macOS | File system and launch services |
 | `/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon` | macOS | Keyboard layout functions |
+| `/System/Library/Frameworks/Security.framework/Versions/A/Security` | macOS | The system's trusted certificates and chain verification, used by rustls-platform-verifier to check TLS certificates |
+| `/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration` | macOS | The system proxy settings, read by reqwest's `system-proxy` feature for update requests |

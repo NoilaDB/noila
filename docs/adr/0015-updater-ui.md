@@ -76,6 +76,7 @@ The plugin is tauri-plugin-updater 2.14.1 with its default features (`rustls-tls
 
 - Every release must be signed by a Tauri CLI that records the version. The release pipeline uses the CLI from the lockfile, which does.
 - The plugin's minor releases may change reqwest, which `configure` uses for the timeouts; the plugin is pinned exactly.
+- The binary now asks for more system libraries, all part of the operating system (R5): on Windows `ws2_32.dll` (sockets), `crypt32.dll` (certificate verification by rustls-platform-verifier) and `bcrypt.dll` (`ring`'s random numbers through getrandom 0.2); on macOS the Security and SystemConfiguration frameworks (certificate verification, and the system proxy settings of reqwest's `system-proxy` feature). They are listed in `docs/runtime-deps.md`. The first dry run of this change failed the runtime-dependency gate on Windows, which is how they were found; the macOS rows come from the crates' link attributes and are confirmed by the dry run.
 - A user who turns the automatic check off still sees no reminder; the manual check is always in the help menu.
 - `open_external_link` lets the webview open any https URL in the browser. That is the minimum §7.6 needs; it cannot run programs or open files.
 - The update dialog and the status-bar indicator are in English only until T10.3.
