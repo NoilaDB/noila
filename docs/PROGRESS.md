@@ -3,10 +3,10 @@
 ## Now
 - Phase: 1 — v0.1 Foundation
 - Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Steps 1.1 to 3.8 passed (entry "Checkpoint C, part 1" under Done). Step 5.1, the agent's, in two pull requests:
-  - `feat: open the release notes from the help menu`, from branch `feat/release-notes-menu`: the small user-visible change of 0.1.1, chosen by the maintainer on 2026-12-08. "Release notes" in the help menu opens `https://github.com/noiladb/noila/releases` through the existing `open_external_link` command (https only, ADR-0015); two component tests; its changelog entry has the https link that step 6.3 needs. The same pull request records steps 1.1 to 3.8, closes KI-8 and updates KI-2 and KI-18;
-  - then `chore(release): v0.1.1`, from branch `chore/release-v0.1.1`: KI-2 says how v0.1.1 is tested (the in-app update, steps 6.1 to 6.6); `pnpm release:prepare 0.1.1` sets version 0.1.1 in all six places and moves `[Unreleased]` under `## [0.1.1] - 2026-12-08` with the known issues.
+  - `feat: open the release notes from the help menu`, pull request #14, squash-merged as `a85b042`: the small user-visible change of 0.1.1, chosen by the maintainer on 2026-12-08. "Release notes" in the help menu opens `https://github.com/noiladb/noila/releases` through the existing `open_external_link` command (https only, ADR-0015); two component tests; its changelog entry has the https link that step 6.3 needs. The same pull request records steps 1.1 to 3.8, closes KI-8 and updates KI-2 and KI-18;
+  - then `chore(release): v0.1.1`, pull request #15, from branch `chore/release-v0.1.1`: KI-2 says how v0.1.1 is tested (the in-app update, steps 6.1 to 6.6); KI-18 drops the sentence about the log before the first release; `pnpm release:prepare 0.1.1` sets version 0.1.1 in all six places and moves `[Unreleased]` under `## [0.1.1] - 2026-12-08` with the known issues.
 - Status: all Phase 1 tasks are done; v0.1.0 is a tested draft, not published yet.
-- Next action: the maintainer publishes v0.1.0 (steps 4.1 and 4.2). After both pull requests are merged, the maintainer tags `v0.1.1` (step 5.2; the agent pushes a tag only at the maintainer's request) and runs steps 5.3 to 7.1.
+- Next action: the maintainer publishes v0.1.0 (steps 4.1 and 4.2). After #15 is merged, the maintainer tags `v0.1.1` (step 5.2; the agent pushes a tag only at the maintainer's request) and runs steps 5.3 to 7.1.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
