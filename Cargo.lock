@@ -2085,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "noila"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "noila-storage",
  "open",
@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "noila-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rusqlite",
  "serde",
