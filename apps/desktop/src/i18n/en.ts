@@ -33,6 +33,8 @@ export const en = {
     menu: "Help",
     openLogFolder: "Open log folder",
     openLogFolderFailed: "The log folder could not be opened.",
+    releaseNotes: "Release notes",
+    releaseNotesFailed: "The release notes could not be opened.",
   },
   update: {
     check: "Check for updates…",

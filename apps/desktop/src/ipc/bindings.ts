@@ -11,7 +11,10 @@ export const commands = {
 	 *  status bar. Synchronous, so it runs on the main thread; it only starts a process, which is quick.
 	 */
 	openLogFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_log_folder", undefined, options),
-	/**  Opens `url` in the system browser. Called when a link in rendered Markdown is clicked. */
+	/**
+	 *  Opens `url` in the system browser. Called when a link in rendered Markdown is clicked, and by "Release notes"
+	 *  in the help menu.
+	 */
 	openExternalLink: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external_link", { url }, options),
 	/**  Checks the update endpoint. Returns the update if there is one, and keeps it for `install_update`. */
 	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_for_update", undefined, options),

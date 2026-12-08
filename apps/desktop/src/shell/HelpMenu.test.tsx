@@ -57,6 +57,46 @@ describe("HelpMenu", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("opens the releases page through the open_external_link command", async () => {
+    invoke.mockResolvedValue(undefined);
+    render(<HelpMenu />);
+
+    await openMenu();
+    const item = screen.getByRole("menuitem", { name: "Release notes" });
+    expect(item.getAttribute("title")).toBe("https://github.com/noiladb/noila/releases");
+    await act(async () => {
+      fireEvent.click(item);
+      await Promise.resolve();
+    });
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith(
+      "open_external_link",
+      { url: "https://github.com/noiladb/noila/releases" },
+      undefined,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("shows a message when the releases page cannot be opened, until the menu opens again", async () => {
+    invoke.mockRejectedValue({
+      code: "LINK_OPEN_FAILED",
+      message: "The link could not be opened.",
+      detail: "no default browser",
+    });
+    render(<HelpMenu />);
+
+    await choose("Release notes");
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("The release notes could not be opened.");
+    expect(alert.getAttribute("title")).toBe("no default browser");
+
+    await openMenu();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("checks for updates in the update dialog", async () => {
     invoke.mockResolvedValue(null);
     render(<HelpMenu />);
