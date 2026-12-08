@@ -2,14 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-08 (Checkpoint C: v0.1.0 tested; KI-8 closed).
+Last reviewed: 2026-12-08 (release of v0.1.1, pre-alpha).
 
 ## Open
 
 ### KI-2: Only Windows 11 is tested, on one machine, and no database server
 - Area: platforms and servers
-- Since: 2026-12-04 (updated for v0.1.0)
-- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1.0 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
+- Since: 2026-12-04 (updated for v0.1.0 and v0.1.1)
+- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. v0.1.1 is tested on the same PC through the in-app update from v0.1.0, after it is published (steps 6.1 to 6.6). Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
