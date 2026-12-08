@@ -2,14 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-07 (release of v0.1.0, pre-alpha).
+Last reviewed: 2026-12-08 (Checkpoint C: v0.1.0 tested; KI-8 closed).
 
 ## Open
 
 ### KI-2: Only Windows 11 is tested, on one machine, and no database server
 - Area: platforms and servers
 - Since: 2026-12-04 (updated for v0.1.0)
-- Detail: Before it is published, v0.1.0 is tested on one machine, the maintainer's Windows 11 PC, with the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C). Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1.0 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
+- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1.0 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
@@ -35,12 +35,6 @@ Last reviewed: 2026-12-07 (release of v0.1.0, pre-alpha).
 - Since: 2026-12-04 (T1.2)
 - Detail: TypeScript 7.0.2 is the latest release, but `typescript-eslint` 8.74.0 supports only TypeScript below 6.1.0, so the workspace uses TypeScript 6.0.3 (ADR-0009).
 - Closed by: a move to TypeScript 7 once a stable `typescript-eslint` release supports it (needs an ADR).
-
-### KI-8: Some native-feel rules were not checked in the running app
-- Area: UI (webview)
-- Since: 2026-12-04 (T1.3)
-- Detail: Unit tests cover all the handlers in `src/native-feel.ts`. In the running app on Windows, only these were checked: no context menu on chrome, no reload on F5, Ctrl+R and Ctrl+Shift+R, no zoom on Ctrl+= and Ctrl + wheel, all in the dev build. Not checked in the running app: Alt + Left and Right, the mouse's back and forward buttons, touchpad pinch zoom, dropping a file on the window, Shift + right-click "Inspect" in dev builds, and any rule in the release build.
-- Closed by: the maintainer's visual check, now steps 3.4 and 3.5 of `docs/manual-tests/v0.1.md` (Checkpoint C), or the WebDriver smoke test of T4.8.
 
 ### KI-9: If the app database cannot be opened, the app exits without a message
 - Area: start-up
@@ -93,5 +87,5 @@ Last reviewed: 2026-12-07 (release of v0.1.0, pre-alpha).
 ### KI-18: Installing an in-app update is not tested yet
 - Area: updater
 - Since: 2026-12-07 (T1.9)
-- Detail: The updater is complete (ADR-0015), and unit tests cover the version rule and the refusal of bad signatures through the plugin, but no update has been installed on any platform: no release exists yet. In a release build on Windows only the automatic check ran (it reached GitHub and logged that no release exists); the help-menu items, the update dialog, the "Update available" button and opening a link from the release notes were not checked in the running app. The release notes in `latest.json` are first produced by the next release run. Until the first release is published, each start of the app logs an `UPDATE_CHECK_FAILED` error. Downloads go through GitHub's API, which allows 60 unauthenticated requests per hour per IP address, so many users behind one address could have to try again later.
-- Closed by: Checkpoint C (install v0.1.0, publish v0.1.1, update in the app on Windows), steps 3.6 to 6.6 of `docs/manual-tests/v0.1.md`.
+- Detail: The updater is complete (ADR-0015), and unit tests cover the version rule and the refusal of bad signatures through the plugin, but no update has been installed on any platform yet. In the installed v0.1.0 on Windows, the maintainer checked the automatic check, its setting and "Check for updates…" while no release was published (steps 3.6 to 3.8 passed on 2026-12-08). Not checked yet: the dialog with an update, the "Update available" button, opening a link from the release notes, and installing. The release run of v0.1.0 wrote its notes into `latest.json`, equal to the `CHANGELOG.md` section. Until the first release is published, each start of the app logs an `UPDATE_CHECK_FAILED` error. Downloads go through GitHub's API, which allows 60 unauthenticated requests per hour per IP address, so many users behind one address could have to try again later.
+- Closed by: Checkpoint C (install v0.1.0, publish v0.1.1, update in the app on Windows), steps 4.2 to 6.6 of `docs/manual-tests/v0.1.md`.

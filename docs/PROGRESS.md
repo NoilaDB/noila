@@ -2,13 +2,11 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Step 1.1, the agent's: the pull request `chore(release): v0.1.0` (#13), from branch `chore/release-v0.1.0`:
-  - `KNOWN_ISSUES.md`: KI-1 closed (removed) by this release, as its entry said; KI-2 retitled and updated for v0.1.0 (tested on the maintainer's Windows 11 PC before publishing; the rest untested);
-  - `CHANGELOG.md`: the sentence "No release has been published yet." removed, and the note on in-app updates reworded for the release notes;
-  - `README.md`: the status line names v0.1.0 as the first release;
-  - `pnpm release:prepare 0.1.0`: version 0.1.0 in all six places, the `[Unreleased]` section moved under `## [0.1.0] - 2026-12-07` with the known issues.
-- Status: all Phase 1 tasks are done; no release has been published yet.
-- Next action: after the pull request is merged, the maintainer runs steps 2.1 to 4.2 of `docs/manual-tests/v0.1.md` (tag `v0.1.0`, approve the `release` environment, test the draft, publish) and reports the results; the agent records them below and prepares v0.1.1 at step 5.1.
+- Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Steps 1.1 to 3.8 passed (entry "Checkpoint C, part 1" under Done). Step 5.1, the agent's, in two pull requests:
+  - `feat: open the release notes from the help menu`, from branch `feat/release-notes-menu`: the small user-visible change of 0.1.1, chosen by the maintainer on 2026-12-08. "Release notes" in the help menu opens `https://github.com/noiladb/noila/releases` through the existing `open_external_link` command (https only, ADR-0015); two component tests; its changelog entry has the https link that step 6.3 needs. The same pull request records steps 1.1 to 3.8, closes KI-8 and updates KI-2 and KI-18;
+  - then `chore(release): v0.1.1`, with `pnpm release:prepare 0.1.1`.
+- Status: all Phase 1 tasks are done; v0.1.0 is a tested draft, not published yet.
+- Next action: the maintainer publishes v0.1.0 (steps 4.1 and 4.2). After both pull requests are merged, the maintainer tags `v0.1.1` (step 5.2; the agent pushes a tag only at the maintainer's request) and runs steps 5.3 to 7.1.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
@@ -49,12 +47,27 @@
 |---|---|---|---|
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
-| C | pending | | |
+| C | in progress | 2026-12-08 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). The maintainer chose the change for v0.1.1. Publishing, v0.1.1 and the in-app update follow. Details in "Checkpoint C, part 1" under Done. |
 | D | pending | | |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+### Checkpoint C, part 1 — v0.1.0 tagged, built and tested — 2026-12-08
+- Started by the maintainer on 2026-12-07 ("Relizni chiqar"). Script: `docs/manual-tests/v0.1.md`; the results are also in its "Results" table.
+- Step 1.1 (agent): pull request #13, `chore(release): v0.1.0`, squash-merged as `146b392` on 2026-12-07.
+- Steps 2.1 and 2.2: the agent created the annotated tag `v0.1.0` on `146b392` and pushed it on 2026-12-07, at the maintainer's request ("O'zing push qil"), after checking that the local `main` was equal to `origin/main` and that no tag existed. The script gives these steps to the maintainer.
+- Step 2.3: the maintainer approved the `release` environment on 2026-12-08 (about 03:34 UTC). [Run 47879470659](https://github.com/NoilaDB/noila/actions/runs/47879470659): `draft release`, `bundle` on Windows, Linux and macOS, and `checksums` passed; `PASS runtime-deps` in each bundle job; `PASS release assets` in `checksums`.
+- The agent's check of the draft "Noila 0.1.0" ("Draftni tekshir"), on downloads in a scratch folder; nothing was run:
+  - its text is identical to the 0.1.0 section of `CHANGELOG.md` (34 lines), compared with `releaseNotes` from `scripts/lib/release-info.mjs`;
+  - the 11 files of step 2.3; `sha256sum --check SHA256SUMS.txt`: OK for all 10 listed files, none missing or extra;
+  - each `.sig` file and each signature in `latest.json` verified against the public key in `tauri.conf.json` (key ID 534ADD5776746771) with a throwaway script: Ed25519 over the file's BLAKE2b-512 hash, and the global signature over the trusted comment. The script rejected a file with one bit changed. The trusted comment of the macOS signature names `Noila.app.tar.gz`, the bundler's file name before tauri-action renames the upload; the signature itself verifies;
+  - `latest.json`: version 0.1.0; 11 platform entries, including the six required ones; each URL is a REST API URL of an asset of this release (ADR-0014); the notes are equal to the 0.1.0 section.
+- Steps 3.1 to 3.8: passed, as reported by the maintainer on 2026-12-08 ("Sinovlar o'tdi", the tests passed), without notes per step. The optional steps were not reported.
+- Known issues: KI-8 closed (removed) by steps 3.4 and 3.5, the native-feel rules in the release build; the dev-build "Inspect" menu, an optional step, was not reported. KI-2 and KI-18 updated with what was tested.
+- Version 0.1.1: nothing failed, so it gets a small user-visible change. The maintainer chose "Release notes" in the help menu on 2026-12-08, from two options the agent offered (the other was "Report a problem").
+- Not verified yet: publishing (steps 4.1 and 4.2), v0.1.1 and the in-app update (steps 5 and 6), uninstalling (7.1).
+
 ### T1.10 — Phase close — 2026-12-07
 - Branch `docs/T1.10-phase-close`, pull request #12, squash-merged.
 - The maintainer started the task ("T1.10 ni boshla"). No questions were needed; the agent's decisions are in ADR-0016.

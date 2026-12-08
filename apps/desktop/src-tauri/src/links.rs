@@ -7,7 +7,8 @@ use url::Url;
 use crate::error::CommandError;
 use crate::redact::redact;
 
-/// Opens `url` in the system browser. Called when a link in rendered Markdown is clicked.
+/// Opens `url` in the system browser. Called when a link in rendered Markdown is clicked, and by "Release notes"
+/// in the help menu.
 #[tauri::command]
 #[specta::specta]
 pub fn open_external_link(url: String) -> Result<(), CommandError> {

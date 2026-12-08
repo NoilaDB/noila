@@ -8,6 +8,10 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 
 ## [Unreleased]
 
+### Added
+
+- "Release notes" in the help menu (the question mark in the status bar) opens the [releases page](https://github.com/noiladb/noila/releases), with the notes of every version, in your web browser.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
