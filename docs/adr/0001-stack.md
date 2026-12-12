@@ -147,7 +147,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `react-resizable-panels` | 4.27.0 | T1.3 (ADR-0010) |
 | `rusqlite` (crate, `bundled` only) | 0.43.0 | T1.4 (ADR-0011) |
 | `thiserror` (crate) | 2.0.21 | T1.4 |
-| `serde` (crate) | 1.0.229 | T1.4 |
+| `serde` (crate) | 1.0.230 | T1.4; 1.0.230 on 2026-12-12, after crates.io yanked 1.0.229 |
 | `serde_json` (crate) | 1.0.157 | T1.4; 1.0.157 in T1.8 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 |
 | `tempfile` (crate, tests only) | 3.27.0 | T1.4 |
 | `tauri-plugin-log` (crate) | 2.10.2 | T1.5 (ADR-0012) |
