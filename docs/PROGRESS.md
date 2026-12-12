@@ -52,7 +52,7 @@
 
 ## Done (newest first)
 ### CI — `pnpm check:int` on Linux (KI-20) — 2026-12-12
-- Branch `ci/check-int-job`, pull request #20, a follow-up to T2.2 that closes KI-20. Opened as a draft stacked on #19 (base `feat/T2.2-test-harness`), because `pnpm check:int` exists only there.
+- Branch `ci/check-int-job`, pull request #20, a follow-up to T2.2 that closes KI-20. Opened as a draft stacked on #19 (base `feat/T2.2-test-harness`), because `pnpm check:int` existed only there. When #19 was squash-merged as `c378d98`, GitHub closed #20 with its deleted base; it was reopened with the base `main`. `main` was then merged into the branch (no force-push): `c378d98` has the same tree as the T2.2 commit the branch started from, so the conflicts were resolved with the branch's side.
 - What was built: the job `check-int`, named `check:int (ubuntu-22.04)`, in `.github/workflows/ci.yml`, for every pull request and every push to `main`:
   - the setup of the `check` job with the same pinned actions: checkout, Rust toolchain, `Swatinem/rust-cache` (its own key `v0-rust-check-int-Linux-x64-…`, saved from `main` only), Node.js, pnpm, `pnpm install --frozen-lockfile`;
   - no WebKitGTK and no cargo-deny: the `int_*` targets do not build the app. A cold local build of them compiled 184 crates, none of them Tauri, wry or GTK;
@@ -60,6 +60,7 @@
   - the images are pulled from Docker Hub in every run, without a cache and without a login. A cache would not be faster (the pulls cost well under a minute, and `docker load` unpacks the same 2.27 GB) and would add a pinned action and up to 0.7 GB of cache (ADR-0013, update after T2.2).
 - Evidence:
   - run 48965865930 on #20, runner image `ubuntu-22.04` 20261207.385.1, no Rust cache: `check:int (ubuntu-22.04)` passed in 2 minutes 14 seconds. Start to build step 24 s; building the test targets 56 s; `pnpm check:int` 50 s, pulls included: PASS docker ("The Docker daemon runs the Linux engine"), PASS integration tests (5 passed, finished in 50.01 s), PASS leftover containers ("None");
+  - run 48966267722, after the documentation commit: `check:int (ubuntu-22.04)` passed in 2 minutes 10 seconds, and `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` passed too;
   - images pulled: `mysql:8.4.13` 802 MB, `mysql:8.0.46` 799 MB, `mariadb:11.8.10` 337 MB, `mariadb:10.11.20` 328 MB (unpacked);
   - `pnpm check` locally: PASS for all ten steps; exit code 0. `pnpm check:int` locally: NOT RUN, the change is CI only and the job ran it in CI.
 - Not changed: the ruleset `main`. Making `check:int (ubuntu-22.04)` a required check changes branch protection, so the maintainer decides.
