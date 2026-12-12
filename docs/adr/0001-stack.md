@@ -162,6 +162,8 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `actions/setup-node` (GitHub Action, pinned by commit `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`) | 7.2.0 | T1.7 (ADR-0013) |
 | `Swatinem/rust-cache` (GitHub Action, pinned by commit `d1527c8f67ef9af357290475d4af4b0fab8f12e0`) | 2.9.3 | T1.7 (ADR-0013) |
 | `tauri-apps/tauri-action` (GitHub Action, pinned by commit `1deb371b0cd8bd54025b384f1cd735e725c4060f`) | 1.0.0 (`action-v1.0.0`) | T1.8 (ADR-0014) |
+| `async-trait` (crate) | 0.1.92 | T2.1 (ADR-0017) |
+| `zeroize` (crate, feature `alloc` only) | 1.9.2 | T2.1 (ADR-0017) |
 
 ## Consequences
 

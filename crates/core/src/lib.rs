@@ -1,0 +1,47 @@
+//! Noila's domain types and the traits that every database driver implements (MASTER.md §7.1, ADR-0017).
+//!
+//! The app layer reaches a database only through these traits, so it contains no engine-specific SQL:
+//!
+//! - [`DbDriver`] opens sessions from a [`ConnectionConfig`] and a [`SecretBundle`];
+//! - [`DbSession`] is one connection to the server: metadata, streamed execution into a [`ResultSink`],
+//!   transactions, and a [`CancelHandle`] that stops the running statement from outside;
+//! - [`SqlDialect`] owns the engine's SQL syntax, such as identifier quoting;
+//! - [`DbError`] is every failure, with a stable [`code`](DbError::code) for the IPC error shape (§7.6);
+//! - [`DbValue`] is a cell value as the server sent it, without lossy conversion (§7.5);
+//! - [`ServerInfo`] carries the flavor and version, by which drivers detect features (§7.1).
+//!
+//! Dependency rules (ADR-0017): this crate depends on no other workspace crate, and a driver crate depends on
+//! no workspace crate except this one. A driver never knows about SSH: the app layer opens the tunnel and
+//! passes its local end as [`ConnectionConfig::dial`].
+
+#![deny(missing_docs)]
+
+mod config;
+mod driver;
+mod error;
+mod exec;
+mod meta;
+mod server;
+mod value;
+
+#[cfg(test)]
+mod tests;
+
+/// The attribute for implementing this crate's async traits, re-exported so that every driver uses the
+/// same version: `#[noila_core::async_trait]` on each `impl` of [`DbDriver`], [`DbSession`],
+/// [`ResultSink`] and [`CancelQuery`].
+pub use async_trait::async_trait;
+
+pub use config::{ConnectionConfig, Endpoint, Secret, SecretBundle, TlsConfig, TlsMode};
+pub use driver::{CancelHandle, CancelQuery, DbDriver, DbSession, ResultSink, SqlDialect};
+pub use error::{DbError, ServerError, SqlPosition};
+pub use exec::{
+    DEFAULT_CHUNK_ROWS, DEFAULT_ROW_LIMIT, ExecOptions, ExecSummary, ResultColumn, StatementStatus,
+    TxMode,
+};
+pub use meta::{
+    ColumnDescription, DatabaseInfo, ForeignKeyDescription, IndexDescription, ObjectInfo,
+    ObjectKind, ObjectRef, Scope, TableDescription, TableRef,
+};
+pub use server::{ServerFlavor, ServerInfo, ServerVersion};
+pub use value::{Date, DateTime, DbValue, Time};

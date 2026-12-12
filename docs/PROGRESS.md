@@ -1,10 +1,10 @@
 # Progress
 
 ## Now
-- Phase: 1 — v0.1 Foundation
-- Current task: **Checkpoint C** passed on 2026-12-12 (MASTER.md §12, `docs/manual-tests/v0.1.md`; entries "Checkpoint C, part 1" and "part 2" under Done). Steps 4.2 and 5.3 were not run, by the maintainer's decision; every other step passed. Branch `docs/checkpoint-c-results` records steps 4.1 to 7.1.
-- Status: Phase 1 is done. v0.1.0 and v0.1.1 are published; v0.1.1 is the latest release, and the in-app update from v0.1.0 passed on Windows 11. Phase gate (MASTER.md §13): all tasks done, `pnpm check` green, the manual test script written, `KNOWN_ISSUES.md` reviewed on 2026-12-12, the checkpoint passed, the release published; `pnpm check:int` does not exist yet (it is created in T2.2).
-- Next action: Phase 2, **T2.1 Core crate**, when the maintainer starts it.
+- Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
+- Current task: **T2.1 Core crate**, started by the maintainer on 2026-12-12 ("T2.1 ni boshla"), on branch `feat/T2.1-core-crate`: `crates/core` with the domain types, `DbError`, `DbValue`, `ServerInfo` and the traits of MASTER.md §7.1; the design is in ADR-0017.
+- Status: implemented and verified locally (entry "T2.1" under Done); pull request and merge follow.
+- Next action: after T2.1 is merged, **T2.2 Test harness**.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
@@ -51,6 +51,53 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.1 — Core crate — 2026-12-12
+- Branch `feat/T2.1-core-crate`, started by the maintainer on 2026-12-12 ("T2.1 ni boshla"). It was finished on top of the serde fix below, which `pnpm check` needed.
+- No maintainer decisions were needed. The agent's choices are in ADR-0017:
+  - `async-trait`, because an `async fn` in a trait is not dyn compatible on Rust 1.100.1 (error E0038, measured);
+  - the whole §7.1 session contract now, with `DbError::NotSupportedYet` for an operation whose task has not come; no command reaches one;
+  - `SqlDialect` grows with its users and has only `quote_identifier` for now;
+  - secrets in a separate `SecretBundle` of `Secret` values (redacted in `Debug`, wiped on drop), and the dial address apart from the server host in `ConnectionConfig`;
+  - no serde or specta in the core;
+  - the core's own date and time structs, for zero dates and TIME values beyond 24 hours.
+- What was built, in `crates/core` (`noila-core`), with `#![deny(missing_docs)]`:
+  - `ConnectionConfig`, `Endpoint`, `TlsConfig`, `TlsMode`, `Secret`, `SecretBundle`;
+  - `DbError`, with 13 kinds and stable codes, plus `ServerError` and `SqlPosition`;
+  - `DbValue`, with `Date`, `Time` and `DateTime`;
+  - `ServerFlavor`, `ServerVersion` (with `parse_prefix`) and `ServerInfo` (with `is_at_least`);
+  - the metadata types, and the execution types `ExecOptions`, `ResultColumn`, `StatementStatus`, `ExecSummary` and `TxMode`;
+  - the traits `DbDriver`, `DbSession`, `ResultSink`, `CancelQuery` and `SqlDialect`, and `CancelHandle`.
+
+  The app does not use the crate yet.
+- Acceptance criteria and evidence:
+  - **compiles with documentation:** `RUSTDOCFLAGS="-D warnings" cargo doc -p noila-core --no-deps` passes. `#![deny(missing_docs)]` makes every public item need documentation: a public function without it, added for a moment, failed the build with "missing documentation for a function";
+  - **ADR records the trait design:** ADR-0017.
+- Tests in `crates/core/src/tests.rs`, 11 passed:
+  - versions: `server_version_reads_the_leading_numbers`, `server_version_needs_a_major_and_a_minor_number`, `server_versions_compare_number_by_number`, `feature_detection_checks_the_flavor_and_the_version`;
+  - errors: `error_codes_are_distinct_and_in_screaming_snake_case`, `only_a_lost_connection_or_a_closed_session_ends_the_session`, `server_errors_keep_the_servers_code_message_and_position`;
+  - other types: `secrets_are_redacted_in_debug_output`, `execution_defaults_to_1000_rows_in_chunks_of_1000`, `the_zero_date_is_recognized`;
+  - `the_traits_work_as_trait_objects_across_tasks`, which drives a test double through `Arc<dyn DbDriver>`, `Box<dyn DbSession>` and `&mut dyn ResultSink`. It covers a refused password, 4 of 5 rows in chunks of 3 cut by the row limit, cancelling through a cloned handle, and `DB_NOT_SUPPORTED_YET`.
+- Mutation check: three changes made for a moment each failed one test:
+  - feature detection that ignored the flavor;
+  - a timeout that ended the session;
+  - a major number alone accepted as a version.
+- `pnpm check`, final run: all ten steps pass:
+  - cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11 passed, `noila-storage` 29 passed;
+  - cargo deny: advisories, bans, licenses and sources ok;
+  - vitest: 18 files, 205 tests;
+  - js licenses: 274 npm packages.
+- Release binary: `cargo tree -p noila -i noila-core` finds no path from the app to the core. `pnpm tauri build --no-bundle` and `node scripts/runtime-deps.mjs` gave PASS runtime-deps.
+- Not verified or not run:
+  - `pnpm check:int`: NOT RUN. It does not exist until T2.2, and nothing here talks to a server;
+  - no driver implements the traits yet (T2.3 onward);
+  - the cost of the boxed futures was not measured.
+- Known issues: none added. CHANGELOG: no user-visible change (`Changelog: skip`).
+- Decisions: ADR-0017. `docs/ARCHITECTURE.md` now states the two dependency rules as decided. Exact versions are in ADR-0001: `async-trait` 0.1.92 and `zeroize` 1.9.2. `CLAUDE.md`: the `release:prepare` line no longer says "six places", because each workspace crate adds one in `Cargo.lock`.
+- Files:
+  - root: `Cargo.toml` (workspace member), `Cargo.lock`, `CLAUDE.md`;
+  - `crates/core/`: `Cargo.toml`, `src/lib.rs`, `src/config.rs`, `src/driver.rs`, `src/error.rs`, `src/exec.rs`, `src/meta.rs`, `src/server.rs`, `src/value.rs`, `src/tests.rs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0017-core-crate-and-driver-traits.md`, this file.
+
 ### Fix — serde 1.0.230, after crates.io yanked 1.0.229 — 2026-12-12
 - Branch `fix/serde-1.0.230`. Found while checking T2.1: `cargo deny` failed with `error[yanked]` for `serde`, `serde_core` and `serde_derive` 1.0.229, which crates.io has yanked; 1.0.230 was published on 2026-12-08. The app and `noila-storage` pinned `=1.0.229`, so CI would have failed for every pull request.
 - Change: `serde = "=1.0.230"` in `apps/desktop/src-tauri/Cargo.toml` and `crates/storage/Cargo.toml`; `cargo update -p serde --precise 1.0.230` changed exactly `serde`, `serde_core` and `serde_derive` in `Cargo.lock`. ADR-0001's pinned version is updated; ADR-0011 keeps the version of T1.4.
