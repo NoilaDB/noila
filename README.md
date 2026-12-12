@@ -62,7 +62,7 @@ Noila checks GitHub for a new version 10 seconds after it starts and once a day 
 
 To stop the automatic checks, clear "Check for updates automatically" in the help menu (the question mark in the status bar); "Check for updates…" stays available. The check is the only connection Noila makes on its own. It sends no data about you or your databases; GitHub sees the request for the update file and your IP address.
 
-In-app updates are new in v0.1; the update from v0.1.0 to v0.1.1 is their first real test (KI-18). On Linux, installing an update asks for an administrator password.
+In-app updates are new in v0.1. The update from v0.1.0 to v0.1.1 was tested on Windows 11; on Linux and macOS they are not tested yet (KI-15, KI-18). On Linux, installing an update asks for an administrator password.
 
 ### Uninstall
 

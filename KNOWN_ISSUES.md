@@ -2,14 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-08 (release of v0.1.1, pre-alpha).
+Last reviewed: 2026-12-12 (Checkpoint C: v0.1.0 and v0.1.1 published, pre-alpha).
 
 ## Open
 
 ### KI-2: Only Windows 11 is tested, on one machine, and no database server
 - Area: platforms and servers
 - Since: 2026-12-04 (updated for v0.1.0 and v0.1.1)
-- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. v0.1.1 is tested on the same PC through the in-app update from v0.1.0, after it is published (steps 6.1 to 6.6). Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
+- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. v0.1.1 was tested on Windows 11 through the in-app update from v0.1.0, after it was published: steps 6.1 to 6.6 passed on 2026-12-12. Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
@@ -84,8 +84,8 @@ Last reviewed: 2026-12-08 (release of v0.1.1, pre-alpha).
 - Detail: The .deb and .rpm packages install `/usr/lib/Noila/gstreamer-1.0/libgsttauriasset.so`, Tauri's plugin for playing audio and video from `asset://` URLs (Apache-2.0 or MIT). Tauri's bundler adds it to every Linux package and has no setting to leave it out. Noila does not enable Tauri's asset protocol, so the file is never loaded (ADR-0014).
 - Closed by: a Tauri release with a setting that leaves the plugin out, or a decision to remove it from the packages after the build.
 
-### KI-18: Installing an in-app update is not tested yet
+### KI-18: In-app updates are tested only on Windows
 - Area: updater
-- Since: 2026-12-07 (T1.9)
-- Detail: The updater is complete (ADR-0015), and unit tests cover the version rule and the refusal of bad signatures through the plugin, but no update has been installed on any platform yet. In the installed v0.1.0 on Windows, the maintainer checked the automatic check, its setting and "Check for updates…" while no release was published (steps 3.6 to 3.8 passed on 2026-12-08). Not checked yet: the dialog with an update, the "Update available" button, opening a link from the release notes, and installing. The release run of v0.1.0 wrote its notes into `latest.json`, equal to the `CHANGELOG.md` section. Downloads go through GitHub's API, which allows 60 unauthenticated requests per hour per IP address, so many users behind one address could have to try again later.
-- Closed by: Checkpoint C (install v0.1.0, publish v0.1.1, update in the app on Windows), steps 4.2 to 6.6 of `docs/manual-tests/v0.1.md`.
+- Since: 2026-12-07 (T1.9; updated at Checkpoint C)
+- Detail: The update from v0.1.0 to v0.1.1 was installed in the app on Windows 11 on 2026-12-12: steps 6.1 to 6.6 of `docs/manual-tests/v0.1.md` passed, from the "Update available" button and the dialog with the release notes to the restarted app with its settings. Not tested: in-app updates on Linux and macOS (KI-15), and, in the app, that a newer release is not offered while it is still a draft (step 5.3 was not run). While v0.1.1 was a draft, the updater address served the `latest.json` of the published v0.1.0, and in step 3.7, when only a draft existed, the app offered nothing. Downloads go through GitHub's API, which allows 60 unauthenticated requests per hour per IP address, so many users behind one address could have to try again later.
+- Closed by: in-app updates on Linux and macOS (KI-15, Checkpoints D and F), and the draft check in the app at the next release's checkpoint.
