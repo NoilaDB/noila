@@ -48,7 +48,7 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
 
 ## Commands
-Recorded in T1.1, extended in T1.2, T1.6 and T1.10. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
+Recorded in T1.1, extended in T1.2, T1.6, T1.10 and T2.2. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
 
 | Command | What it does |
 |---|---|
@@ -58,7 +58,7 @@ Recorded in T1.1, extended in T1.2, T1.6 and T1.10. Run from the repository root
 | `pnpm lint` | ESLint only |
 | `pnpm test` | Vitest only (UI and script tests) |
 | `pnpm ipc:bindings` | Writes `apps/desktop/src/ipc/bindings.ts` from the command list in `src-tauri/src/ipc.rs` (tauri-specta, ADR-0007). Added in T1.6; `cargo test` fails while the file is out of date. |
-| `pnpm check:int` | Integration tests against `noila-test` containers. Created in T2.2; does not exist yet. |
+| `pnpm check:int` | Integration tests against `noila-test` containers: starts MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, runs every `int_*` test target's ignored tests, and fails if a container is left behind. Needs Docker with the Linux engine; about 15 s once the images are pulled. Created in T2.2 (ADR-0018). |
 | `pnpm tauri dev` | Runs the app with the Vite development server on port 1420 |
 | `pnpm tauri build --no-sign` | Builds the release binary and the installers for the host platform, without the updater signatures (since T1.8, ADR-0014). Without `--no-sign` it stops after bundling, because the signing key exists only in the `release` environment. On Windows the first run downloads the NSIS tools and Microsoft's WebView2 bootstrapper. |
 | `pnpm tauri build --no-bundle` | Builds only the release binary, at `target/release/noila.exe` |

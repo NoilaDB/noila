@@ -1,0 +1,23 @@
+[package]
+name = "noila-test-support"
+description = "Noila's test harness: MySQL and MariaDB test containers labeled noila-test, the noila_fixture seed and the row generator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# A development dependency only: no crate that ships in the app depends on it (ADR-0018).
+[dependencies]
+# Random root passwords and container names, from the operating system.
+getrandom = "=0.4.3"
+noila-core = { path = "../core" }
+# Starts and removes the containers. Default features off: they only add TLS for a remote Docker daemon, and the
+# harness talks to the local one. Its `astral-tokio-tar` dependency is unmaintained (RUSTSEC-2026-0440, KI-19).
+testcontainers = { version = "=0.28.0", default-features = false }
+thiserror = "=2.0.21"
+tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

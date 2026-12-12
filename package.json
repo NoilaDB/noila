@@ -10,6 +10,7 @@
   },
   "scripts": {
     "check": "node scripts/check.mjs",
+    "check:int": "node scripts/check-int.mjs",
     "format": "prettier --write .",
     "ipc:bindings": "cargo test -p noila --locked -- --ignored --exact ipc::tests::export_bindings",
     "lint": "eslint --max-warnings 0 .",

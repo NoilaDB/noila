@@ -164,6 +164,10 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `tauri-apps/tauri-action` (GitHub Action, pinned by commit `1deb371b0cd8bd54025b384f1cd735e725c4060f`) | 1.0.0 (`action-v1.0.0`) | T1.8 (ADR-0014) |
 | `async-trait` (crate) | 0.1.92 | T2.1 (ADR-0017) |
 | `zeroize` (crate, feature `alloc` only) | 1.9.2 | T2.1 (ADR-0017) |
+| `testcontainers` (crate, tests only, default features off) | 0.28.0 | T2.2 (ADR-0018) |
+| `tokio` (crate, tests only: in `crates/test-support`) | 1.54.1 | T2.2 (ADR-0018); the version Tauri already uses |
+| `getrandom` (crate, tests only: in `crates/test-support`) | 0.4.3 | T2.2 (ADR-0018); already in the tree through `testcontainers` |
+| Test images (Docker Hub, official) | `mysql:8.0.46`, `mysql:8.4.13`, `mariadb:10.11.20`, `mariadb:11.8.10` | T2.2 (ADR-0018) |
 
 ## Consequences
 

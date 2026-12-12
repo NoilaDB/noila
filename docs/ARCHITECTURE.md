@@ -56,7 +56,7 @@ The repository layout is MASTER.md §6.
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
-| `crates/test-support` | Test containers labeled `noila-test`, the `noila_fixture` seed, the 1,000,000-row generator, `MockProvider` (a development dependency only) | `testcontainers` |
+| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), later `MockProvider`; a development dependency only | `testcontainers` |
 
 Dependency rules, from MASTER.md:
 
@@ -189,7 +189,7 @@ Assets:
 | A forged or malicious update | Signed update artifacts verified with the embedded public key; the private key exists only offline and in a protected CI environment; drafts are tested before publishing | §9.2, §9.3 |
 | A compromised dependency or CI action | `cargo deny` (advisories, licenses, bans) and the JavaScript license checker; committed lock files; actions pinned by SHA; minimal CI permissions | R2, §9.3 |
 | The user damages a production database by mistake | Production tag and banner; confirmations; staged edits with an SQL preview; one-transaction Apply with one-row checks; no silent replay after a reconnect | §4.1, §7.2, §8.2, T3.4 |
-| Development or tests touch a real database | Tests connect only to `noila-test` containers; fixtures refuse hosts they did not create | R3, T2.2 |
+| Development or tests touch a real database | Tests connect only to `noila-test` containers; `ensure_harness_endpoint` refuses any endpoint that is not a running test container of the same process, and proves the port reaches it | R3, T2.2 (ADR-0018) |
 | Another local process abuses a listening port | No UI server; only the SSH forwarder, on `127.0.0.1` with an ephemeral port, closed with its session | §4.1, §7.9 |
 
 Out of scope:
