@@ -51,6 +51,12 @@
 | F | pending | | |
 
 ## Done (newest first)
+### Fix — serde 1.0.230, after crates.io yanked 1.0.229 — 2026-12-12
+- Branch `fix/serde-1.0.230`. Found while checking T2.1: `cargo deny` failed with `error[yanked]` for `serde`, `serde_core` and `serde_derive` 1.0.229, which crates.io has yanked; 1.0.230 was published on 2026-12-08. The app and `noila-storage` pinned `=1.0.229`, so CI would have failed for every pull request.
+- Change: `serde = "=1.0.230"` in `apps/desktop/src-tauri/Cargo.toml` and `crates/storage/Cargo.toml`; `cargo update -p serde --precise 1.0.230` changed exactly `serde`, `serde_core` and `serde_derive` in `Cargo.lock`. ADR-0001's pinned version is updated; ADR-0011 keeps the version of T1.4.
+- Evidence: `pnpm check` passes all ten steps (cargo deny: advisories, bans, licenses and sources ok; cargo test: `noila` 40 passed and 1 ignored, `noila-storage` 29 passed). `pnpm tauri build --no-bundle` and `node scripts/runtime-deps.mjs`: PASS runtime-deps.
+- `pnpm check:int`: NOT RUN, it does not exist until T2.2. CHANGELOG: no user-visible change (`Changelog: skip`). T2.1 waits on its branch until this fix is merged.
+
 ### Checkpoint C, part 2 — v0.1.0 and v0.1.1 published, in-app update tested, checkpoint passed — 2026-12-12
 - Branch `docs/checkpoint-c-results`. The results are also in the "Results" table of `docs/manual-tests/v0.1.md`.
 - Step 5.1 (agent): pull requests #14, `feat: open the release notes from the help menu` (`a85b042`), and #15, `chore(release): v0.1.1` (`b35c80c`), squash-merged on 2026-12-08 after their CI passed. The release commits of #15 were prepared on the branch of #14 and moved onto `main` by cherry-pick after #14 was merged; the trees were compared, nothing was force-pushed.

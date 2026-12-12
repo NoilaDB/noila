@@ -34,7 +34,7 @@ tauri-plugin-log = "=2.10.2"
 # Logging macros. The `log` feature forwards events to the `log` crate, whose global logger is the log plugin.
 tracing = { version = "=0.1.44", default-features = false, features = ["std", "log"] }
 regex = "=1.13.2"
-serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde = { version = "=1.0.230", default-features = false, features = ["std", "derive"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting", "macros"] }
 # `tauri::generate_context!` embeds the plugin configuration of tauri.conf.json (the updater key, ADR-0014) as
 # serde_json values. Already in the tree through Tauri.
