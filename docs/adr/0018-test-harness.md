@@ -159,4 +159,4 @@ Not verified:
 
 ## Update after T2.2 (2026-12-12): CI
 
-Point 12 is settled: the job `check:int (ubuntu-22.04)` of the workflow `CI` runs `pnpm check:int` for every pull request and every push to `main` (ADR-0013, update after T2.2; KI-20 closed). Its first run passed on GitHub's `ubuntu-22.04` runner, with Docker Engine and without Docker Desktop: 5 tests passed, no container was left, and the `pnpm check:int` step took 50 s including the image pulls. The job is not a required check of the ruleset `main` until the maintainer decides. Still not verified: macOS hosts, rootless Docker and Podman.
+Point 12 is settled: the job `check:int (ubuntu-22.04)` of the workflow `CI` runs `pnpm check:int` for every pull request and every push to `main` (ADR-0013, update after T2.2; KI-20 closed). Its first run passed on GitHub's `ubuntu-22.04` runner, with Docker Engine and without Docker Desktop: 5 tests passed, no container was left, and the `pnpm check:int` step took 50 s including the image pulls. Since 2026-12-12 it is a required check of the ruleset `main`, by the maintainer's decision. Still not verified: macOS hosts, rootless Docker and Podman.

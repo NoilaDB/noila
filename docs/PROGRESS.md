@@ -15,7 +15,7 @@
 - Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Since T1.7 a pull request is merged only after its CI checks pass. Earlier tasks were merged locally with `git merge --squash`.
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
-- CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` to pass. `check:int (ubuntu-22.04)` runs `pnpm check:int` on every pull request too, but is not a required check until the maintainer decides. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
+- CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)`, `check:int (ubuntu-22.04)` and `changelog` to pass. `check:int` runs `pnpm check:int` against Docker Hub images; if Docker Hub fails it, re-run the job. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
 - Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
@@ -63,7 +63,8 @@
   - run 48966267722, after the documentation commit: `check:int (ubuntu-22.04)` passed in 2 minutes 10 seconds, and `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` passed too;
   - images pulled: `mysql:8.4.13` 802 MB, `mysql:8.0.46` 799 MB, `mariadb:11.8.10` 337 MB, `mariadb:10.11.20` 328 MB (unpacked);
   - `pnpm check` locally: PASS for all ten steps; exit code 0. `pnpm check:int` locally: NOT RUN, the change is CI only and the job ran it in CI.
-- Not changed: the ruleset `main`. Making `check:int (ubuntu-22.04)` a required check changes branch protection, so the maintainer decides.
+- Merged: the maintainer approved merging ("Yes, merge"); squash-merged as `dcb2ed1` and the branch deleted. Run 48967508741 on `main` passed: `check:int (ubuntu-22.04)` in 1 minute 46 seconds, and it saved the job's Rust cache.
+- Required check: the maintainer answered "Ha, #20 dan keyin" (relayed by the session that started this work, then the merge was approved here). After the run on `main` passed, `check:int (ubuntu-22.04)` was added to the ruleset `main` through `gh` at 11:18 UTC, accepted from the GitHub Actions app only, without the "up to date" requirement. Read back through `rules/branches/main`: four required checks; the ruleset's other rules are unchanged (compared with a copy taken before). Recorded in ADR-0013, ADR-0018, `CLAUDE.md` ("GitHub remote" and "Branch rules") and `CONTRIBUTING.md` by the pull request that follows #20.
 - Not verified: a run with the Rust cache from `main`; a pull request from a fork; a Docker Hub rate limit (Docker documents 100 pulls per 6 hours per IP address without a login, and hosted runners share addresses). If rate limits fail the job, a known issue and a Docker Hub login or a registry mirror follow.
 - Known issues: KI-20 closed (removed). CHANGELOG: no user-visible change (`Changelog: skip`).
 - Decisions: ADR-0013 and ADR-0018 get an update each; `CONTRIBUTING.md` step 7 names the job.
