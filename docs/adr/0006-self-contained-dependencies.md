@@ -172,3 +172,11 @@ T1.9 is the first task that makes TLS connections, through tauri-plugin-updater.
 - the app's direct `rustls` dependency is pinned at 0.23.48 with only the `ring` and `std` features.
 
 Verified on Windows 11: a release build started through File Explorer made its automatic update check 10.7 seconds after start-up; the TLS connection to GitHub worked, and the endpoint's error status (no release yet) was logged as `UPDATE_CHECK_FAILED`. This closes the item "tauri-plugin-updater making a request" in the list below, for Windows; system proxies and revocation stay unverified.
+
+## Update in T2.3 (2026-12-12)
+
+T2.3 carries out points 3 and 4 (ADR-0019):
+- The operating system's roots are read once per process with `rustls-native-certs`, each checked with `RootCertStore::add`, and only counts are logged. An unknown issuer in verify-CA or verify-identity tells the user to add the CA file, or to check it.
+- Preferred and required get the operating system's roots too, although they accept any certificate: `mysql_async` builds its verifier in every TLS mode and refuses an empty root store. Without any root, a TLS connection fails before it starts.
+- `deny.toml` bans `webpki-roots` except through `mysql_async`.
+- Not verified: the roots that `rustls-native-certs` reads on Linux and macOS, and a server whose certificate is trusted only through them.

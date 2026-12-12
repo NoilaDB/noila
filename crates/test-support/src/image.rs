@@ -81,6 +81,27 @@ impl ServerImage {
         }
     }
 
+    /// Options of the image's client for every run, whatever the server's TLS setup ([`crate::ServerTls`]):
+    /// - MySQL's client uses TLS when the server offers it, without checking the certificate; without TLS it
+    ///   needs the server's RSA key to send the root password (`caching_sha2_password`).
+    /// - MariaDB's client stays without TLS: from 11.4 it checks the server's certificate by default, which a test
+    ///   CA's certificate fails, and no root login needs TLS.
+    pub(crate) const fn client_options(self) -> &'static [&'static str] {
+        match self.flavor() {
+            ServerFlavor::MySql => &["--get-server-public-key"],
+            ServerFlavor::MariaDb => &["--skip-ssl"],
+        }
+    }
+
+    /// Server options that turn TLS off.
+    pub(crate) const fn tls_off_options(self) -> &'static [&'static str] {
+        match self.flavor() {
+            // An empty list of TLS versions disables TLS (MySQL 8.0.16 and later).
+            ServerFlavor::MySql => &["--tls-version="],
+            ServerFlavor::MariaDb => &["--skip-ssl"],
+        }
+    }
+
     /// The image's environment variable for the root password.
     pub(crate) const fn root_password_variable(self) -> &'static str {
         match self.flavor() {

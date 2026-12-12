@@ -56,6 +56,9 @@ exceptions = [
     # Build-time only on Linux (system-deps, for the GTK and WebKitGTK -sys crates); not linked into Noila.
     # Approved by the maintainer in T1.2 (ADR-0009).
     { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
+    # Mozilla's root certificate list, which mysql_async compiles in whenever it uses rustls. Noila turns the list off
+    # and uses the operating system's trust store. Approved by the maintainer in T1.6a (ADR-0004); listed in NOTICE.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
 ]
 unused-allowed-license = "allow"
 
@@ -79,6 +82,9 @@ deny = [
     # Binds the system libdbus. The Linux keyring backend must be the pure-Rust Secret Service implementation
     # (MASTER.md §5), and Tauri's `dbus` feature stays off for the same reason (ADR-0009).
     { crate = "libdbus-sys", reason = "system libdbus binding; MASTER.md §5 and §9.1 require pure-Rust dependencies" },
+    # Only mysql_async may bring in the bundled root list, which the license exception above covers. Every other TLS
+    # client uses the operating system's trust store (ADR-0006 point 4).
+    { crate = "webpki-roots", wrappers = ["mysql_async"], reason = "trusted roots come from the operating system (ADR-0006)" },
 ]
 
 [sources]
@@ -86,4 +92,8 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+allow-git = [
+    # mysql_async at an upstream commit with the verify-CA fix, until a release has it. Chosen by the maintainer in
+    # T2.3 (ADR-0019, KI-21); the commit is pinned in crates/driver-mysql/Cargo.toml and in Cargo.lock.
+    "https://github.com/blackbeam/mysql_async",
+]

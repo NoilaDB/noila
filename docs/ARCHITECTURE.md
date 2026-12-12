@@ -49,14 +49,14 @@ The repository layout is MASTER.md §6.
 | `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
 | `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. | Tauri 2 and its plugins, tauri-specta (ADR-0007) |
 | `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
-| `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version | `mysql_async` (ADR-0004), rustls |
+| `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version. Since T2.3: connecting, `utf8mb4`, `server_info` and the five TLS modes (ADR-0019) | `mysql_async` at an upstream commit (ADR-0004, ADR-0019), rustls, `rustls-native-certs` |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
 | `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9) | `russh` |
 | `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8) | `keyring-core` with one store crate per platform (ADR-0006), `argon2`, `chacha20poly1305` |
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
-| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), later `MockProvider`; a development dependency only | `testcontainers` |
+| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), servers with test certificates or without TLS (ADR-0019), later `MockProvider`; a development dependency only | `testcontainers`, `rcgen` |
 
 Dependency rules, from MASTER.md:
 
@@ -185,7 +185,7 @@ Assets:
 | Sensitive data sent to an AI provider | Per-connection privacy level; column masking in Rust before any provider call, with tests proving masked values never leave; a "local provider only" flag; a preview of what will be sent | §8.6 |
 | Secrets read from a lost or stolen machine | Secrets live only in the OS credential store or the encrypted vault; never in SQLite, config files or logs | R6, §7.8 |
 | Secrets leaking through logs, errors, IPC or the webview | Log redaction; structured errors without secrets; keys never sent to the webview; no crash upload; a secret-leak scan in T6.4 | R6, §7.10 |
-| Network attacker between the app and a database, AI endpoint or GitHub | rustls with verifying TLS modes; SSH host key verification (an unknown key asks once, a changed key blocks); HTTPS for AI and updates | §7.9, T2.3, T2.6 |
+| Network attacker between the app and a database, AI endpoint or GitHub | rustls with verifying TLS modes: the operating system's roots plus the connection's CA file, no bundled root list, and settings that do not fit together refused (ADR-0019); SSH host key verification (an unknown key asks once, a changed key blocks); HTTPS for AI and updates | §7.9, T2.3, T2.6 |
 | A forged or malicious update | Signed update artifacts verified with the embedded public key; the private key exists only offline and in a protected CI environment; drafts are tested before publishing | §9.2, §9.3 |
 | A compromised dependency or CI action | `cargo deny` (advisories, licenses, bans) and the JavaScript license checker; committed lock files; actions pinned by SHA; minimal CI permissions | R2, §9.3 |
 | The user damages a production database by mistake | Production tag and banner; confirmations; staged edits with an SQL preview; one-transaction Apply with one-row checks; no silent replay after a reconnect | §4.1, §7.2, §8.2, T3.4 |
@@ -232,5 +232,8 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0014](adr/0014-release-pipeline.md) | Release pipeline: installers, signatures, draft release, runtime-dependency gate | accepted |
 | [0015](adr/0015-updater-ui.md) | In-app updater: commands, version rule, dialog, release notes, links | accepted |
 | [0016](adr/0016-phase-close.md) | Phase 1 close: release:prepare, the v0.1 test script, install instructions, code signing policy | accepted |
+| [0017](adr/0017-core-crate-and-driver-traits.md) | Core crate and driver traits | accepted |
+| [0018](adr/0018-test-harness.md) | Test harness: `noila-test` containers, the seed, `pnpm check:int` | accepted |
+| [0019](adr/0019-mysql-connect-and-tls.md) | MySQL driver: connecting and TLS, `mysql_async` at an upstream commit | accepted |
 
 New ADRs use the [template](adr/0000-template.md).
