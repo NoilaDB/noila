@@ -2,11 +2,9 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Steps 1.1 to 3.8 passed (entry "Checkpoint C, part 1" under Done). Step 5.1, the agent's, in two pull requests:
-  - `feat: open the release notes from the help menu`, pull request #14, squash-merged as `a85b042`: the small user-visible change of 0.1.1, chosen by the maintainer on 2026-12-08. "Release notes" in the help menu opens `https://github.com/noiladb/noila/releases` through the existing `open_external_link` command (https only, ADR-0015); two component tests; its changelog entry has the https link that step 6.3 needs. The same pull request records steps 1.1 to 3.8, closes KI-8 and updates KI-2 and KI-18;
-  - then `chore(release): v0.1.1`, pull request #15, from branch `chore/release-v0.1.1`: KI-2 says how v0.1.1 is tested (the in-app update, steps 6.1 to 6.6); KI-18 drops the sentence about the log before the first release; `pnpm release:prepare 0.1.1` sets version 0.1.1 in all six places and moves `[Unreleased]` under `## [0.1.1] - 2026-12-08` with the known issues.
-- Status: all Phase 1 tasks are done; v0.1.0 is a tested draft, not published yet.
-- Next action: the maintainer publishes v0.1.0 (steps 4.1 and 4.2). After #15 is merged, the maintainer tags `v0.1.1` (step 5.2; the agent pushes a tag only at the maintainer's request) and runs steps 5.3 to 7.1.
+- Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Steps 1.1 to 6.6 are done (entries "Checkpoint C, part 1" and "part 2" under Done); steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, is not reported yet. Branch `docs/checkpoint-c-results` records steps 4.1 to 6.6.
+- Status: all Phase 1 tasks are done. v0.1.0 and v0.1.1 are published; v0.1.1 is the latest release, and the in-app update from v0.1.0 passed on Windows 11.
+- Next action: the maintainer runs step 7.1 and reports it; then the agent records it and marks Checkpoint C passed.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
@@ -47,12 +45,27 @@
 |---|---|---|---|
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
-| C | in progress | 2026-12-08 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). The maintainer chose the change for v0.1.1. Publishing, v0.1.1 and the in-app update follow. Details in "Checkpoint C, part 1" under Done. |
+| C | in progress | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision; step 7.1 is not reported yet. Details in "Checkpoint C, part 1" and "part 2" under Done. |
 | D | pending | | |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+### Checkpoint C, part 2 — v0.1.0 and v0.1.1 published, in-app update tested — 2026-12-12
+- Branch `docs/checkpoint-c-results`. The results are also in the "Results" table of `docs/manual-tests/v0.1.md`.
+- Step 5.1 (agent): pull requests #14, `feat: open the release notes from the help menu` (`a85b042`), and #15, `chore(release): v0.1.1` (`b35c80c`), squash-merged on 2026-12-08 after their CI passed. The release commits of #15 were prepared on the branch of #14 and moved onto `main` by cherry-pick after #14 was merged; the trees were compared, nothing was force-pushed.
+- Step 5.2: the agent created the annotated tag `v0.1.1` ("Noila 0.1.1") on `b35c80c` and pushed it on 2026-12-08, at the maintainer's request ("Tagni qo'y va push qil"). [Run 48039628864](https://github.com/NoilaDB/noila/actions/runs/48039628864):
+  - attempt 1: `draft release` passed; the three `bundle` jobs waited for the `release` environment and were cancelled on 2026-12-09 at 00:05 UTC with no approval recorded (the API does not say what cancelled them). The maintainer had reported approving it ("Ikkalasi tayyor");
+  - attempt 2: the agent re-ran the cancelled jobs on 2026-12-12; the maintainer approved; `bundle` on Windows, Linux and macOS and `checksums` passed. The agent did not approve the environment.
+- The agent's check of the draft "Noila 0.1.1", with a throwaway script (first run on the v0.1.0 draft, where it gave the same results as the earlier check by hand): the 11 files, with the sizes the API gives; every checksum in `SHA256SUMS.txt`; the four updater signatures with the app's public key, and a file with one bit changed refused; `latest.json` with version 0.1.1, 11 platform entries whose URLs are assets of this release and whose signatures equal the `.sig` files; the text equal to the 0.1.1 section of `CHANGELOG.md` (22 lines), with an https link. `pub_date` is 2026-12-12, the day of attempt 2.
+- Step 4.1: the maintainer published v0.1.0 on 2026-12-12 (07:29 UTC), but as a pre-release: GitHub had no latest release, and `https://github.com/noiladb/noila/releases/latest/download/latest.json` returned 404. At the maintainer's request ("Ha, o'zing qil") the agent ran `gh release edit v0.1.0 --prerelease=false --latest`; the address then returned a file identical to the checked `latest.json` of v0.1.0, whose notes equal the published release text.
+- Steps 4.2 and 5.3: not run. The maintainer chose to go on ("keyinchalik tekshiramiz", we check it later); the agent said that both can only be run before v0.1.1 is published, and the maintainer confirmed publishing ("Ha, publish qil"). Noila is not installed in the agent's Windows account, so the agent could not run them. At the server: while v0.1.1 was a draft, the updater address served the `latest.json` of v0.1.0.
+- Step 5.4: the agent published v0.1.1 as the latest release on 2026-12-12 (09:30 UTC), at the maintainer's request, after checking that its files were the ones checked. Then the updater address and `releases/latest/download/` served files identical to the checked `latest.json`, `SHA256SUMS.txt` and Windows installer, and the Windows URL in `latest.json` (a REST API asset URL, ADR-0014) downloaded the checked installer without signing in.
+- Steps 6.1 to 6.6: passed, as reported by the maintainer on 2026-12-12 ("Hammasi o'tdi", all passed), without notes per step.
+- Known issues: KI-18 retitled "In-app updates are tested only on Windows" (Linux and macOS, and the draft check in the app, stay open); KI-2 says that v0.1.1 was tested through the in-app update. `README.md`: the update from v0.1.0 to v0.1.1 was tested on Windows 11.
+- `pnpm check:int`: NOT RUN, no database work. CHANGELOG: no user-visible change (`Changelog: skip`).
+- Not verified yet: step 7.1, uninstalling.
+
 ### Checkpoint C, part 1 — v0.1.0 tagged, built and tested — 2026-12-08
 - Started by the maintainer on 2026-12-07 ("Relizni chiqar"). Script: `docs/manual-tests/v0.1.md`; the results are also in its "Results" table.
 - Step 1.1 (agent): pull request #13, `chore(release): v0.1.0`, squash-merged as `146b392` on 2026-12-07.
