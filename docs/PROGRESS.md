@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 1 — v0.1 Foundation
-- Current task: **Checkpoint C** (MASTER.md §12, `docs/manual-tests/v0.1.md`), started by the maintainer on 2026-12-07 ("Relizni chiqar"). Steps 1.1 to 6.6 are done (entries "Checkpoint C, part 1" and "part 2" under Done); steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, is not reported yet. Branch `docs/checkpoint-c-results` records steps 4.1 to 6.6.
-- Status: all Phase 1 tasks are done. v0.1.0 and v0.1.1 are published; v0.1.1 is the latest release, and the in-app update from v0.1.0 passed on Windows 11.
-- Next action: the maintainer runs step 7.1 and reports it; then the agent records it and marks Checkpoint C passed.
+- Current task: **Checkpoint C** passed on 2026-12-12 (MASTER.md §12, `docs/manual-tests/v0.1.md`; entries "Checkpoint C, part 1" and "part 2" under Done). Steps 4.2 and 5.3 were not run, by the maintainer's decision; every other step passed. Branch `docs/checkpoint-c-results` records steps 4.1 to 7.1.
+- Status: Phase 1 is done. v0.1.0 and v0.1.1 are published; v0.1.1 is the latest release, and the in-app update from v0.1.0 passed on Windows 11. Phase gate (MASTER.md §13): all tasks done, `pnpm check` green, the manual test script written, `KNOWN_ISSUES.md` reviewed on 2026-12-12, the checkpoint passed, the release published; `pnpm check:int` does not exist yet (it is created in T2.2).
+- Next action: Phase 2, **T2.1 Core crate**, when the maintainer starts it.
 - Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
 
 ## Blockers and questions for the maintainer
@@ -45,13 +45,13 @@
 |---|---|---|---|
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
-| C | in progress | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision; step 7.1 is not reported yet. Details in "Checkpoint C, part 1" and "part 2" under Done. |
+| C | passed | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, passed ("7.1 ham o'tdi"). Details in "Checkpoint C, part 1" and "part 2" under Done. |
 | D | pending | | |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
-### Checkpoint C, part 2 — v0.1.0 and v0.1.1 published, in-app update tested — 2026-12-12
+### Checkpoint C, part 2 — v0.1.0 and v0.1.1 published, in-app update tested, checkpoint passed — 2026-12-12
 - Branch `docs/checkpoint-c-results`. The results are also in the "Results" table of `docs/manual-tests/v0.1.md`.
 - Step 5.1 (agent): pull requests #14, `feat: open the release notes from the help menu` (`a85b042`), and #15, `chore(release): v0.1.1` (`b35c80c`), squash-merged on 2026-12-08 after their CI passed. The release commits of #15 were prepared on the branch of #14 and moved onto `main` by cherry-pick after #14 was merged; the trees were compared, nothing was force-pushed.
 - Step 5.2: the agent created the annotated tag `v0.1.1` ("Noila 0.1.1") on `b35c80c` and pushed it on 2026-12-08, at the maintainer's request ("Tagni qo'y va push qil"). [Run 48039628864](https://github.com/NoilaDB/noila/actions/runs/48039628864):
@@ -63,8 +63,10 @@
 - Step 5.4: the agent published v0.1.1 as the latest release on 2026-12-12 (09:30 UTC), at the maintainer's request, after checking that its files were the ones checked. Then the updater address and `releases/latest/download/` served files identical to the checked `latest.json`, `SHA256SUMS.txt` and Windows installer, and the Windows URL in `latest.json` (a REST API asset URL, ADR-0014) downloaded the checked installer without signing in.
 - Steps 6.1 to 6.6: passed, as reported by the maintainer on 2026-12-12 ("Hammasi o'tdi", all passed), without notes per step.
 - Known issues: KI-18 retitled "In-app updates are tested only on Windows" (Linux and macOS, and the draft check in the app, stay open); KI-2 says that v0.1.1 was tested through the in-app update. `README.md`: the update from v0.1.0 to v0.1.1 was tested on Windows 11.
+- Step 7.1: passed, as reported by the maintainer on 2026-12-12 ("7.1 ham o'tdi", 7.1 passed too), without notes.
+- Checkpoint C passed on 2026-12-12, and with it Phase 1.
 - `pnpm check:int`: NOT RUN, no database work. CHANGELOG: no user-visible change (`Changelog: skip`).
-- Not verified yet: step 7.1, uninstalling.
+- Not verified: steps 4.2 and 5.3 (not run); Linux and macOS (KI-15).
 
 ### Checkpoint C, part 1 — v0.1.0 tagged, built and tested — 2026-12-08
 - Started by the maintainer on 2026-12-07 ("Relizni chiqar"). Script: `docs/manual-tests/v0.1.md`; the results are also in its "Results" table.
