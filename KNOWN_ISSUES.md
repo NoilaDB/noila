@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-12 (T2.2: the test harness, KI-19 and KI-20 added).
+Last reviewed: 2026-12-12 (T2.2: the test harness, KI-19 added; KI-20 added, then closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -95,9 +95,3 @@ Last reviewed: 2026-12-12 (T2.2: the test harness, KI-19 and KI-20 added).
 - Since: 2026-12-12 (T2.2, test harness)
 - Detail: `astral-tokio-tar` 0.6.4 is reported unmaintained since 2026-11-03 (RUSTSEC-2026-0440; not a vulnerability). `testcontainers` 0.28.0, the latest release, uses it to copy files into test containers. Only the test harness (`crates/test-support`) uses `testcontainers`; the app does not contain either crate. `deny.toml` ignores the advisory for `testcontainers` only, until 2027-03-12; after that date `cargo deny` fails again (ADR-0018 point 10).
 - Closed by: a `testcontainers` release without `astral-tokio-tar`, adopted in the workspace.
-
-### KI-20: The integration tests run only on the maintainer's Windows machine, not in CI
-- Area: tests
-- Since: 2026-12-12 (T2.2, test harness)
-- Detail: `pnpm check:int` starts MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8 in Docker containers. It passed on Windows 11 with Docker Desktop and its Linux engine. Not run: in CI, on Linux and macOS hosts, with Docker Engine without Docker Desktop, rootless Docker or Podman. CI runs `pnpm check`, which compiles the integration tests and reports them as ignored (ADR-0018 point 12).
-- Closed by: a CI job that runs `pnpm check:int` on Linux, decided by the maintainer.

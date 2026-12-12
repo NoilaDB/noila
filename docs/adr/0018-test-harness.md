@@ -156,3 +156,7 @@ Not verified:
 - start-up on a slower machine: the 180 s limit is a margin, not a measurement;
 - settings in `~/.testcontainers.properties`, which `testcontainers` reads and the harness does not check;
 - the servers' TLS certificates, which T2.3 uses.
+
+## Update after T2.2 (2026-12-12): CI
+
+Point 12 is settled: the job `check:int (ubuntu-22.04)` of the workflow `CI` runs `pnpm check:int` for every pull request and every push to `main` (ADR-0013, update after T2.2; KI-20 closed). Its first run passed on GitHub's `ubuntu-22.04` runner, with Docker Engine and without Docker Desktop: 5 tests passed, no container was left, and the `pnpm check:int` step took 50 s including the image pulls. The job is not a required check of the ruleset `main` until the maintainer decides. Still not verified: macOS hosts, rootless Docker and Podman.
