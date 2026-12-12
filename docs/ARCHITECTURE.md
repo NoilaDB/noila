@@ -63,10 +63,13 @@ Dependency rules, from MASTER.md:
 - Driver crates are the only place for engine-specific SQL (§7.1); T7.3 enforces this with a lint or a test.
 - Secrets live only in the OS credential store or the encrypted vault, through `crates/secrets` (R6, §7.8). No other crate stores them.
 
-Proposed rules, decided and recorded in an ADR in T2.1 (sessions and tunnels) and T5.1 (AI tools):
+Decided in T2.1 (ADR-0017):
 
-- `core` depends on no other workspace crate, and driver crates depend only on `core`.
-- The session manager in the app crate opens the SSH tunnel and hands the driver a dial address on `127.0.0.1`, so the driver never knows about SSH. `ConnectionConfig` then has to carry the dial address and the TLS server name separately, so TLS identity checks still use the real server host name through a tunnel.
+- `core` depends on no other workspace crate, and a driver crate depends on no workspace crate except `core`.
+- The session manager in the app crate opens the SSH tunnel and hands the driver a dial address on `127.0.0.1`, so the driver never knows about SSH. `ConnectionConfig` carries the dial address (`dial`) and the server's host name (`server_host`) separately, so TLS identity checks still use the real server host name through a tunnel.
+
+Proposed rule, decided and recorded in an ADR in T5.1 (AI tools):
+
 - The tools live in `crates/ai` (§6), and the policy engine classifies SQL with the connection's `SqlDialect` from `core`. Executing a tool call goes through an interface implemented by the app layer (section 3.4), so model-facing code cannot reach a database session without passing the policy engine.
 
 ## 3. Data flows

@@ -1,0 +1,21 @@
+[package]
+name = "noila-core"
+description = "Noila's domain types and the traits that every database driver implements"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# This crate depends on no other workspace crate (ADR-0017).
+[dependencies]
+# Boxes the futures of async trait methods, so that drivers and sessions work as trait objects: an `async fn`
+# in a trait is not dyn compatible on the pinned toolchain (ADR-0017).
+async-trait = "=0.1.92"
+thiserror = "=2.0.21"
+# Wipes secrets from memory when they are dropped (R6).
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+[lints]
+workspace = true
