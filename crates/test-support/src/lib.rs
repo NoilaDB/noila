@@ -1,0 +1,31 @@
+//! Noila's test harness: MySQL and MariaDB servers in Docker containers, for integration tests (MASTER.md §11.2).
+//!
+//! [`TestServer::start`] starts one server of the matrix ([`ServerImage::ALL`]) in a container labeled
+//! [`LABEL`], waits until it accepts connections, loads the `noila_fixture` database and returns. Tests then
+//! connect with [`TestServer::connection_config`] and [`TestServer::secrets`], fill the 1,000,000-row table with
+//! [`TestServer::generate_rows`], and remove the container with [`TestServer::stop`] (or by dropping the server).
+//!
+//! Rule R3 is enforced here, not left to the tests:
+//! - the harness only creates, inspects and removes its own containers, which carry the label `noila-test`, keep
+//!   their data in memory (no Docker volume) and publish the server's port on `127.0.0.1` only;
+//! - it hands out a connection only through [`ensure_harness_endpoint`], which refuses every host and port that is
+//!   not a running container of this process, and proves that the port reaches that container;
+//! - nothing reads a host, a port or a password from the environment.
+//!
+//! The integration tests run with `pnpm check:int` and need Docker. In `pnpm check` they are compiled and ignored.
+//! The design is ADR-0018.
+#![deny(missing_docs)]
+
+mod error;
+mod generator;
+mod guard;
+mod handshake;
+mod image;
+mod server;
+#[cfg(test)]
+mod tests;
+
+pub use error::{HarnessError, Refusal};
+pub use guard::ensure_harness_endpoint;
+pub use image::ServerImage;
+pub use server::{LABEL, TestServer};

@@ -111,6 +111,12 @@ Both platform-component questions above are decided (ADR-0014):
 - **WebKitGTK inside the AppImage:** the AppImage that Tauri builds carries 171 libraries from 113 Debian packages, WebKitGTK, GTK, GLib, GStreamer and GnuTLS among them, many under the LGPL. The maintainer decided that releases ship only the .deb and .rpm packages, which depend on the distribution's WebKitGTK and carry none of these libraries ("Faqat .deb va .rpm (Recommended)"). R2 stays as written; no exception is made. MASTER.md §9.1 is to be updated by the maintainer (KI-16).
 - **WebView2 bootstrapper and static Microsoft C runtime:** Microsoft's terms allow distributing both with an application and require no attribution; they ask that end users agree to terms that protect Microsoft. The maintainer chose a `NOTICE` section that names both components and their terms, without a license page in the installer ("NOTICE ga yozuv (Recommended)").
 
+## Update in T2.2 (2026-12-12)
+
+ADR-0018 records the test harness:
+- `testcontainers` 0.28.0 and the 50 crates that come with it pass the license policy. They are test-only: none is in the app's dependency tree.
+- The MySQL and MariaDB server images that the integration tests run are GPL-2.0. Docker pulls and runs them as separate programs during `pnpm check:int`. Nothing from them is in the repository, linked into a crate or shipped, so R5 is not affected (ADR-0018 point 11).
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.

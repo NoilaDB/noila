@@ -2,10 +2,10 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.1 Core crate**, started by the maintainer on 2026-12-12 ("T2.1 ni boshla"), on branch `feat/T2.1-core-crate`: `crates/core` with the domain types, `DbError`, `DbValue`, `ServerInfo` and the traits of MASTER.md §7.1; the design is in ADR-0017.
-- Status: implemented and verified locally (entry "T2.1" under Done); pull request and merge follow.
-- Next action: after T2.1 is merged, **T2.2 Test harness**.
-- Watch: the `paste` advisory entry in `deny.toml` expires on 2027-03-05; before then, adopt a tauri-specta release without `paste` or ask the maintainer (KI-13).
+- Current task: **T2.2 Test harness**, started by the maintainer on 2026-12-12 ("T2.2 ni boshla"), on branch `feat/T2.2-test-harness`: `crates/test-support` with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8 in `noila-test` containers, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check, and `pnpm check:int`; the design is in ADR-0018.
+- Status: implemented and verified locally (entry "T2.2" under Done); pull request and merge follow.
+- Next action: after T2.2 is merged, **T2.3 MySQL driver: connect**. ADR-0004 point 4: the verify-CA fix for `mysql_async` must land before T2.3 is merged, upstream or as a `[patch]` that needs the maintainer's approval.
+- Watch: two advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13) and `astral-tokio-tar` on 2027-03-12 (KI-19). Before then, adopt releases without them or ask the maintainer.
 
 ## Blockers and questions for the maintainer
 - MASTER.md §9.1 still names the Linux AppImage as a release artifact. Releases ship .deb and .rpm only, by the maintainer's decision of 2026-12-05 (ADR-0014, KI-16); the maintainer updates §9.1 (§10.6). Does not block T1.8.
@@ -51,8 +51,62 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.2 — Test harness — 2026-12-12
+- Branch `feat/T2.2-test-harness`, started by the maintainer on 2026-12-12 ("T2.2 ni boshla").
+- Maintainer decisions in this session:
+  1. "Istisno qo'sh (Recommended)": `testcontainers` 0.28.0 stays, and `deny.toml` ignores RUSTSEC-2026-0440 (`astral-tokio-tar` unmaintained) for `testcontainers` only, until 2027-03-12 (KI-19);
+  2. "Ha, yukla (Recommended)": the official images `mysql:8.0.46`, `mysql:8.4.13`, `mariadb:10.11.20` and `mariadb:11.8.10` were pulled from Docker Hub (about 680 MB compressed).
+- The agent's choices are in ADR-0018:
+  - the harness runs SQL with the server's own client inside the container, because the driver comes in T2.3;
+  - the seed is loaded with `source` once a TCP login works inside the container;
+  - the data directory is a tmpfs, so no unlabeled Docker volume is created;
+  - only port 3306 is published, on `127.0.0.1` only;
+  - images are pinned to exact tags;
+  - the Docker tests are `#[ignore]`d tests in `int_*` targets.
+- What was built:
+  - `crates/test-support` (`noila-test-support`), a development dependency only:
+    - `ServerImage` (the matrix) and `TestServer` (`start`, `connection_config`, `secrets`, `query`, `generate_rows`, `stop`);
+    - `ensure_harness_endpoint` with `Refusal` (R3), and `HarnessError`;
+  - the seed `sql/noila_fixture.sql` and `sql/noila_fixture_mariadb.sql`;
+  - `pnpm check:int` (`scripts/check-int.mjs` and `scripts/lib/check-int.mjs`).
+- Acceptance criteria and evidence:
+  - **the suite starts each server, seeds it and tears it down:** `pnpm check:int` passed: PASS docker, PASS integration tests, PASS leftover containers; 5 passed in about 13 s, the whole command 15 s. The tests are `mysql_8_0_…`, `mysql_8_4_…`, `mariadb_10_11_…` and `mariadb_11_8_starts_with_the_fixture_and_is_removed`, and `a_dropped_server_is_removed_too`. For each server they check:
+    - the container: the label `noila-test=harness`, the name, only 3306 on `127.0.0.1`, and one tmpfs as the only mount;
+    - the version;
+    - the fixture: the tables, the limits of `all_types`, the texts byte by byte, the zero dates with a strict global SQL mode, `no_primary_key`, and the MariaDB types per version;
+    - 1,000,000 generated rows;
+    - that the container is gone after `stop` or drop.
+
+    No container was left and no Docker volume was created (the volume list was compared before and after).
+  - **R3 is enforced in code:** `ensure_harness_endpoint` refuses a host other than `127.0.0.1`, a port that no running test server of this process publishes (also after `stop`), and a port whose connection does not show up in that container's process list. `connection_config` runs it every time. Unit tests: `hosts_other_than_the_ipv4_loopback_address_are_refused`, `a_port_that_no_test_server_of_this_process_publishes_is_refused`, `the_public_check_refuses_before_it_opens_a_connection`. The integration tests also refuse a port that another program listens on, `localhost`, and a stopped server's port.
+- Mutation checks. Each change was made for a moment and then reverted, which `cmp` confirmed:
+  - without the loopback check, 2 unit tests failed;
+  - with a wrong connection id in the proof, the 4 server tests failed with "the port does not reach the test container created for it";
+  - publishing on `0.0.0.0` made the 4 server tests fail on "only 3306, only on 127.0.0.1".
+
+  For the advisory entry, limiting it to `bollard` instead of `testcontainers`, or giving it a past expiry date, made `cargo deny check advisories` fail again.
+- `pnpm check`: all ten steps pass:
+  - cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-storage` 29, `noila-test-support` 10 passed, and the 5 integration tests ignored;
+  - cargo deny: advisories, bans, licenses and sources ok;
+  - Vitest: 19 files, 212 tests, 7 of them for `check-int`.
+- Release binary:
+  - `cargo tree -p noila -i` finds no path to `noila-test-support`, `testcontainers` or `astral-tokio-tar`.
+  - One version the app uses changed: `hyper` 1.13.0 to 1.13.1, because `tonic` (through `bollard`) needs it.
+  - `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 16,930,816 bytes. `node scripts/runtime-deps.mjs`: PASS runtime-deps.
+- Not verified:
+  - Linux and macOS hosts, CI (KI-20);
+  - Docker without Docker Desktop, rootless Docker, Podman, and a remote Docker daemon;
+  - start-up on a slower machine (the limit is 180 s).
+- Known issues: KI-19 and KI-20 added. CHANGELOG: no user-visible change (`Changelog: skip`).
+- Decisions: ADR-0018 is new. ADR-0001 gains the pinned versions and image tags, and ADR-0002 an update. `docs/ARCHITECTURE.md` gets the test-support and R3 rows. `CLAUDE.md` and `CONTRIBUTING.md` now describe `pnpm check:int`.
+- Files:
+  - root: `Cargo.toml` (workspace member), `Cargo.lock`, `deny.toml`, `package.json`, `CLAUDE.md`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`;
+  - `crates/test-support/`: `Cargo.toml`, `src/lib.rs`, `src/error.rs`, `src/generator.rs`, `src/guard.rs`, `src/handshake.rs`, `src/image.rs`, `src/server.rs`, `src/tests.rs`, `sql/noila_fixture.sql`, `sql/noila_fixture_mariadb.sql`, `tests/int_harness.rs`;
+  - scripts: `scripts/check-int.mjs`, `scripts/lib/check-int.mjs`, `scripts/lib/check-int.test.mjs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0018-test-harness.md`, this file.
+
 ### T2.1 — Core crate — 2026-12-12
-- Branch `feat/T2.1-core-crate`, started by the maintainer on 2026-12-12 ("T2.1 ni boshla"). It was finished on top of the serde fix below, which `pnpm check` needed.
+- Branch `feat/T2.1-core-crate`, started by the maintainer on 2026-12-12 ("T2.1 ni boshla"). It was finished on top of the serde fix below, which `pnpm check` needed. Pull request #18, squash-merged by the maintainer on 2026-12-12 as `029c608` after all six checks passed (`changelog`, `check` on Windows and Linux, and the three release dry runs).
 - No maintainer decisions were needed. The agent's choices are in ADR-0017:
   - `async-trait`, because an `async fn` in a trait is not dyn compatible on Rust 1.100.1 (error E0038, measured);
   - the whole §7.1 session contract now, with `DbError::NotSupportedYet` for an operation whose task has not come; no command reaches one;

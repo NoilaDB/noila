@@ -27,6 +27,10 @@ ignore = [
     # maintainer in T1.6d (ADR-0007 point 2); KNOWN_ISSUES.md KI-13. `allow` limits it to those two crates, and
     # after the expiry date the advisory fails the check again.
     { id = "RUSTSEC-2024-0436", reason = "unmaintained build-time macro crate of specta and tauri-specta; ADR-0007, KI-13", expiry = "2027-03-05", allow = ["specta", "tauri-specta"] },
+    # `astral-tokio-tar` is unmaintained, not vulnerable: testcontainers 0.28.0, the latest release, packs the files
+    # it copies into a container with it. Only the test harness (crates/test-support) uses testcontainers; the app
+    # does not contain it. Approved by the maintainer in T2.2 (ADR-0018); KNOWN_ISSUES.md KI-19.
+    { id = "RUSTSEC-2026-0440", reason = "unmaintained tar crate of testcontainers, test harness only; ADR-0018, KI-19", expiry = "2027-03-12", allow = ["testcontainers"] },
 ]
 
 [licenses]
