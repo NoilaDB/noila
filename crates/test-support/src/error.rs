@@ -73,6 +73,9 @@ pub enum HarnessError {
     /// The operating system gave no random numbers.
     #[error("random numbers are unavailable: {0}")]
     Random(String),
+    /// A test certificate could not be made.
+    #[error("a test certificate could not be made: {0}")]
+    Certificate(String),
     /// An argument was out of range.
     #[error("{0}")]
     InvalidArgument(String),

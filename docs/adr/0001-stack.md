@@ -70,7 +70,7 @@ The stack is MASTER.md §5, unchanged:
 | SQL editor | CodeMirror 6 + `@codemirror/lang-sql` | fixed |
 | ER diagram (v1.0) | `@xyflow/react` + elkjs | elkjs is blocked by its license; see ADR-0002 |
 | Async runtime | tokio | fixed |
-| MySQL/MariaDB | `mysql_async` (confirmed or replaced by spike T1.6a) | confirmed by spike T1.6a: ADR-0004 |
+| MySQL/MariaDB | `mysql_async` (confirmed or replaced by spike T1.6a) | confirmed by spike T1.6a: ADR-0004; added in T2.3 at an upstream commit (ADR-0019) |
 | PostgreSQL (v0.7) | `tokio-postgres` + `deadpool-postgres` | fixed |
 | TLS | rustls everywhere, `ring` provider preferred. No OpenSSL, no native-tls. | decided by spike T1.6c: `ring` only; roots from the platform verifier for HTTPS and from the OS store plus a CA file for MySQL (ADR-0006) |
 | App storage | `rusqlite` with the `bundled` feature | fixed |
@@ -168,6 +168,13 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `tokio` (crate, tests only: in `crates/test-support`) | 1.54.1 | T2.2 (ADR-0018); the version Tauri already uses |
 | `getrandom` (crate, tests only: in `crates/test-support`) | 0.4.3 | T2.2 (ADR-0018); already in the tree through `testcontainers` |
 | Test images (Docker Hub, official) | `mysql:8.0.46`, `mysql:8.4.13`, `mariadb:10.11.20`, `mariadb:11.8.10` | T2.2 (ADR-0018) |
+| `mysql_async` (crate, git commit `f5fe460cc6cc29538077ca94261935ee077d069a` of `blackbeam/mysql_async`, default features off, `default-rustls-ring`) | 0.37.0 in that commit's `Cargo.toml`; its code is newer than the 0.37.1 release | T2.3 (ADR-0019, KI-21) |
+| `rustls` (crate, in `crates/driver-mysql`, features `ring` and `std`) | 0.23.48 | T2.3; the app pins the same version since T1.9 |
+| `rustls-native-certs` (crate) | 0.8.5 | T2.3 (ADR-0006, ADR-0019) |
+| `tokio` (crate, in `crates/driver-mysql`, features `fs`, `rt`, `sync`, `time`) | 1.54.1 | T2.3 |
+| `tracing` (crate, in `crates/driver-mysql`, feature `std` only) | 0.1.44 | T2.3 |
+| `webpki-roots` (crate, through `mysql_async` only, turned off at run time) | 1.0.12 | T2.3 (ADR-0004) |
+| `rcgen` (crate, tests only: in `crates/test-support`, features `crypto`, `pem`, `ring`) | 0.14.12 | T2.3 (ADR-0019) |
 
 ## Consequences
 
