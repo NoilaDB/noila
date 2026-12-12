@@ -15,7 +15,7 @@
 - Each task gets its own branch. Since the remote exists, the branch is pushed, a pull request is opened and squash-merged on GitHub, and the branch is deleted (MASTER.md §10.1). Since T1.7 a pull request is merged only after its CI checks pass. Earlier tasks were merged locally with `git merge --squash`.
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
-- CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` to pass. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
+- CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` to pass. `check:int (ubuntu-22.04)` runs `pnpm check:int` on every pull request too, but is not a required check until the maintainer decides. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
 - Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
   - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
   - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
@@ -51,6 +51,24 @@
 | F | pending | | |
 
 ## Done (newest first)
+### CI — `pnpm check:int` on Linux (KI-20) — 2026-12-12
+- Branch `ci/check-int-job`, pull request #20, a follow-up to T2.2 that closes KI-20. Opened as a draft stacked on #19 (base `feat/T2.2-test-harness`), because `pnpm check:int` existed only there. When #19 was squash-merged as `c378d98`, GitHub closed #20 with its deleted base; it was reopened with the base `main`. `main` was then merged into the branch (no force-push): `c378d98` has the same tree as the T2.2 commit the branch started from, so the conflicts were resolved with the branch's side.
+- What was built: the job `check-int`, named `check:int (ubuntu-22.04)`, in `.github/workflows/ci.yml`, for every pull request and every push to `main`:
+  - the setup of the `check` job with the same pinned actions: checkout, Rust toolchain, `Swatinem/rust-cache` (its own key `v0-rust-check-int-Linux-x64-…`, saved from `main` only), Node.js, pnpm, `pnpm install --frozen-lockfile`;
+  - no WebKitGTK and no cargo-deny: the `int_*` targets do not build the app. A cold local build of them compiled 184 crates, none of them Tauri, wry or GTK;
+  - `cargo test --workspace --locked --test 'int_*' --no-run` as its own step, then `pnpm check:int`, then `docker image ls`;
+  - the images are pulled from Docker Hub in every run, without a cache and without a login. A cache would not be faster (the pulls cost well under a minute, and `docker load` unpacks the same 2.27 GB) and would add a pinned action and up to 0.7 GB of cache (ADR-0013, update after T2.2).
+- Evidence:
+  - run 48965865930 on #20, runner image `ubuntu-22.04` 20261207.385.1, no Rust cache: `check:int (ubuntu-22.04)` passed in 2 minutes 14 seconds. Start to build step 24 s; building the test targets 56 s; `pnpm check:int` 50 s, pulls included: PASS docker ("The Docker daemon runs the Linux engine"), PASS integration tests (5 passed, finished in 50.01 s), PASS leftover containers ("None");
+  - run 48966267722, after the documentation commit: `check:int (ubuntu-22.04)` passed in 2 minutes 10 seconds, and `check (windows-latest)`, `check (ubuntu-22.04)` and `changelog` passed too;
+  - images pulled: `mysql:8.4.13` 802 MB, `mysql:8.0.46` 799 MB, `mariadb:11.8.10` 337 MB, `mariadb:10.11.20` 328 MB (unpacked);
+  - `pnpm check` locally: PASS for all ten steps; exit code 0. `pnpm check:int` locally: NOT RUN, the change is CI only and the job ran it in CI.
+- Not changed: the ruleset `main`. Making `check:int (ubuntu-22.04)` a required check changes branch protection, so the maintainer decides.
+- Not verified: a run with the Rust cache from `main`; a pull request from a fork; a Docker Hub rate limit (Docker documents 100 pulls per 6 hours per IP address without a login, and hosted runners share addresses). If rate limits fail the job, a known issue and a Docker Hub login or a registry mirror follow.
+- Known issues: KI-20 closed (removed). CHANGELOG: no user-visible change (`Changelog: skip`).
+- Decisions: ADR-0013 and ADR-0018 get an update each; `CONTRIBUTING.md` step 7 names the job.
+- Files: `.github/workflows/ci.yml`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`, `docs/adr/0013-ci.md`, `docs/adr/0018-test-harness.md`, this file.
+
 ### T2.2 — Test harness — 2026-12-12
 - Branch `feat/T2.2-test-harness`, started by the maintainer on 2026-12-12 ("T2.2 ni boshla").
 - Maintainer decisions in this session:

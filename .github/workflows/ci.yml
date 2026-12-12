@@ -1,5 +1,6 @@
-# `pnpm check` on Windows and Linux for every pull request and every push to main (MASTER.md §11.3, T1.7, ADR-0013).
-# Actions are pinned by full commit SHA (MASTER.md §9.3); the comment after each pin names its release.
+# `pnpm check` on Windows and Linux and `pnpm check:int` on Linux, for every pull request and every push to main
+# (MASTER.md §11.3, T1.7, ADR-0013). Actions are pinned by full commit SHA (MASTER.md §9.3); the comment after each pin
+# names its release.
 name: CI
 
 on:
@@ -79,3 +80,51 @@ jobs:
 
       - name: pnpm check
         run: pnpm check
+
+  # `pnpm check:int` (ADR-0018): the integration tests against MySQL and MariaDB in `noila-test` containers. Linux
+  # only: the Ubuntu runners have Docker with the Linux engine, the Windows runners cannot run Linux containers.
+  check-int:
+    name: check:int (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No Linux build libraries: the `int_*` test targets do not build the app, so nothing needs WebKitGTK.
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+
+      # Its own cache, keyed by this job: the harness's dependencies, not the app's. Saved from main only.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      # The pnpm version from the `packageManager` field of package.json.
+      - name: Install pnpm
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm --version
+
+      - name: Install npm dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The cargo arguments of scripts/lib/check-int.mjs, with `--no-run`: compiling here keeps the next step's time
+      # to pulling the images and running the tests.
+      - name: Build the integration tests
+        run: cargo test --workspace --locked --test 'int_*' --no-run
+
+      # The images are pulled from Docker Hub in every run, without a login and without a cache (ADR-0013).
+      - name: pnpm check:int
+        run: pnpm check:int
+
+      - name: List the Docker images
+        if: always()
+        run: docker image ls
