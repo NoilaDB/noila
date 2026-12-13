@@ -175,3 +175,7 @@ The driver's TLS tests need servers with known certificates and servers without 
 
   The harness tests still pass with these options.
 - `random_password()` gives passwords for the accounts that tests create.
+
+## Update in T2.4 (2026-12-13)
+
+`pnpm check:int` runs every `int_*` target's ignored tests, so it now also runs `crates/secrets/tests/int_os_store.rs` (ADR-0020). Those tests use the operating system's credential store, not Docker: Credential Manager on Windows, the Secret Service on Linux (gnome-keyring in CI, ADR-0013). They write only under service names `dev.noiladb.noila.test-<random>`, remove what they wrote, and check that nothing is left. `scripts/check-int.mjs` is unchanged apart from its comments.

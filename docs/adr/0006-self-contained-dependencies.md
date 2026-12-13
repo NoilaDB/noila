@@ -181,3 +181,12 @@ T2.3 carries out points 3 and 4 (ADR-0019):
 - `deny.toml` bans `webpki-roots` except through `mysql_async`.
 - On Linux, `rustls-native-certs` found usable roots on the CI runner (Ubuntu 22.04): the driver's TLS tests passed there, and without roots they fail before connecting (ADR-0019).
 - Not verified: the roots on macOS and on other Linux distributions, and a server whose certificate is trusted only through them.
+
+## Update in T2.4 (2026-12-13)
+
+T2.4 carries out point 5 (ADR-0020):
+- The store crates are added as point 5 says, each only on its platform and without default features.
+- `zbus-secret-service-keyring-store` 1.0.1 is still the latest release, on zbus 5 (checked on 2026-12-13). `deny.toml` ignores RUSTSEC-2026-0370, -0371 and -0372 until 2027-03-13, each only for the zbus crates that depend on it; KNOWN_ISSUES.md KI-22.
+- Size, by the maintainer's choice on 2026-12-13 ("Bo'laklarga bo'lish (Recommended)"): a secret of up to 64 KiB is split into credentials of at most 2,560 bytes, on every platform. The limit was measured again: 2,560 bytes stored, 2,561 refused.
+- The encrypted vault is `noila_secrets::Vault`: Argon2id (64 MiB, 3 passes) and XChaCha20-Poly1305.
+- Found while testing: Windows Credential Manager does not keep the order of calls made at the same time, so the crate makes its calls one at a time (ADR-0020, KI-23).

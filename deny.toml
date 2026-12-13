@@ -31,6 +31,13 @@ ignore = [
     # it copies into a container with it. Only the test harness (crates/test-support) uses testcontainers; the app
     # does not contain it. Approved by the maintainer in T2.2 (ADR-0018); KNOWN_ISSUES.md KI-19.
     { id = "RUSTSEC-2026-0440", reason = "unmaintained tar crate of testcontainers, test harness only; ADR-0018, KI-19", expiry = "2027-03-12", allow = ["testcontainers"] },
+    # zvariant, zbus_names and zvariant_derive are unmaintained, not vulnerable: they were merged into zbus 6.
+    # The Linux credential store, zbus-secret-service-keyring-store 1.0.1, is the latest release and still uses
+    # secret-service 5 and zbus 5 (checked on 2026-12-13). Linux only. Approved by the maintainer at Checkpoint B
+    # (ADR-0006, "Ignore until zbus 6"; ADR-0020); KNOWN_ISSUES.md KI-22. `allow` limits each to the zbus crates.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant was merged into zbus 6; the Linux credential store is on zbus 5; ADR-0006, KI-22", expiry = "2027-03-13", allow = ["zbus", "zbus_macros", "zbus_names"] },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names was merged into zbus 6; the Linux credential store is on zbus 5; ADR-0006, KI-22", expiry = "2027-03-13", allow = ["zbus", "zbus_macros"] },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive was merged into zbus 6; the Linux credential store is on zbus 5; ADR-0006, KI-22", expiry = "2027-03-13", allow = ["zvariant"] },
 ]
 
 [licenses]
