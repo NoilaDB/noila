@@ -4,6 +4,8 @@
 //! [`LABEL`], waits until it accepts connections, loads the `noila_fixture` database and returns. Tests then
 //! connect with [`TestServer::connection_config`] and [`TestServer::secrets`], fill the 1,000,000-row table with
 //! [`TestServer::generate_rows`], and remove the container with [`TestServer::stop`] (or by dropping the server).
+//! [`TestServer::start_with`] also sets up the server's TLS ([`ServerTls`]), with throwaway certificates from
+//! [`TestCertificates`] for the driver's TLS tests.
 //!
 //! Rule R3 is enforced here, not left to the tests:
 //! - the harness only creates, inspects and removes its own containers, which carry the label `noila-test`, keep
@@ -24,8 +26,10 @@ mod image;
 mod server;
 #[cfg(test)]
 mod tests;
+mod tls;
 
 pub use error::{HarnessError, Refusal};
 pub use guard::ensure_harness_endpoint;
 pub use image::ServerImage;
-pub use server::{LABEL, TestServer};
+pub use server::{LABEL, TestServer, random_password};
+pub use tls::{ServerTls, TestCertificates};

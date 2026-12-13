@@ -160,3 +160,18 @@ Not verified:
 ## Update after T2.2 (2026-12-12): CI
 
 Point 12 is settled: the job `check:int (ubuntu-22.04)` of the workflow `CI` runs `pnpm check:int` for every pull request and every push to `main` (ADR-0013, update after T2.2; KI-20 closed). Its first run passed on GitHub's `ubuntu-22.04` runner, with Docker Engine and without Docker Desktop: 5 tests passed, no container was left, and the `pnpm check:int` step took 50 s including the image pulls. Since 2026-12-12 it is a required check of the ruleset `main`, by the maintainer's decision. Still not verified: macOS hosts, rootless Docker and Podman.
+
+## Update in T2.3 (2026-12-12)
+
+The driver's TLS tests need servers with known certificates and servers without TLS (ADR-0019):
+- `TestServer::start_with(image, ServerTls)`. `ServerTls` is one of:
+  - `ImageDefault`, which `start` keeps;
+  - `Off`: `--tls-version=` on MySQL, `--skip-ssl` on MariaDB;
+  - `Certificates`: the server gets `--ssl-ca`, `--ssl-cert` and `--ssl-key` from `TestCertificates`, copied into the container.
+- `TestCertificates` makes a new CA with `rcgen` (`ring` only) for each run. The CA signs a server certificate for `noila-server.test` only, and a client certificate; a second CA signed neither. The public files go to a temporary directory that is removed on drop. The keys stay in memory and in the container.
+- The harness's own client now always runs the same way:
+  - MySQL's with `--get-server-public-key`, which a root login without TLS needs;
+  - MariaDB's with `--skip-ssl`, because from 11.4 it checks the server's certificate by default and a test CA's certificate fails that check.
+
+  The harness tests still pass with these options.
+- `random_password()` gives passwords for the accounts that tests create.

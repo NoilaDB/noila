@@ -13,6 +13,8 @@ publish.workspace = true
 # Random root passwords and container names, from the operating system.
 getrandom = "=0.4.3"
 noila-core = { path = "../core" }
+# Throwaway CA, server and client certificates for the driver's TLS tests. `ring` only, like rustls (ADR-0006).
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 # Starts and removes the containers. Default features off: they only add TLS for a remote Docker daemon, and the
 # harness talks to the local one. Its `astral-tokio-tar` dependency is unmaintained (RUSTSEC-2026-0440, KI-19).
 testcontainers = { version = "=0.28.0", default-features = false }

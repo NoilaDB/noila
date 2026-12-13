@@ -111,3 +111,13 @@ Not verified:
 - speed as a benchmark: two runs only, on a machine doing other work, so the times show the range and not which driver is faster;
 - whether IGNORE_SPACE breaks real queries: the one test (`SELECT count FROM spike.ign`) worked under it;
 - how `mysql_async` reports warnings for each statement of a batch, beyond the off-by-one status seen with `for_each`.
+
+## Update in T2.3 (2026-12-12)
+
+ADR-0019 records how T2.3 carried out this ADR:
+- Point 1: `mysql_async` comes from an upstream commit (`f5fe460cc6cc29538077ca94261935ee077d069a`), not from the 0.37.1 release. Point 4 asked for this, and the maintainer chose it ("Upstream commit (Recommended)"). KNOWN_ISSUES.md KI-21 tracks the return to a release.
+- Point 2: the `deny.toml` exception and the `NOTICE` entry for `webpki-roots` are in place.
+- Point 3: the bundled list is off in every TLS mode. As ADR-0006 decided, the verifying modes trust the operating system's roots and the CA file.
+- Point 4 is done. Upstream PR #408 matches the name mismatch by its rustls variant. Verify-CA passes on all four servers for a certificate that does not name the host, and a mutation that checks the name again fails the test with the error 0.37.1 gave.
+- Point 5: an interrupted command closes its session, and `SET NAMES utf8mb4` runs on every connection. Both have integration tests.
+- From "Not verified": MySQL 8.0 and MariaDB 10.11, verify-identity, client certificates, verify-CA against MariaDB, and the bundled roots turned off with the operating system's certificates passed in are now verified (ADR-0019).

@@ -117,6 +117,14 @@ ADR-0018 records the test harness:
 - `testcontainers` 0.28.0 and the 50 crates that come with it pass the license policy. They are test-only: none is in the app's dependency tree.
 - The MySQL and MariaDB server images that the integration tests run are GPL-2.0. Docker pulls and runs them as separate programs during `pnpm check:int`. Nothing from them is in the repository, linked into a crate or shipped, so R5 is not affected (ADR-0018 point 11).
 
+## Update in T2.3 (2026-12-12)
+
+ADR-0019 records the MySQL driver's first task:
+- The `CDLA-Permissive-2.0` exception for `webpki-roots` is now in `deny.toml`, as decided in T1.6a. A ban with `wrappers = ["mysql_async"]` keeps every other crate from bringing it in. `NOTICE` carries its license text, which asks for the text to go with the data.
+- `mysql_async` comes from an upstream commit, not from crates.io; the maintainer chose this in T2.3. `deny.toml` allows that one git source. It and the 29 crates that its commit adds, such as `x509-parser` and `asn1-rs`, pass the license policy. Of the 43 packages this task adds to `Cargo.lock`, all but two are MIT and/or Apache-2.0: `termcolor` is `Unlicense OR MIT`, used under MIT, and `webpki-roots` has the exception above.
+- `rcgen` 0.14.12 (MIT OR Apache-2.0) makes test certificates in the test harness only.
+- The app does not depend on the driver yet, so nothing changes in the release binary until T2.5.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.

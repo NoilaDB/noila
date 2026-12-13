@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-12 (T2.2: the test harness, KI-19 added; KI-20 added, then closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -95,3 +95,9 @@ Last reviewed: 2026-12-12 (T2.2: the test harness, KI-19 added; KI-20 added, the
 - Since: 2026-12-12 (T2.2, test harness)
 - Detail: `astral-tokio-tar` 0.6.4 is reported unmaintained since 2026-11-03 (RUSTSEC-2026-0440; not a vulnerability). `testcontainers` 0.28.0, the latest release, uses it to copy files into test containers. Only the test harness (`crates/test-support`) uses `testcontainers`; the app does not contain either crate. `deny.toml` ignores the advisory for `testcontainers` only, until 2027-03-12; after that date `cargo deny` fails again (ADR-0018 point 10).
 - Closed by: a `testcontainers` release without `astral-tokio-tar`, adopted in the workspace.
+
+### KI-21: The MySQL driver uses `mysql_async` from a git commit, not from a release
+- Area: dependencies
+- Since: 2026-12-12 (T2.3, MySQL driver: connect)
+- Detail: `crates/driver-mysql` pins `mysql_async` to the upstream commit `f5fe460cc6cc29538077ca94261935ee077d069a` (2026-11-08); `deny.toml` allows that git source. The latest release, 0.37.1, checks the host name in verify-CA, so the mode does not work, and it has a data race in the MariaDB column cache (upstream issue #406). Both are fixed only on the upstream branch. The maintainer chose the commit in T2.3 (ADR-0019). Until a release has both fixes: `cargo deny` matches advisories by version, and the commit says 0.37.0, so an advisory for a bug added after 0.37.1 would not match it, while one fixed in a later release would match even if the commit has the fix; and a new release does not reach Noila by itself. The app does not use the driver yet (T2.5).
+- Closed by: a crates.io release of `mysql_async` with both fixes, adopted with the integration tests of ADR-0019 passing again, and the `allow-git` entry removed.
