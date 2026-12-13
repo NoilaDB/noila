@@ -16,7 +16,10 @@ use testcontainers::{ContainerAsync, CopyTargetOptions, GenericImage, ImageExt};
 use tokio::net::TcpStream;
 
 use crate::guard::{self, Registration};
-use crate::{HarnessError, Refusal, ServerImage, ensure_harness_endpoint, generator, handshake};
+use crate::tls::{CA_FILE, CERT_FILE, KEY_FILE};
+use crate::{
+    HarnessError, Refusal, ServerImage, ServerTls, ensure_harness_endpoint, generator, handshake,
+};
 
 /// The label on every container the harness creates (rule R3). Its value is `harness`.
 pub const LABEL: &str = "noila-test";
@@ -72,7 +75,18 @@ pub(crate) struct Inner {
 }
 
 impl TestServer {
-    /// Starts `image` in a new container, waits until it accepts connections and loads `noila_fixture`.
+    /// Starts `image` in a new container with the image's own TLS setup ([`ServerTls::ImageDefault`]), waits until
+    /// it accepts connections and loads `noila_fixture`. See [`TestServer::start_with`].
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`TestServer::start_with`].
+    pub async fn start(image: ServerImage) -> Result<Self, HarnessError> {
+        Self::start_with(image, ServerTls::ImageDefault).await
+    }
+
+    /// Starts `image` in a new container with the TLS setup `tls`, waits until it accepts connections and loads
+    /// `noila_fixture`.
     ///
     /// The container is labeled [`LABEL`], keeps its data in memory, publishes the server's port on
     /// `127.0.0.1` only, and has a random root password that exists only in this process and in the container.
@@ -82,7 +96,7 @@ impl TestServer {
     /// [`HarnessError::Docker`] if Docker is not running or the image is missing and cannot be pulled,
     /// [`HarnessError::NotReady`] with the end of the container's log if the server did not start, and
     /// [`HarnessError::Client`] if the fixture did not load.
-    pub async fn start(image: ServerImage) -> Result<Self, HarnessError> {
+    pub async fn start_with(image: ServerImage, tls: ServerTls<'_>) -> Result<Self, HarnessError> {
         let password = random_hex(32)?;
         let name = format!("{LABEL}-{}-{}", image.slug(), random_hex(4)?);
         let option_file = format!("[client]\nuser=root\npassword={password}\n");
@@ -100,6 +114,29 @@ impl TestServer {
         if image.flavor() == ServerFlavor::MariaDb {
             request = request.with_copy_to(MARIADB_SEED_FILE, MARIADB_SEED.as_bytes().to_vec());
         }
+        let server_options: Vec<String> = match tls {
+            ServerTls::ImageDefault => Vec::new(),
+            ServerTls::Off => image
+                .tls_off_options()
+                .iter()
+                .map(|option| (*option).to_owned())
+                .collect(),
+            ServerTls::Certificates(certificates) => {
+                // Readable by everyone in the container: the server runs as its own user, and the files belong to
+                // root. The key is a throwaway test key.
+                for (path, bytes) in certificates.server_files() {
+                    request =
+                        request.with_copy_to(CopyTargetOptions::new(path).with_mode(0o644), bytes);
+                }
+                vec![
+                    format!("--ssl-ca={CA_FILE}"),
+                    format!("--ssl-cert={CERT_FILE}"),
+                    format!("--ssl-key={KEY_FILE}"),
+                ]
+            }
+        };
+        // The official images pass arguments that start with `-` on to the server.
+        let request = request.with_cmd(server_options);
         // From here on, an error drops `container`, which removes it.
         let container = request.start().await?;
         let port = container
@@ -379,6 +416,7 @@ async fn run_client(
     command.extend(
         CLIENT_OPTIONS
             .iter()
+            .chain(image.client_options())
             .chain(arguments)
             .map(|argument| (*argument).to_owned()),
     );
@@ -410,8 +448,17 @@ async fn exit_code(exec: &ExecResult) -> Result<Option<i64>, HarnessError> {
     Ok(None)
 }
 
+/// A random password for a test account: 32 random bytes from the operating system, as 64 lowercase hex digits.
+///
+/// # Errors
+///
+/// [`HarnessError::Random`] if the operating system gives no random numbers.
+pub fn random_password() -> Result<Secret, HarnessError> {
+    random_hex(32).map(Secret::new)
+}
+
 /// `bytes` random bytes from the operating system, as lowercase hex.
-fn random_hex(bytes: usize) -> Result<String, HarnessError> {
+pub(crate) fn random_hex(bytes: usize) -> Result<String, HarnessError> {
     let mut buffer = vec![0_u8; bytes];
     getrandom::fill(&mut buffer).map_err(|error| HarnessError::Random(error.to_string()))?;
     Ok(buffer.iter().map(|byte| format!("{byte:02x}")).collect())

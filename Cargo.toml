@@ -1,7 +1,13 @@
 [workspace]
 resolver = "3"
 # Library crates under crates/ (docs/MASTER.md section 6) are added by the task that first needs them (ADR-0008).
-members = ["apps/desktop/src-tauri", "crates/core", "crates/storage", "crates/test-support"]
+members = [
+    "apps/desktop/src-tauri",
+    "crates/core",
+    "crates/driver-mysql",
+    "crates/storage",
+    "crates/test-support",
+]
 
 [workspace.package]
 version = "0.1.1"

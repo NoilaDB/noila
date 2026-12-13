@@ -2,10 +2,12 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.2 Test harness**, started by the maintainer on 2026-12-12 ("T2.2 ni boshla"), on branch `feat/T2.2-test-harness`: `crates/test-support` with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8 in `noila-test` containers, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check, and `pnpm check:int`; the design is in ADR-0018.
-- Status: implemented and verified locally (entry "T2.2" under Done); pull request and merge follow.
-- Next action: after T2.2 is merged, **T2.3 MySQL driver: connect**. ADR-0004 point 4: the verify-CA fix for `mysql_async` must land before T2.3 is merged, upstream or as a `[patch]` that needs the maintainer's approval.
-- Watch: two advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13) and `astral-tokio-tar` on 2027-03-12 (KI-19). Before then, adopt releases without them or ask the maintainer.
+- Current task: **T2.3 MySQL driver: connect**, started by the maintainer on 2026-12-12 ("T2.3 ni boshla"), on branch `feat/T2.3-mysql-connect`: `crates/driver-mysql` connects over TCP, sets `utf8mb4`, reads `server_info`, and supports the five TLS modes with a CA file and client certificates; the design is in ADR-0019.
+- Status: implemented and verified locally (entry "T2.3" under Done); pull request and merge follow.
+- Next action: after T2.3 is merged, **T2.4 Secrets crate** (notes from ADR-0006 below).
+- Watch:
+  - two advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13) and `astral-tokio-tar` on 2027-03-12 (KI-19). Before then, adopt releases without them or ask the maintainer;
+  - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
 
 ## Blockers and questions for the maintainer
 - MASTER.md §9.1 still names the Linux AppImage as a release artifact. Releases ship .deb and .rpm only, by the maintainer's decision of 2026-12-05 (ADR-0014, KI-16); the maintainer updates §9.1 (§10.6). Does not block T1.8.
@@ -16,14 +18,13 @@
 - Every `eslint-disable` comment needs a description; type-aware ESLint rules apply to all TypeScript.
 - Linux system theme: decided in T1.3 to settle it once the app is tested on Linux, after T1.7 (KI-5, ADR-0010).
 - CI (ADR-0013): every pull request needs `check (windows-latest)`, `check (ubuntu-22.04)`, `check:int (ubuntu-22.04)` and `changelog` to pass. `check:int` runs `pnpm check:int` against Docker Hub images; if Docker Hub fails it, re-run the job. A change without a user-visible effect carries the trailer `Changelog: skip` (or the label `skip-changelog`). Renaming a CI job means updating the ruleset's required checks in the same change.
-- Notes for the MySQL driver (T2.1 to T4.4), from ADR-0004:
-  - the task that first adds `mysql_async` adds the `webpki-roots` license exception to `deny.toml` and a `NOTICE` entry;
-  - verify-CA without a host-name check fails in `mysql_async` 0.37.1 and must be fixed before T2.3 is merged (upstream, or a `[patch]` with the maintainer's approval);
-  - the driver rules in ADR-0004 point 5 each need a test: never drop a running query's future, finish every result with `drop_result()`, take each statement's status at its end, cancel only with `KILL QUERY`.
+- Notes for the MySQL driver (T2.7 to T4.4), from ADR-0004 and ADR-0019:
+  - done in T2.3: the `webpki-roots` exception, ban and `NOTICE` entry; verify-CA, through the upstream commit (KI-21); `SET NAMES utf8mb4` on every connection; a session whose command was interrupted is closed for good (`MySqlSession`'s `in_command` flag);
+  - the other rules of ADR-0004 point 5 each need a test in their task: finish every result with `drop_result()`, take each statement's status at its end, cancel only with `KILL QUERY` on a second connection;
+  - the session's other operations return `NotSupportedYet` until their tasks; `MySqlSession::details()` gives the TLS version and cipher for "Test connection" (T2.5).
 - Notes for TLS and credentials, from ADR-0006:
   - done in T1.9: the `ring` provider is installed once at start-up (`tls.rs`, with `#[expect(deprecated)]`), a test checks it, and `deny.toml` bans `aws-lc-rs` and `aws-lc-sys`;
-  - the task that adds `mysql_async` also bans `webpki-roots` with `wrappers = ["mysql_async"]`;
-  - T2.3: the operating system's roots are read once with `rustls-native-certs`, each checked with `RootCertStore::add` before it reaches `mysql_async`, plus the connection's CA file; `UnknownIssuer` with system roots tells the user to add the server's CA file (Windows keeps only part of its roots locally);
+  - done in T2.3 (ADR-0019): `webpki-roots` is banned except through `mysql_async`; the operating system's roots are read once with `rustls-native-certs`, each checked with `RootCertStore::add`, plus the connection's CA file; an unknown issuer tells the user to add the server's CA file, or to check it;
   - T2.4: `keyring-core` 1.1.0 with `windows-native-keyring-store`, `zbus-secret-service-keyring-store` (`rt-tokio-crypto-rust`) and `apple-native-keyring-store` (`keychain`). First look for a release of the Linux store on zbus 6; if there is none, add ignore entries for RUSTSEC-2026-0370, -0371 and -0372 with a reason, an expiry date and a `KNOWN_ISSUES.md` entry. A Windows credential holds at most 2,560 bytes, so T2.4 decides how larger secrets (SSH private keys) are stored.
 - Notes for IPC commands, from ADR-0007:
   - a new command goes into the `collect_commands!` list in `apps/desktop/src-tauri/src/ipc.rs`, the app manifest in `build.rs` and a capability; then `pnpm ipc:bindings` regenerates `apps/desktop/src/ipc/bindings.ts`, which is committed (`cargo test` fails while it is out of date);
@@ -52,19 +53,70 @@
 
 ## Done (newest first)
 ### Fix — the storage concurrency test failed once on Linux CI — 2026-12-13
-- Branch `fix/storage-concurrency-test`, a follow-up to T1.4, started from `main` at `d9d3b14`. Found while T2.3 (pull request #22) was being merged: in run 49068376680, attempt 1, job 150935952454 (`check (ubuntu-22.04)`, head `1d8262c`, a docs-only commit), `tests::waits_for_another_instance_that_is_migrating_the_same_file` failed at `crates/storage/src/tests.rs:433:23`: `Storage::open` returned `SQLITE_BUSY` ("database is locked"). Attempt 2 passed.
+- Branch `fix/storage-concurrency-test`, pull request #23, a follow-up to T1.4, started from `main` at `d9d3b14`. `main` with T2.3 (`e308e4a`) was merged into the branch when the pull request showed conflicts in this file and `KNOWN_ISSUES.md`; both sides were kept. Found while T2.3 (pull request #22) was being merged: in run 49068376680, attempt 1, job 150935952454 (`check (ubuntu-22.04)`, head `1d8262c`, a docs-only commit), `tests::waits_for_another_instance_that_is_migrating_the_same_file` failed at `crates/storage/src/tests.rs:433:23`: `Storage::open` returned `SQLITE_BUSY` ("database is locked"). Attempt 2 passed.
 - Cause (details in ADR-0011, "Update after T1.4"): the runner's disk had stalled, and the test's other connection, which commits migration 1 500 ms after the opening starts, took longer than `BUSY_TIMEOUT` (5 s) to commit. With the rollback journal and `synchronous = FULL`, that commit calls `fsync` four times. Evidence from the log of attempt 1: the 1.96 GB Rust cache took 6 min 51 s to restore (21 s in attempt 2) and the 29 storage tests took 48.05 s (0.55 s in attempt 2).
 - Reproduced on Linux in an Ubuntu 22.04 container labeled `noila-test` (Rust 1.100.1), with an `LD_PRELOAD` shim that delays each `fsync`: the test passed with 0, 500 and 1000 ms per `fsync` and failed 3 of 3 with 1200 and 1500 ms, where `Storage::open` returned `DatabaseBusy` after 5.008 s while the commit was still running; the unchanged test failed at `tests.rs:433:23` with the CI message. Without the delay but under 16 busy loops on 4 CPUs it passed 100 of 100 times alone and the whole suite 30 of 30 times. SQLite's deadlock case and slow thread start were ruled out (ADR-0011). The container was removed afterwards.
 - Change, in the test only (`crates/storage/src/tests.rs`): the other connection commits with `synchronous = OFF`, so its commit calls no `fsync`; the 500 ms count from when the opening thread runs (a `Barrier`). `Storage` and the app are unchanged.
 - Evidence after the change:
   - in the container: no `fsync` call during the test; 10 of 10 passes each with 0, 1500 and 5000 ms per `fsync`; 50 of 50 alone and the whole suite 20 of 20 under the CPU load above;
   - mutation check of T1.4 repeated: with the schema version read before the transaction, the test fails 5 of 5 times on Linux and 5 of 5 on Windows ("table settings already exists");
-  - `pnpm check` on Windows: PASS for all ten steps (cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-storage` 29, `noila-test-support` 10); exit code 0.
+  - `pnpm check` on Windows: PASS for all ten steps (cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-storage` 29, `noila-test-support` 10); exit code 0. Again after merging `main`, with `noila-driver-mysql` 13 passed as well.
 - `pnpm check:int`: NOT RUN. The change is a unit test of the app's own SQLite file; it does not touch the database drivers or a server.
 - Not changed: a second app instance that opens the file while the first one's migration holds the lock for more than 5 s still fails to open and exits without a message (KI-9). Seen only in CI on a stalled disk; a longer wait while opening would be a later decision.
 - Known issues: none added; the flake is fixed in the same change (recorded in "Last reviewed"). CHANGELOG: no user-visible change (`Changelog: skip`).
 - Decisions: ADR-0011 gets an update.
 - Files: `crates/storage/src/tests.rs`, `KNOWN_ISSUES.md`, `docs/adr/0011-storage.md`, this file.
+
+### T2.3 — MySQL driver: connect — 2026-12-12
+- Branch `feat/T2.3-mysql-connect`, started by the maintainer on 2026-12-12 ("T2.3 ni boshla").
+- Maintainer decision: "Upstream commit (Recommended)". `mysql_async` is pinned to the upstream commit `f5fe460cc6cc29538077ca94261935ee077d069a`, with an `allow-git` entry in `deny.toml` and KI-21, until a release has the verify-CA fix (upstream PR #408) and the fix for the MariaDB column cache data race (upstream issue #406). The alternatives were a copy of 0.37.1 with the 53-line fix, or waiting for a release (ADR-0019 option 1).
+- The agent's choices are in ADR-0019:
+  - roots in every TLS mode, because `mysql_async` refuses an empty root store, which also keeps MariaDB's zero-config TLS out;
+  - a second connection without TLS for preferred, when the server has no TLS;
+  - `SET NAMES utf8mb4` on every connection, because a server's `init_connect` can undo the handshake's character set;
+  - settings that do not fit together are refused before connecting;
+  - `MySqlSession::details()` shows the TLS version, cipher and character sets;
+  - an `in_command` flag closes a session whose command was interrupted;
+  - `rcgen` makes the test certificates in the harness.
+- What was built:
+  - `crates/driver-mysql` (`noila-driver-mysql`): `MySqlDriver` (`DbDriver`), `MySqlSession` (`DbSession`, `details`, `connection_id`, `is_open`), `SessionDetails`, `MySqlDialect`, the TLS settings (`tls.rs`) and the error mapping (`error.rs`);
+  - in `crates/test-support`: `TestServer::start_with` with `ServerTls`, `TestCertificates`, `random_password`, and fixed options for the harness's own client;
+  - `deny.toml` and `NOTICE`: the `webpki-roots` exception, ban and license text (ADR-0004), and the git source.
+- Acceptance criterion and evidence:
+  - **integration tests for each TLS mode on every server version:** `pnpm check:int` passed (PASS docker, PASS integration tests, PASS leftover containers, 57 s including the build). `int_connect` has 4 tests, `mysql_8_0_…`, `mysql_8_4_…`, `mariadb_10_11_…` and `mariadb_11_8_connects_in_every_tls_mode`; they passed in 18 s. Each starts the server twice, once with test certificates and once without TLS, and checks:
+    - disabled, preferred, required, verify-CA and verify-identity, each with the result it must give; ADR-0019 lists them under "What was verified";
+    - the CA file: none, the wrong one and the right one;
+    - the client certificate: with `REQUIRE X509`, in each TLS mode;
+    - `utf8mb4`, also after `init_connect`;
+    - `server_info`, a wrong password, an unknown database, an interrupted command, and the `DbDriver` trait object;
+    - preferred falls back on a server without TLS, and the other modes are refused there.
+
+    `int_harness` (T2.2) still passes: 5 tests. No container was left.
+- Mutation checks, against MySQL 8.4 and MariaDB 11.8, each reverted (`cmp`):
+  1. checking the name in verify-CA;
+  2. accepting any certificate in the verifying modes;
+  3. without `SET NAMES`;
+  4. without the `in_command` flag;
+  5. without the preferred fallback.
+
+  All five failed the tests; ADR-0019 has the messages.
+- `pnpm check`: all ten steps pass:
+  - cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 integration tests ignored, `noila-storage` 29, `noila-test-support` 10 passed and 5 integration tests ignored;
+  - cargo deny: advisories, bans, licenses and sources ok;
+  - Vitest: 19 files, 212 tests.
+- CI: run 48969788128 on pull request #22, on `ubuntu-22.04` with Docker Engine: `check:int (ubuntu-22.04)` passed in 2 minutes 16 seconds, with `int_connect` 4 passed in 42.5 s and `int_harness` 5 passed in 27.0 s; PASS docker, PASS integration tests, PASS leftover containers. `check` on Windows and Linux, `changelog` and the three release dry runs passed too.
+- Release binary: the app does not depend on the driver yet.
+  - `cargo tree -p noila -i` finds neither `mysql_async` nor `rcgen`.
+  - `Cargo.lock` gains 43 packages and changes no existing version.
+  - `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 16,930,816 bytes, as in T2.2. `node scripts/runtime-deps.mjs`: PASS runtime-deps.
+- Not verified: macOS and Linux distributions other than the CI runner's, a server certificate from a public CA through the operating system's roots, RSA and encrypted client keys, intermediate certificates, TLS 1.2 specifically, and SSH tunnels (ADR-0019).
+- Known issues: KI-21 added. CHANGELOG: no user-visible change yet; the app uses the driver from T2.5 (`Changelog: skip`).
+- Decisions: ADR-0019 is new. ADR-0001 gains the pinned versions. ADR-0002, ADR-0004, ADR-0006 and ADR-0018 get update sections. `docs/ARCHITECTURE.md` gets the driver and harness rows, the TLS threat row, and the list of ADR-0017 to ADR-0019, which T2.1 and T2.2 had not added.
+- Files:
+  - root: `Cargo.toml` (workspace member), `Cargo.lock`, `deny.toml`, `NOTICE`, `KNOWN_ISSUES.md`;
+  - `crates/driver-mysql/`: `Cargo.toml`, `src/lib.rs`, `src/dialect.rs`, `src/driver.rs`, `src/error.rs`, `src/session.rs`, `src/tls.rs`, `src/tests.rs`, `tests/int_connect.rs`;
+  - `crates/test-support/`: `Cargo.toml`, `src/lib.rs`, `src/error.rs`, `src/image.rs`, `src/server.rs`, `src/tls.rs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0004-mysql-driver.md`, `docs/adr/0006-self-contained-dependencies.md`, `docs/adr/0018-test-harness.md`, `docs/adr/0019-mysql-connect-and-tls.md`, this file.
 
 ### CI — `pnpm check:int` on Linux (KI-20) — 2026-12-12
 - Branch `ci/check-int-job`, pull request #20, a follow-up to T2.2 that closes KI-20. Opened as a draft stacked on #19 (base `feat/T2.2-test-harness`), because `pnpm check:int` existed only there. When #19 was squash-merged as `c378d98`, GitHub closed #20 with its deleted base; it was reopened with the base `main`. `main` was then merged into the branch (no force-push): `c378d98` has the same tree as the T2.2 commit the branch started from, so the conflicts were resolved with the branch's side.
@@ -86,7 +138,7 @@
 - Files: `.github/workflows/ci.yml`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`, `docs/adr/0013-ci.md`, `docs/adr/0018-test-harness.md`, this file.
 
 ### T2.2 — Test harness — 2026-12-12
-- Branch `feat/T2.2-test-harness`, started by the maintainer on 2026-12-12 ("T2.2 ni boshla").
+- Branch `feat/T2.2-test-harness`, started by the maintainer on 2026-12-12 ("T2.2 ni boshla"). Pull request #19, squash-merged by the agent on 2026-12-12 as `c378d98` at the maintainer's request ("Davom et"), after all six checks passed. Deleting its branch closed #20; the agent pushed the branch again at the same commit, reopened #20 with the base `main`, and deleted the branch again (entry "CI" above).
 - Maintainer decisions in this session:
   1. "Istisno qo'sh (Recommended)": `testcontainers` 0.28.0 stays, and `deny.toml` ignores RUSTSEC-2026-0440 (`astral-tokio-tar` unmaintained) for `testcontainers` only, until 2027-03-12 (KI-19);
   2. "Ha, yukla (Recommended)": the official images `mysql:8.0.46`, `mysql:8.4.13`, `mariadb:10.11.20` and `mariadb:11.8.10` were pulled from Docker Hub (about 680 MB compressed).

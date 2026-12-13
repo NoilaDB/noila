@@ -1,0 +1,31 @@
+[package]
+name = "noila-driver-mysql"
+description = "Noila's MySQL and MariaDB driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# A driver crate depends on no workspace crate except the core (ADR-0017).
+[dependencies]
+# The protocol client (ADR-0004). Pinned to an upstream commit, not a release: 0.37.1, the latest release, cannot
+# verify a certificate without its host name (verify-CA), and has a data race in its MariaDB column cache. The
+# maintainer chose this commit in T2.3 (ADR-0019, KI-21); back to a crates.io release once one has both fixes.
+# rustls with `ring` only; its `webpki-roots` list is compiled in but never used (ADR-0004, ADR-0006).
+mysql_async = { git = "https://github.com/blackbeam/mysql_async", rev = "f5fe460cc6cc29538077ca94261935ee077d069a", default-features = false, features = ["default-rustls-ring"] }
+noila-core = { path = "../core" }
+# Checks each trusted root and each CA certificate before mysql_async sees it, and classifies TLS errors.
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std"] }
+# The operating system's trusted roots: the only roots of the verifying TLS modes, besides a CA file (ADR-0006).
+rustls-native-certs = "=0.8.5"
+tokio = { version = "=1.54.1", features = ["fs", "rt", "sync", "time"] }
+tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+noila-test-support = { path = "../test-support" }
+tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true
