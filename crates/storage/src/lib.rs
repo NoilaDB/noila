@@ -143,12 +143,23 @@ impl Storage {
 
 /// Accepts a Noila database, or a new file (no schema, version 0, no application ID). Refuses anything else
 /// before a single byte is written.
+///
+/// The three values are read in one statement, so they come from one snapshot. Another app instance may
+/// commit migration 1 at any moment; with separate reads, this one could see no application ID yet but
+/// already a schema version, and refuse a Noila database. The statement ends before `migrate` starts, so
+/// no read lock is held when it asks for the write lock.
 fn check_identity(connection: &Connection, path: &Path) -> Result<()> {
     let not_noila = || Error::NotNoilaDatabase {
         path: path.to_owned(),
     };
-    let application_id: i32 = connection
-        .pragma_query_value(None, "application_id", |row| row.get(0))
+    let (application_id, version, objects): (i32, i64, i64) = connection
+        .query_row(
+            "SELECT (SELECT application_id FROM pragma_application_id),
+                    (SELECT user_version FROM pragma_user_version),
+                    (SELECT count(*) FROM sqlite_schema)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
         .map_err(|error| {
             if error.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase) {
                 not_noila()
@@ -156,13 +167,7 @@ fn check_identity(connection: &Connection, path: &Path) -> Result<()> {
                 Error::Sqlite(error)
             }
         })?;
-    if application_id == APPLICATION_ID {
-        return Ok(());
-    }
-    let version = migrations::schema_version(connection);
-    let objects: i64 =
-        connection.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))?;
-    if application_id == 0 && matches!(version, Ok(0)) && objects == 0 {
+    if application_id == APPLICATION_ID || (application_id == 0 && version == 0 && objects == 0) {
         return Ok(());
     }
     Err(not_noila())

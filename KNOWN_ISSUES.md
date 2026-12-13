@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-13 (the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait; fixed in the test in the same change, so it has no entry, ADR-0011). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 

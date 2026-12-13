@@ -52,6 +52,23 @@
 | F | pending | | |
 
 ## Done (newest first)
+### Fix — the app database's identity check reads one snapshot — 2026-12-13
+- Branch `fix/storage-identity-snapshot`, pull request #24, a follow-up to T1.4, started from `main` at `e308e4a`. After #23 was merged, `main` (`da834a9`) was merged into the branch; the conflicts in this file, ADR-0011 and `KNOWN_ISSUES.md` were resolved by keeping both sides. Found while analysing the CI flake of the storage concurrency test (pull request #23, a separate change); the maintainer asked for it to be done ("Выполни эту задачу здесь").
+- Problem (ADR-0011, "the identity check reads one snapshot"): `check_identity` read `application_id`, `user_version` and the number of schema objects in three statements. If another instance committed migration 1 between them, a new file could be refused as `NotNoilaDatabase`, and the app exits at start-up (KI-9). Only a new file, at first start, was affected.
+- Fix: the three values come from one `SELECT` over `pragma_application_id`, `pragma_user_version` and `sqlite_schema`, so from one snapshot. The statement ends before `migrate` asks for the write lock. Files that are not SQLite are still refused as before.
+- Test: `the_identity_check_accepts_a_file_that_another_instance_migrates_meanwhile`. SQLite's trace callback stops the check at the start of each of its statements in turn, the other connection commits there (waiting for the check's read lock if it holds one), and the file must be accepted every time. rusqlite's `trace` feature is enabled for tests only (`[dev-dependencies]`); `Cargo.lock` is unchanged.
+- Evidence, on Windows 11:
+  - before the fix, the new test failed 20 of 20 times: commit as `PRAGMA user_version` started, then `NotNoilaDatabase`;
+  - after it, 20 of 20 passes alone, and the whole `noila-storage` suite (30 tests) 10 of 10;
+  - the concurrency test still catches its mutation (schema version read before the transaction): 5 of 5 failures;
+  - `pnpm check`: PASS for all ten steps (cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13, `noila-storage` 30, `noila-test-support` 10); exit code 0;
+  - `cargo tree -i rusqlite -e normal,features` for the app shows only `bundled` (and `modern_sqlite`, which it implies); `trace` appears only with the dev edges of `noila-storage`.
+- `pnpm check:int`: NOT RUN. The change is in the app's own SQLite file, not the database drivers or a server.
+- Not verified: the failure before the fix on Linux; CI runs the fixed test on Linux and Windows.
+- Known issues: none added; fixed in the same change (recorded in "Last reviewed"). CHANGELOG: one line under `[Unreleased]`, Fixed.
+- Decisions: ADR-0011 gets an update.
+- Files: `crates/storage/Cargo.toml`, `crates/storage/src/lib.rs`, `crates/storage/src/tests.rs`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `docs/adr/0011-storage.md`, this file.
+
 ### Fix — the storage concurrency test failed once on Linux CI — 2026-12-13
 - Branch `fix/storage-concurrency-test`, pull request #23, a follow-up to T1.4, started from `main` at `d9d3b14`. `main` with T2.3 (`e308e4a`) was merged into the branch when the pull request showed conflicts in this file and `KNOWN_ISSUES.md`; both sides were kept. Found while T2.3 (pull request #22) was being merged: in run 49068376680, attempt 1, job 150935952454 (`check (ubuntu-22.04)`, head `1d8262c`, a docs-only commit), `tests::waits_for_another_instance_that_is_migrating_the_same_file` failed at `crates/storage/src/tests.rs:433:23`: `Storage::open` returned `SQLITE_BUSY` ("database is locked"). Attempt 2 passed.
 - Cause (details in ADR-0011, "Update after T1.4"): the runner's disk had stalled, and the test's other connection, which commits migration 1 500 ms after the opening starts, took longer than `BUSY_TIMEOUT` (5 s) to commit. With the rollback journal and `synchronous = FULL`, that commit calls `fsync` four times. Evidence from the log of attempt 1: the 1.96 GB Rust cache took 6 min 51 s to restore (21 s in attempt 2) and the 29 storage tests took 48.05 s (0.55 s in attempt 2).
@@ -64,6 +81,7 @@
 - `pnpm check:int`: NOT RUN. The change is a unit test of the app's own SQLite file; it does not touch the database drivers or a server.
 - Not changed: a second app instance that opens the file while the first one's migration holds the lock for more than 5 s still fails to open and exits without a message (KI-9). Seen only in CI on a stalled disk; a longer wait while opening would be a later decision.
 - Known issues: none added; the flake is fixed in the same change (recorded in "Last reviewed"). CHANGELOG: no user-visible change (`Changelog: skip`).
+- Merged: all four checks passed on the head `92a527f` (`check (windows-latest)`, `check (ubuntu-22.04)` and `check:int (ubuntu-22.04)` in run 49074358354, and `changelog`); the maintainer approved ("Merge #23"); squash-merged as `da834a9`, and the branch deleted. `main` then had the same tree as the pull request's head.
 - Decisions: ADR-0011 gets an update.
 - Files: `crates/storage/src/tests.rs`, `KNOWN_ISSUES.md`, `docs/adr/0011-storage.md`, this file.
 

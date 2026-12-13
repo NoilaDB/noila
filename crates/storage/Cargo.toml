@@ -16,6 +16,9 @@ serde_json = { version = "=1.0.157", default-features = false, features = ["std"
 thiserror = "=2.0.21"
 
 [dev-dependencies]
+# Tests only: `trace` lets a test act between the statements of a check (ADR-0011). The app's build keeps
+# `bundled` alone.
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "trace"] }
 tempfile = "=3.27.0"
 
 [lints]

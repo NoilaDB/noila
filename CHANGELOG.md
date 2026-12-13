@@ -8,6 +8,10 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 
 ## [Unreleased]
 
+### Fixed
+
+- If Noila was started twice at the same moment the first time it ran, one of the two could take the app database that the other was creating for another program's file and exit at start-up.
+
 ## [0.1.1] - 2026-12-08
 
 ### Added
