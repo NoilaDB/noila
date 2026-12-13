@@ -89,11 +89,12 @@
   - cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 integration tests ignored, `noila-storage` 29, `noila-test-support` 10 passed and 5 integration tests ignored;
   - cargo deny: advisories, bans, licenses and sources ok;
   - Vitest: 19 files, 212 tests.
+- CI: run 48969788128 on pull request #22, on `ubuntu-22.04` with Docker Engine: `check:int (ubuntu-22.04)` passed in 2 minutes 16 seconds, with `int_connect` 4 passed in 42.5 s and `int_harness` 5 passed in 27.0 s; PASS docker, PASS integration tests, PASS leftover containers. `check` on Windows and Linux, `changelog` and the three release dry runs passed too.
 - Release binary: the app does not depend on the driver yet.
   - `cargo tree -p noila -i` finds neither `mysql_async` nor `rcgen`.
   - `Cargo.lock` gains 43 packages and changes no existing version.
   - `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 16,930,816 bytes, as in T2.2. `node scripts/runtime-deps.mjs`: PASS runtime-deps.
-- Not verified: Linux and macOS, a server certificate from a public CA through the operating system's roots, RSA and encrypted client keys, intermediate certificates, TLS 1.2 specifically, and SSH tunnels (ADR-0019).
+- Not verified: macOS and Linux distributions other than the CI runner's, a server certificate from a public CA through the operating system's roots, RSA and encrypted client keys, intermediate certificates, TLS 1.2 specifically, and SSH tunnels (ADR-0019).
 - Known issues: KI-21 added. CHANGELOG: no user-visible change yet; the app uses the driver from T2.5 (`Changelog: skip`).
 - Decisions: ADR-0019 is new. ADR-0001 gains the pinned versions. ADR-0002, ADR-0004, ADR-0006 and ADR-0018 get update sections. `docs/ARCHITECTURE.md` gets the driver and harness rows, the TLS threat row, and the list of ADR-0017 to ADR-0019, which T2.1 and T2.2 had not added.
 - Files:

@@ -151,8 +151,10 @@ Verified on 2026-12-12, on the maintainer's Windows 11 machine with Docker Deskt
   - invalid settings refused before any network I/O.
 - `cargo deny` passes; `cargo tree -p noila` contains neither `mysql_async` nor `rcgen`.
 
+Verified on Linux in CI run 48969788128 on pull request #22 (2026-12-12), GitHub's `ubuntu-22.04` runner, image 20261207.385.1, with Docker Engine: the job `check:int (ubuntu-22.04)` passed in 2 minutes 16 seconds. `int_connect` passed (4 tests, 42.5 s) and `int_harness` too (5 tests, 27.0 s); PASS docker, PASS integration tests, PASS leftover containers. The operating system's store gave usable roots there: without any root, preferred and required would have failed before connecting. The other checks of the run passed too, including the release dry runs on Windows, Linux and macOS.
+
 Not verified:
-- Linux and macOS, including the roots that `rustls-native-certs` reads there.
+- macOS, and Linux distributions other than the CI runner's Ubuntu 22.04.
 - A server with a certificate from a public CA, trusted through the operating system's roots. R3 allows test containers only, and the test CA is not in the system store.
 - Windows fetching a missing root during a MySQL handshake. ADR-0006 expects it not to happen, because `rustls-native-certs` only reads the store.
 - RSA client keys (the tests use ECDSA P-256), encrypted private keys, and certificate chains with intermediates.

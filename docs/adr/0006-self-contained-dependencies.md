@@ -179,4 +179,5 @@ T2.3 carries out points 3 and 4 (ADR-0019):
 - The operating system's roots are read once per process with `rustls-native-certs`, each checked with `RootCertStore::add`, and only counts are logged. An unknown issuer in verify-CA or verify-identity tells the user to add the CA file, or to check it.
 - Preferred and required get the operating system's roots too, although they accept any certificate: `mysql_async` builds its verifier in every TLS mode and refuses an empty root store. Without any root, a TLS connection fails before it starts.
 - `deny.toml` bans `webpki-roots` except through `mysql_async`.
-- Not verified: the roots that `rustls-native-certs` reads on Linux and macOS, and a server whose certificate is trusted only through them.
+- On Linux, `rustls-native-certs` found usable roots on the CI runner (Ubuntu 22.04): the driver's TLS tests passed there, and without roots they fail before connecting (ADR-0019).
+- Not verified: the roots on macOS and on other Linux distributions, and a server whose certificate is trusted only through them.
