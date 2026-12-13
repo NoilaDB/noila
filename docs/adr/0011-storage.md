@@ -68,3 +68,21 @@ Not verified:
 - Linux and macOS, including the app data paths named above;
 - what the user sees when the database cannot be opened in the running app (KI-9);
 - a database on a network share.
+
+## Update after T1.4 (2026-12-13): the concurrency test failed once on Linux CI
+
+`waits_for_another_instance_that_is_migrating_the_same_file` failed once, in `check (ubuntu-22.04)` of run 49068376680, attempt 1 (job 150935952454, pull request #22, head `1d8262c`, a docs-only commit): `Storage::open` returned `SQLITE_BUSY` ("database is locked") at `tests.rs:433:23`. Attempt 2 of the same run passed, and no other failure of it appears in the 60 runs before.
+
+**Cause: the runner's disk had stalled, and the other connection's commit outlasted the 5-second wait.**
+- In the test, the other connection holds the write lock with migration 1 uncommitted and commits 500 ms after this instance starts to open the file. With the rollback journal and SQLite's default `synchronous = FULL`, a commit calls `fsync` four times: the journal, its directory, the journal again, and the database. `Storage::open` waits for the lock for at most `BUSY_TIMEOUT` (5 s). If the four flushes take more than about 4.5 s, it gives up with `SQLITE_BUSY`. That is what the busy timeout is for; nothing in `Storage` misbehaved.
+- The runner of attempt 1 was very slow at disk I/O: restoring the 1.96 GB Rust cache took 6 min 51 s (21 s in attempt 2); the 29 `noila-storage` tests took 48.05 s (0.55 s in attempt 2), single tests up to 9 s; in the app's tests, the one that opens a database finished 5.1 s after all the others. With libtest's four test threads, the failing test, the last of the 29, started when the 25th finished, so it ran about 6.1 s before it failed: the opening instance gives up after 5 s, and the test ends when the commit does, here about 5.6 s after it began.
+- Reproduced on Linux, in an Ubuntu 22.04 container labeled `noila-test`, with Rust 1.100.1 and a test-only shim (`LD_PRELOAD`) that delays every `fsync`. With 0, 500 and 1000 ms per `fsync` the test passed (3 of 3 each; the commit ended after 0.52, 2.56 and 4.55 s). With 1200 and 1500 ms it failed 3 of 3 each: `Storage::open` returned `DatabaseBusy` after 5.008 s, while the commit was still running, and the unchanged test failed at `tests.rs:433:23` with the message seen in CI.
+
+**Ruled out**
+- SQLite's deadlock case, where a connection that holds a read lock and asks for the write lock gets `SQLITE_BUSY` at once, without the busy handler. `check_identity` runs single statements that end before `migrate` starts, and `BEGIN IMMEDIATE` starts outside any transaction, where SQLite calls the busy handler and retries. The reproduction shows the full 5 s of waiting.
+- Slow thread start on a loaded runner. A late opener finds the file already migrated and passes. Under 16 busy loops on 4 CPUs (no `fsync` delay), the test passed 100 of 100 times alone and the whole suite 30 of 30 times.
+- The rollback journal on Linux as such: the locking between the two connections works as on Windows; Linux showed the problem only through the cost of `fsync` on a stalled disk.
+
+**Change: the test only.** The other connection now commits with `synchronous = OFF`, so its commit calls no `fsync` and the time it holds the lock no longer depends on the disk. The opening instance is unchanged: it opens the file exactly as the app does, with the same lock wait. The 500 ms now count from when the opening thread runs (a `Barrier`), so a late start cannot let the test pass without the wait. In the container the changed test made no `fsync` call; it passed 10 of 10 times with 0, 1500 and 5000 ms per `fsync`, 50 of 50 times alone and the whole suite 20 of 20 times under the same CPU load. The mutation check of T1.4 still catches the bug the test is for: with the schema version read before the transaction, the test failed 5 of 5 times on Linux and 5 of 5 times on Windows ("table settings already exists").
+
+**Not changed: the app.** A second instance that opens the file while the first instance's migration holds the lock for more than 5 s still fails to open with "database is locked", and exits without a message (KI-9); the first instance is not affected. This has been seen only in CI, on a stalled disk. If it shows up on users' machines, a longer wait while opening is a later decision.

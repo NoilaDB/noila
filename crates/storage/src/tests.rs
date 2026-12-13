@@ -6,6 +6,7 @@
 //! n wrote.
 
 use std::path::{Path, PathBuf};
+use std::sync::Barrier;
 use std::time::Duration;
 
 use rusqlite::{Connection, TransactionBehavior, params};
@@ -406,11 +407,17 @@ fn the_file_header_carries_the_application_id_and_schema_version() {
 
 /// Another instance is in the middle of migrating a new file when this one opens it. This one must wait
 /// for the lock and then see the new version, not apply the same migration a second time.
+///
+/// This instance waits for the lock for at most `BUSY_TIMEOUT` (5 s), so the other one commits without
+/// flushing to disk (`synchronous = OFF`). With SQLite's default its commit flushes four times, and on a CI
+/// runner whose disk had stalled those flushes outlasted the wait (2026-12-13, ADR-0011). This instance
+/// opens the file exactly as the app does.
 #[test]
 fn waits_for_another_instance_that_is_migrating_the_same_file() {
     let (_dir, path) = temp_db();
     let mut other = Connection::open(&path).unwrap();
     other.busy_timeout(Duration::from_secs(10)).unwrap();
+    other.pragma_update(None, "synchronous", "OFF").unwrap();
     let other_migration = other
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
@@ -422,9 +429,15 @@ fn waits_for_another_instance_that_is_migrating_the_same_file() {
         .pragma_update(None, "application_id", APPLICATION_ID)
         .unwrap();
 
+    let opener_started = Barrier::new(2);
     let result = std::thread::scope(|scope| {
-        let opening = scope.spawn(|| Storage::open(&path).map(|storage| storage.schema_version()));
-        // Give this instance time to read the file and start waiting for the lock.
+        let opening = scope.spawn(|| {
+            opener_started.wait();
+            Storage::open(&path).map(|storage| storage.schema_version())
+        });
+        // Give this instance time to read the file and start waiting for the lock, counted from when its
+        // thread runs: on a loaded machine that can be long after the spawn.
+        opener_started.wait();
         std::thread::sleep(Duration::from_millis(500));
         other_migration.commit().unwrap();
         opening.join().unwrap()
