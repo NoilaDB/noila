@@ -52,7 +52,7 @@ The repository layout is MASTER.md §6.
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version. Since T2.3: connecting, `utf8mb4`, `server_info` and the five TLS modes (ADR-0019) | `mysql_async` at an upstream commit (ADR-0004, ADR-0019), rustls, `rustls-native-certs` |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
 | `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9) | `russh` |
-| `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8) | `keyring-core` with one store crate per platform (ADR-0006), `argon2`, `chacha20poly1305` |
+| `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8). Since T2.4: `OsStore`, which splits secrets longer than one Windows credential, and `Vault`, one file locked against a second instance (ADR-0020) | `keyring-core` with one store crate per platform (ADR-0006), `argon2`, `chacha20poly1305` |
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
@@ -183,7 +183,7 @@ Assets:
 | Hostile content in a database (rows, comments, identifiers) injects script into the webview | UI rendering without raw HTML; sanitized Markdown; strict CSP; the webview has no network, file or shell capability | §7.6 |
 | Prompt injection through database content or tool results; malicious or wrong model output | The policy engine decides, not the model. Parse failures count as writes. Destructive statements are always confirmed. AUTO is blocked on production. No tools change modes or limits. Reads run in read-only transactions, so the database also refuses writes. An injection test suite (T6.2) covers this. | R8, §8.3, §8.5 |
 | Sensitive data sent to an AI provider | Per-connection privacy level; column masking in Rust before any provider call, with tests proving masked values never leave; a "local provider only" flag; a preview of what will be sent | §8.6 |
-| Secrets read from a lost or stolen machine | Secrets live only in the OS credential store or the encrypted vault; never in SQLite, config files or logs | R6, §7.8 |
+| Secrets read from a lost or stolen machine | Secrets live only in the OS credential store or the encrypted vault (Argon2id with 64 MiB and 3 passes, XChaCha20-Poly1305; ADR-0020); never in SQLite, config files or logs | R6, §7.8, T2.4 |
 | Secrets leaking through logs, errors, IPC or the webview | Log redaction; structured errors without secrets; keys never sent to the webview; no crash upload; a secret-leak scan in T6.4 | R6, §7.10 |
 | Network attacker between the app and a database, AI endpoint or GitHub | rustls with verifying TLS modes: the operating system's roots plus the connection's CA file, no bundled root list, and settings that do not fit together refused (ADR-0019); SSH host key verification (an unknown key asks once, a changed key blocks); HTTPS for AI and updates | §7.9, T2.3, T2.6 |
 | A forged or malicious update | Signed update artifacts verified with the embedded public key; the private key exists only offline and in a protected CI environment; drafts are tested before publishing | §9.2, §9.3 |
@@ -235,5 +235,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0017](adr/0017-core-crate-and-driver-traits.md) | Core crate and driver traits | accepted |
 | [0018](adr/0018-test-harness.md) | Test harness: `noila-test` containers, the seed, `pnpm check:int` | accepted |
 | [0019](adr/0019-mysql-connect-and-tls.md) | MySQL driver: connecting and TLS, `mysql_async` at an upstream commit | accepted |
+| [0020](adr/0020-secrets.md) | Secrets: the credential store, split long secrets, and the encrypted vault | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

@@ -76,7 +76,7 @@ The stack is MASTER.md §5, unchanged:
 | App storage | `rusqlite` with the `bundled` feature | fixed |
 | SQL parsing | `sqlparser` | fixed |
 | SSH | `russh` | fixed |
-| Credentials | `keyring` (Linux: pure-Rust Secret Service backend, not libdbus) + encrypted vault fallback | confirmed by spike T1.6c, as `keyring-core` with one store crate per platform (ADR-0006) |
+| Credentials | `keyring` (Linux: pure-Rust Secret Service backend, not libdbus) + encrypted vault fallback | confirmed by spike T1.6c, as `keyring-core` with one store crate per platform (ADR-0006); added in T2.4 with the vault (ADR-0020) |
 | HTTP for AI | `reqwest` with rustls, default features off | fixed |
 | AI | our own `LlmProvider` trait; adapters hand-written on `reqwest` or wrapping the `genai` crate (decide in T5.1) | open: T5.1 |
 | IPC types | generated from Rust (`specta` or `ts-rs`, ADR-0007). Never hand-written twice. | decided by spike T1.6d: tauri-specta with specta, release candidates pinned exactly (ADR-0007) |
@@ -173,6 +173,15 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `rustls-native-certs` (crate) | 0.8.5 | T2.3 (ADR-0006, ADR-0019) |
 | `tokio` (crate, in `crates/driver-mysql`, features `fs`, `rt`, `sync`, `time`) | 1.54.1 | T2.3 |
 | `tracing` (crate, in `crates/driver-mysql`, feature `std` only) | 0.1.44 | T2.3 |
+| `keyring-core` (crate) | 1.1.0 | T2.4 (ADR-0006, ADR-0020) |
+| `windows-native-keyring-store` (crate, Windows only, default features off) | 1.1.0 | T2.4 (ADR-0020) |
+| `zbus-secret-service-keyring-store` (crate, Linux only, default features off, `rt-tokio-crypto-rust`) | 1.0.1 | T2.4 (ADR-0020, KI-22) |
+| `apple-native-keyring-store` (crate, macOS only, default features off, `keychain`) | 1.0.3 | T2.4 (ADR-0020) |
+| `argon2` (crate, default features off, `alloc` and `zeroize`) | 0.6.0 | T2.4 (ADR-0020) |
+| `chacha20poly1305` (crate, default features off, `alloc` and `zeroize`) | 0.11.0 | T2.4 (ADR-0020) |
+| `getrandom` (crate, in `crates/secrets`) | 0.4.3 | T2.4; the version already in the tree |
+| `thiserror`, `tracing` (crates, in `crates/secrets`) | 2.0.21, 0.1.44 | T2.4; the versions already in the workspace |
+| `tempfile` (crate, tests of `crates/secrets` only) | 3.27.0 | T2.4 |
 | `webpki-roots` (crate, through `mysql_async` only, turned off at run time) | 1.0.12 | T2.3 (ADR-0004) |
 | `rcgen` (crate, tests only: in `crates/test-support`, features `crypto`, `pem`, `ring`) | 0.14.12 | T2.3 (ADR-0019) |
 

@@ -2,11 +2,11 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.3 MySQL driver: connect**, started by the maintainer on 2026-12-12 ("T2.3 ni boshla"), on branch `feat/T2.3-mysql-connect`: `crates/driver-mysql` connects over TCP, sets `utf8mb4`, reads `server_info`, and supports the five TLS modes with a CA file and client certificates; the design is in ADR-0019.
-- Status: implemented and verified locally (entry "T2.3" under Done); pull request and merge follow.
-- Next action: after T2.3 is merged, **T2.4 Secrets crate** (notes from ADR-0006 below).
+- Current task: **T2.4 Secrets crate**, started by the maintainer on 2026-12-13 ("T2.4 ni boshla"), on branch `feat/T2.4-secrets`: `crates/secrets` stores secrets in the operating system's credential store, split into parts where one credential is too small, and in an encrypted vault where there is no store; the design is in ADR-0020.
+- Status: implemented and verified locally (entry "T2.4" under Done); pull request and merge follow.
+- Next action: after T2.4 is merged, **T2.5** (notes for the app's use of secrets below).
 - Watch:
-  - two advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13) and `astral-tokio-tar` on 2027-03-12 (KI-19). Before then, adopt releases without them or ask the maintainer;
+  - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
 
 ## Blockers and questions for the maintainer
@@ -25,7 +25,13 @@
 - Notes for TLS and credentials, from ADR-0006:
   - done in T1.9: the `ring` provider is installed once at start-up (`tls.rs`, with `#[expect(deprecated)]`), a test checks it, and `deny.toml` bans `aws-lc-rs` and `aws-lc-sys`;
   - done in T2.3 (ADR-0019): `webpki-roots` is banned except through `mysql_async`; the operating system's roots are read once with `rustls-native-certs`, each checked with `RootCertStore::add`, plus the connection's CA file; an unknown issuer tells the user to add the server's CA file, or to check it;
-  - T2.4: `keyring-core` 1.1.0 with `windows-native-keyring-store`, `zbus-secret-service-keyring-store` (`rt-tokio-crypto-rust`) and `apple-native-keyring-store` (`keychain`). First look for a release of the Linux store on zbus 6; if there is none, add ignore entries for RUSTSEC-2026-0370, -0371 and -0372 with a reason, an expiry date and a `KNOWN_ISSUES.md` entry. A Windows credential holds at most 2,560 bytes, so T2.4 decides how larger secrets (SSH private keys) are stored.
+  - done in T2.4 (ADR-0020): `keyring-core` with the three store crates; the Linux store is still on zbus 5, so the three advisories are ignored until 2027-03-13 (KI-22); secrets of up to 64 KiB are split across credentials of 2,560 bytes.
+- Notes for the app's use of secrets (T2.5 and later), from ADR-0020:
+  - `OsStore::open()`, and `Vault` when it returns `Unavailable`; the methods block, so call them through `spawn_blocking`;
+  - the app database stores only the `SecretId`;
+  - the first task that adds `noila-secrets` to the app measures the binary, runs `node scripts/runtime-deps.mjs`, and is the first to compile the macOS Keychain code (in the release dry run);
+  - the vault cannot yet change its master password or its Argon2id settings;
+  - a delete on Windows can be undone by another program using Credential Manager at the same moment (KI-23).
 - Notes for IPC commands, from ADR-0007:
   - a new command goes into the `collect_commands!` list in `apps/desktop/src-tauri/src/ipc.rs`, the app manifest in `build.rs` and a capability; then `pnpm ipc:bindings` regenerates `apps/desktop/src/ipc/bindings.ts`, which is committed (`cargo test` fails while it is out of date);
   - the default error mode stays ("Throw"): an ACL refusal rejects with a plain string, so the UI checks every rejection with `isCommandError`;
@@ -52,6 +58,36 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.4 — Secrets crate — 2026-12-13
+- Branch `feat/T2.4-secrets`, started by the maintainer on 2026-12-13 ("T2.4 ni boshla"), from `main` at `0b9edfc`.
+- Maintainer decisions, in a question dialog on 2026-12-13 (ADR-0020 options 1 and 2):
+  - "Bo'laklarga bo'lish (Recommended)": a secret longer than one Windows credential (2,560 bytes) is split across several, on every platform, up to 64 KiB. The alternatives were refusing such secrets and keeping SSH keys as paths, or an encrypted file whose key is in the store;
+  - "pnpm check:int'da (Recommended)": the tests against the real store run only in `pnpm check:int`, locally against Credential Manager and in CI against gnome-keyring; `pnpm check` uses the mock store;
+  - ".prettierignore'ga qo'sh (Recommended)", asked when `pnpm check` failed only in Prettier, on files of another session's Git worktree in `.claude/worktrees/` (hidden from Git by `.git/info/exclude`, not from Prettier): `.prettierignore` now skips `.claude/worktrees/`. The alternative was removing that worktree.
+- The agent's choices are in ADR-0020: one vault file, replaced whole and locked with a lock file; Argon2id with 64 MiB and 3 passes; no decrypted secrets kept between calls; one lock for every credential store call in the process (found while testing, see below); IDs of 16 random bytes.
+- What was built:
+  - `crates/secrets` (`noila-secrets`): `SecretStore` (`get`, `set`, `delete`), `SecretId`, `OsStore` (`open`, `open_for`, `with_store`), `Vault` (`create`, `open`), `Error`, `MAX_SECRET_LEN`; unit tests in `src/tests.rs`, the real-store tests in `tests/int_os_store.rs`;
+  - `deny.toml`: RUSTSEC-2026-0370, -0371 and -0372 ignored until 2027-03-13, each only for the zbus crates that depend on it (ADR-0006, KI-22). A check with a wrong `allow` list made `cargo deny` fail, as it should;
+  - CI: `check:int (ubuntu-22.04)` installs `gnome-keyring` and runs `pnpm check:int` under `dbus-run-session` with gnome-keyring unlocked.
+- Acceptance criterion and evidence:
+  - **round-trip tests:** unit tests against the mock store at 0, 1, 2,559, 2,560, 2,561, 3,243, 5,120, 5,121 and 65,536 bytes, every stored value at most 2,560 bytes; and `int_os_store` against Windows Credential Manager: 5 tests (every size, replace and delete, two handles, eight threads, and the 2,560-byte limit: 2,560 stored, 2,561 refused), passed three times in a row and again in `pnpm check:int`; afterwards `cmdkey /list` showed no credential named `dev.noiladb.noila…`;
+  - **the vault rejects a wrong master password:** `the_vault_rejects_a_wrong_master_password` (four wrong passwords, none of them in the message); an empty one is refused too;
+  - **no plaintext on disk:** `the_vault_file_holds_no_plaintext` reads the file and finds none of four secrets, their first 12 bytes, their IDs or the master password, in UTF-8 or UTF-16; only the vault and its empty lock file are in the folder. With the encryption removed in a mutation check, it failed: "hunter2-database-password" is in the file.
+- Found while testing: Windows Credential Manager does not keep the order of calls made at the same time. Eight threads that each stored and deleted 30 credentials left 31 to 37 deleted ones back in the store; with one lock around the calls, none. Four separate processes, one thread each, still brought back 1 to 5 of 30 each, 20 to 50 ms after the delete. Fixed for the process (`OsStore`'s lock); other processes are KI-23. The probes left test credentials, which were removed with `cmdkey /delete`, matching only `dev.noiladb.noila.test-…` names.
+- Mutation checks, each reverted: without the lock; without removing old parts; without removing the parts of a failed part write; of a failed header write; without the replaced-vault check; the vault unencrypted. All six failed their tests (ADR-0020).
+- `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 ignored, `noila-secrets` 29 passed and 5 ignored, `noila-storage` 30, `noila-test-support` 10 passed and 5 ignored; Vitest 19 files, 212 tests. Prettier passes once `.claude/worktrees/` is ignored (above).
+- `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers: `int_connect` 4 passed in 17.2 s, `int_os_store` 5 in 4.3 s, `int_harness` 5 in 13.5 s.
+- Release binary: the app does not use the crate yet. `cargo tree -p noila -i` finds neither `keyring-core` nor `argon2`. `Cargo.lock` gains 50 packages and changes no existing version. `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 16,929,792 bytes (1,024 fewer than in T2.3; the app's own storage code changed in #24). `node scripts/runtime-deps.mjs`: PASS runtime-deps.
+- Not verified: the Secret Service on Linux until CI runs it, other Secret Service providers, macOS (the Keychain code is not compiled anywhere yet), calls from inside a Tokio runtime, and a vault on a network drive (ADR-0020).
+- Known issues: KI-22 and KI-23 added. CHANGELOG: no user-visible change yet; the app uses the crate from T2.5 (`Changelog: skip`).
+- Decisions: ADR-0020 is new. ADR-0001 gains the pinned versions. ADR-0002, ADR-0006, ADR-0013 and ADR-0018 get update sections. `docs/ARCHITECTURE.md` gets the secrets row, the threat row and ADR-0020. `CLAUDE.md`'s `pnpm check:int` row mentions the credential store.
+- Also recorded here: the merges of #22 (T2.3) and #24, whose entries did not say they were merged.
+- Files:
+  - root: `Cargo.toml` (workspace member), `Cargo.lock`, `deny.toml`, `.prettierignore`, `KNOWN_ISSUES.md`, `CLAUDE.md`;
+  - `crates/secrets/`: `Cargo.toml`, `src/lib.rs`, `src/error.rs`, `src/id.rs`, `src/os.rs`, `src/vault.rs`, `src/tests.rs`, `tests/int_os_store.rs`;
+  - CI and scripts: `.github/workflows/ci.yml`, `scripts/check-int.mjs`, `scripts/lib/check-int.mjs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0006-self-contained-dependencies.md`, `docs/adr/0013-ci.md`, `docs/adr/0018-test-harness.md`, `docs/adr/0020-secrets.md`, this file.
+
 ### Fix — the app database's identity check reads one snapshot — 2026-12-13
 - Branch `fix/storage-identity-snapshot`, pull request #24, a follow-up to T1.4, started from `main` at `e308e4a`. After #23 was merged, `main` (`da834a9`) was merged into the branch; the conflicts in this file, ADR-0011 and `KNOWN_ISSUES.md` were resolved by keeping both sides. Found while analysing the CI flake of the storage concurrency test (pull request #23, a separate change); the maintainer asked for it to be done ("Выполни эту задачу здесь").
 - Problem (ADR-0011, "the identity check reads one snapshot"): `check_identity` read `application_id`, `user_version` and the number of schema objects in three statements. If another instance committed migration 1 between them, a new file could be refused as `NotNoilaDatabase`, and the app exits at start-up (KI-9). Only a new file, at first start, was affected.
@@ -68,6 +104,7 @@
 - Known issues: none added; fixed in the same change (recorded in "Last reviewed"). CHANGELOG: one line under `[Unreleased]`, Fixed.
 - Decisions: ADR-0011 gets an update.
 - Files: `crates/storage/Cargo.toml`, `crates/storage/src/lib.rs`, `crates/storage/src/tests.rs`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `docs/adr/0011-storage.md`, this file.
+- Merged: all four checks passed on the head `585ab21` (`check (windows-latest)`, `check (ubuntu-22.04)`, `check:int (ubuntu-22.04)` and `changelog`); the maintainer squash-merged it on GitHub on 2026-12-13 at 06:49 UTC as `0b9edfc`, and the branch was deleted. Recorded in T2.4, by the maintainer's choice not to open a docs-only pull request for it.
 
 ### Fix — the storage concurrency test failed once on Linux CI — 2026-12-13
 - Branch `fix/storage-concurrency-test`, pull request #23, a follow-up to T1.4, started from `main` at `d9d3b14`. `main` with T2.3 (`e308e4a`) was merged into the branch when the pull request showed conflicts in this file and `KNOWN_ISSUES.md`; both sides were kept. Found while T2.3 (pull request #22) was being merged: in run 49068376680, attempt 1, job 150935952454 (`check (ubuntu-22.04)`, head `1d8262c`, a docs-only commit), `tests::waits_for_another_instance_that_is_migrating_the_same_file` failed at `crates/storage/src/tests.rs:433:23`: `Storage::open` returned `SQLITE_BUSY` ("database is locked"). Attempt 2 passed.
@@ -130,6 +167,7 @@
 - Not verified: macOS and Linux distributions other than the CI runner's, a server certificate from a public CA through the operating system's roots, RSA and encrypted client keys, intermediate certificates, TLS 1.2 specifically, and SSH tunnels (ADR-0019).
 - Known issues: KI-21 added. CHANGELOG: no user-visible change yet; the app uses the driver from T2.5 (`Changelog: skip`).
 - Decisions: ADR-0019 is new. ADR-0001 gains the pinned versions. ADR-0002, ADR-0004, ADR-0006 and ADR-0018 get update sections. `docs/ARCHITECTURE.md` gets the driver and harness rows, the TLS threat row, and the list of ADR-0017 to ADR-0019, which T2.1 and T2.2 had not added.
+- Merged: pull request #22. On its head `1d8262c`, a docs-only commit, `check (ubuntu-22.04)` failed once in run 49068376680 (the storage test fixed in #23) and passed when re-run; the other checks passed. The maintainer squash-merged it on GitHub on 2026-12-13 at 05:37 UTC as `e308e4a`, with the same tree as the head; the agent then deleted the branch on GitHub and locally. Recorded in T2.4.
 - Files:
   - root: `Cargo.toml` (workspace member), `Cargo.lock`, `deny.toml`, `NOTICE`, `KNOWN_ISSUES.md`;
   - `crates/driver-mysql/`: `Cargo.toml`, `src/lib.rs`, `src/dialect.rs`, `src/driver.rs`, `src/error.rs`, `src/session.rs`, `src/tls.rs`, `src/tests.rs`, `tests/int_connect.rs`;

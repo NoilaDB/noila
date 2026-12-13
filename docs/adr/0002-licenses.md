@@ -123,6 +123,10 @@ ADR-0019 records the MySQL driver's first task:
 - The `CDLA-Permissive-2.0` exception for `webpki-roots` is now in `deny.toml`, as decided in T1.6a. A ban with `wrappers = ["mysql_async"]` keeps every other crate from bringing it in. `NOTICE` carries its license text, which asks for the text to go with the data.
 - `mysql_async` comes from an upstream commit, not from crates.io; the maintainer chose this in T2.3. `deny.toml` allows that one git source. It and the 29 crates that its commit adds, such as `x509-parser` and `asn1-rs`, pass the license policy. Of the 43 packages this task adds to `Cargo.lock`, all but two are MIT and/or Apache-2.0: `termcolor` is `Unlicense OR MIT`, used under MIT, and `webpki-roots` has the exception above.
 - `rcgen` 0.14.12 (MIT OR Apache-2.0) makes test certificates in the test harness only.
+
+## Update in T2.4 (2026-12-13)
+
+ADR-0020 records the secrets crate. Of the 50 packages it adds to `Cargo.lock`, 40 are MIT and/or Apache-2.0, 9 are MIT (the zbus crates and `endi`, `uds_windows` and `zcheapstr`, which come with them), and one is `noila-secrets` itself (Apache-2.0). No existing version changed, and `cargo deny` licenses, bans and sources pass. There is still no `libdbus`, OpenSSL or native-tls.
 - The app does not depend on the driver yet, so nothing changes in the release binary until T2.5.
 
 ## License survey

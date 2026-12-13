@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -101,3 +101,15 @@ Last reviewed: 2026-12-13 (two fixes in the app database, each in its own change
 - Since: 2026-12-12 (T2.3, MySQL driver: connect)
 - Detail: `crates/driver-mysql` pins `mysql_async` to the upstream commit `f5fe460cc6cc29538077ca94261935ee077d069a` (2026-11-08); `deny.toml` allows that git source. The latest release, 0.37.1, checks the host name in verify-CA, so the mode does not work, and it has a data race in the MariaDB column cache (upstream issue #406). Both are fixed only on the upstream branch. The maintainer chose the commit in T2.3 (ADR-0019). Until a release has both fixes: `cargo deny` matches advisories by version, and the commit says 0.37.0, so an advisory for a bug added after 0.37.1 would not match it, while one fixed in a later release would match even if the commit has the fix; and a new release does not reach Noila by itself. The app does not use the driver yet (T2.5).
 - Closed by: a crates.io release of `mysql_async` with both fixes, adopted with the integration tests of ADR-0019 passing again, and the `allow-git` entry removed.
+
+### KI-22: Three unmaintained zbus crates are in the Linux credential store
+- Area: dependencies
+- Since: 2026-12-13 (T2.4, secrets crate)
+- Detail: `zvariant` 5.15.1, `zbus_names` 4.3.5 and `zvariant_derive` 5.15.1 are reported unmaintained (RUSTSEC-2026-0370, -0371, -0372; not vulnerabilities): they were merged into zbus 6. `zbus-secret-service-keyring-store` 1.0.1, the latest release (checked on 2026-12-13), uses `secret-service` 5 and zbus 5. Only Linux builds contain them. The maintainer chose to ignore the advisories until the store moves to zbus 6 (ADR-0006, Checkpoint B). `deny.toml` ignores each only for the zbus crates that depend on it, until 2027-03-13; after that date `cargo deny` fails again (ADR-0020).
+- Closed by: a release of the Linux store on zbus 6, adopted with the credential store tests passing in CI, and the three ignore entries removed.
+
+### KI-23: On Windows, a deleted credential can come back if another program uses Credential Manager at that moment
+- Area: secrets, Windows
+- Since: 2026-12-13 (T2.4, secrets crate)
+- Detail: Windows Credential Manager does not keep the order of calls made at the same time. Measured in T2.4: with four processes storing and deleting credentials at once, 1 to 5 of 30 deleted credentials per process were back 20 to 50 ms after the delete, and stayed. Noila makes its own calls one at a time, which removed the effect within one process (ADR-0020), but another program, or a second Noila instance, can still cause it. A secret that the user deleted can then stay in Credential Manager, where only the user's Windows account can read it, and the parts of a replaced long secret can stay behind. The app does not use the crate yet (T2.5).
+- Closed by: deletes that are checked and repeated, or a way to find and remove credentials that no saved connection uses, with a test that makes another process use Credential Manager at the same time.

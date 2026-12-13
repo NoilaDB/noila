@@ -1,9 +1,11 @@
-// `pnpm check:int`: the integration tests against `noila-test` containers (docs/MASTER.md section 11.3, T2.2).
-// The tests themselves start and remove the containers (crates/test-support, ADR-0018); this file checks that
-// Docker can run them, runs them, and checks that they left no container behind.
+// `pnpm check:int`: the integration tests against `noila-test` containers (docs/MASTER.md section 11.3, T2.2) and
+// against the operating system's credential store (T2.4, ADR-0020). The tests themselves start and remove the
+// containers (crates/test-support, ADR-0018); this file checks that Docker can run them, runs them, and checks that
+// they left no container behind.
 
 /**
- * Every integration-test target named `int_*`, with its ignored tests: the tests that need Docker.
+ * Every integration-test target named `int_*`, with its ignored tests: the tests that need Docker or the
+ * operating system's credential store.
  * `pnpm check` compiles them and reports them as ignored.
  */
 export const CARGO_TEST_ARGS = [

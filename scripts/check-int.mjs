@@ -1,4 +1,5 @@
-// `pnpm check:int`: the integration tests against `noila-test` containers (docs/MASTER.md section 11.3).
+// `pnpm check:int`: the integration tests against `noila-test` containers (docs/MASTER.md section 11.3) and the
+// operating system's credential store (ADR-0020).
 // Needs Docker with the Linux engine; the steps are in lib/check-int.mjs (ADR-0018).
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
