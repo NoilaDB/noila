@@ -68,3 +68,30 @@ Not verified:
 - Linux and macOS, including the app data paths named above;
 - what the user sees when the database cannot be opened in the running app (KI-9);
 - a database on a network share.
+
+## Update after T1.4 (2026-12-13): the identity check reads one snapshot
+
+`check_identity` read the `application_id`, the `user_version` and the number of schema objects in three separate statements, each in its own snapshot. Two app instances that open a new file at the same moment could then refuse a Noila database. Instance A commits migration 1, which writes all three values in one transaction. If that commit lands between B's first read and its later ones, B sees no application ID yet, but already version 1 and a table, and fails with `NotNoilaDatabase`. Only a new file is affected: once the file carries the application ID, the check accepts it after the first read. This was found while analysing a CI flake of the concurrency test (pull request #23), not reported by a user.
+
+**Fix:** the three values come from one statement, `SELECT (SELECT application_id FROM pragma_application_id), (SELECT user_version FROM pragma_user_version), (SELECT count(*) FROM sqlite_schema)`.
+- SQLite runs a statement in one read transaction, so the three values are either all from the new file or all from the migrated one.
+- The statement ends before `migrate` starts. No read lock is held when `BEGIN IMMEDIATE` asks for the write lock, so SQLite's deadlock case (a reader that asks for the write lock gets `SQLITE_BUSY` without the busy handler) cannot arise.
+- A file that is not SQLite still fails with `NotADatabase` when the statement is prepared, and is refused with `NotNoilaDatabase` as before.
+- A single read transaction around the three old statements was the alternative. It was not chosen, because it would add a transaction that must end before `migrate`, on every path.
+
+**Test:** `the_identity_check_accepts_a_file_that_another_instance_migrates_meanwhile` is deterministic.
+- How it works:
+  - Another connection holds migration 1 uncommitted.
+  - SQLite's trace callback stops the check as its statement number `n` starts, for `n` = 1, 2, … until the check ends first.
+  - The other connection then commits. If the check holds a read lock at that moment, the commit waits for it, as a second app instance would.
+  - Each case must accept the file.
+- Results:
+  - Before the fix it failed 20 of 20 times: commit as `PRAGMA user_version` started, then `NotNoilaDatabase`.
+  - After the fix it passed 20 of 20 times. Its cases are: commit before the statement, so it reads the migrated file; commit as each of the two pragma lookups inside the statement starts, so the commit waits and the statement reads the new file; and commit after the check.
+- The callback needs rusqlite's `trace` feature. It is enabled in `[dev-dependencies]` only, so the app's build keeps `bundled` alone and `Cargo.lock` does not change. This is a small, test-only choice made by the agent.
+
+**Verified on 2026-12-13 on Windows 11:**
+- the whole `noila-storage` suite passed 10 of 10 times (30 tests);
+- the concurrency test still catches its mutation: with the schema version read before the migration's transaction, it failed 5 of 5 times.
+
+**Not verified:** the failure before the fix on Linux. CI runs the fixed test on Linux and Windows.

@@ -52,6 +52,23 @@
 | F | pending | | |
 
 ## Done (newest first)
+### Fix — the app database's identity check reads one snapshot — 2026-12-13
+- Branch `fix/storage-identity-snapshot`, a follow-up to T1.4, started from `main` at `e308e4a`. Found while analysing the CI flake of the storage concurrency test (pull request #23, a separate change); the maintainer asked for it to be done ("Выполни эту задачу здесь").
+- Problem (ADR-0011, "the identity check reads one snapshot"): `check_identity` read `application_id`, `user_version` and the number of schema objects in three statements. If another instance committed migration 1 between them, a new file could be refused as `NotNoilaDatabase`, and the app exits at start-up (KI-9). Only a new file, at first start, was affected.
+- Fix: the three values come from one `SELECT` over `pragma_application_id`, `pragma_user_version` and `sqlite_schema`, so from one snapshot. The statement ends before `migrate` asks for the write lock. Files that are not SQLite are still refused as before.
+- Test: `the_identity_check_accepts_a_file_that_another_instance_migrates_meanwhile`. SQLite's trace callback stops the check at the start of each of its statements in turn, the other connection commits there (waiting for the check's read lock if it holds one), and the file must be accepted every time. rusqlite's `trace` feature is enabled for tests only (`[dev-dependencies]`); `Cargo.lock` is unchanged.
+- Evidence, on Windows 11:
+  - before the fix, the new test failed 20 of 20 times: commit as `PRAGMA user_version` started, then `NotNoilaDatabase`;
+  - after it, 20 of 20 passes alone, and the whole `noila-storage` suite (30 tests) 10 of 10;
+  - the concurrency test still catches its mutation (schema version read before the transaction): 5 of 5 failures;
+  - `pnpm check`: PASS for all ten steps (cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13, `noila-storage` 30, `noila-test-support` 10); exit code 0;
+  - `cargo tree -i rusqlite -e normal,features` for the app shows only `bundled` (and `modern_sqlite`, which it implies); `trace` appears only with the dev edges of `noila-storage`.
+- `pnpm check:int`: NOT RUN. The change is in the app's own SQLite file, not the database drivers or a server.
+- Not verified: the failure before the fix on Linux; CI runs the fixed test on Linux and Windows.
+- Known issues: none added; fixed in the same change (recorded in "Last reviewed"). CHANGELOG: one line under `[Unreleased]`, Fixed.
+- Decisions: ADR-0011 gets an update.
+- Files: `crates/storage/Cargo.toml`, `crates/storage/src/lib.rs`, `crates/storage/src/tests.rs`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `docs/adr/0011-storage.md`, this file.
+
 ### T2.3 — MySQL driver: connect — 2026-12-12
 - Branch `feat/T2.3-mysql-connect`, started by the maintainer on 2026-12-12 ("T2.3 ni boshla").
 - Maintainer decision: "Upstream commit (Recommended)". `mysql_async` is pinned to the upstream commit `f5fe460cc6cc29538077ca94261935ee077d069a`, with an `allow-git` entry in `deny.toml` and KI-21, until a release has the verify-CA fix (upstream PR #408) and the fix for the MariaDB column cache data race (upstream issue #406). The alternatives were a copy of 0.37.1 with the 53-line fix, or waiting for a release (ADR-0019 option 1).

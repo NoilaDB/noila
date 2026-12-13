@@ -380,6 +380,86 @@ fn refuses_a_file_that_is_not_sqlite_without_changing_it() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
 }
 
+/// Another instance commits migration 1 while this one checks that the file is a Noila database or a new
+/// file. Wherever the commit lands among the check's statements, the check must accept the file: it has to
+/// read the application ID, the schema version and the schema from one snapshot, either all from the new
+/// file or all from the migrated one. SQLite's trace callback stops the check as statement `commit_at`
+/// starts; the other instance then commits, waiting for the check's read lock if it holds one, as a second
+/// app instance would.
+#[test]
+fn the_identity_check_accepts_a_file_that_another_instance_migrates_meanwhile() {
+    use std::sync::mpsc;
+
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+
+    use crate::{BUSY_TIMEOUT, check_identity};
+
+    let mut cases = 0;
+    for commit_at in 1_usize.. {
+        assert!(
+            commit_at <= 20,
+            "the check did not end within 20 statements"
+        );
+        let (_dir, path) = temp_db();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        other.execute_batch(MIGRATIONS[0].sql).unwrap();
+        other.pragma_update(None, "user_version", 1).unwrap();
+        other
+            .pragma_update(None, "application_id", APPLICATION_ID)
+            .unwrap();
+
+        let (reached, reached_rx) = mpsc::channel::<String>();
+        let (go_on, go_on_rx) = mpsc::channel::<()>();
+        let path = &path;
+        let (result, stopped_at) = std::thread::scope(|scope| {
+            let checking = scope.spawn(move || {
+                let mut connection = Connection::open(path).unwrap();
+                connection.busy_timeout(BUSY_TIMEOUT).unwrap();
+                let mut started = 0;
+                connection
+                    .trace_v2(
+                        TraceEventCodes::SQLITE_TRACE_STMT,
+                        Some(move |event: TraceEvent<'_>| {
+                            if let TraceEvent::Stmt(_, sql) = event {
+                                started += 1;
+                                if started == commit_at && reached.send(sql.to_owned()).is_ok() {
+                                    go_on_rx.recv().ok();
+                                }
+                            }
+                        }),
+                    )
+                    .unwrap();
+                check_identity(&connection, path)
+            });
+            // `None`: the check ended before statement `commit_at`, so the commit comes after it.
+            let stopped_at = reached_rx.recv().ok();
+            other.busy_timeout(Duration::ZERO).unwrap();
+            let first_try = other.execute_batch("COMMIT");
+            drop(go_on);
+            if first_try.is_err() {
+                // The check holds a read lock; the commit can finish once the check goes on.
+                other.busy_timeout(Duration::from_secs(10)).unwrap();
+                other.execute_batch("COMMIT").unwrap();
+            }
+            (checking.join().unwrap(), stopped_at)
+        });
+
+        assert!(
+            result.is_ok(),
+            "commit as statement {commit_at} started ({stopped_at:?}): {result:?}"
+        );
+        cases += 1;
+        if stopped_at.is_none() {
+            break;
+        }
+    }
+    assert!(
+        cases >= 2,
+        "the check ran no statement before it ended ({cases} cases)"
+    );
+}
+
 // --- The file itself ---
 
 #[test]
