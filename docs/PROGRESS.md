@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.7 Metadata**, started by the maintainer on 2026-12-14 ("Ha, boshla"), on branch `feat/T2.7-metadata`: databases, objects of each kind, table descriptions and DDL in the MySQL driver, with integration tests on every server version; the design is in ADR-0024.
-- Status: implemented and verified locally (entry "T2.7" under Done); pull request and merge follow.
-- Next action: after T2.7 is merged, **T2.8 Object tree UI**: lazy loading, refresh, filter, and a context menu (open, copy name, show DDL), with component tests and a WebDriver smoke test (MASTER.md §13).
+- Current task: **T2.8 Object tree UI**, started by the maintainer on 2026-12-14 ("Ha, boshla"), on branch `feat/T2.8-object-tree`: the object tree with lazy loading, refresh, filter and a context menu, structure and DDL tabs, and a WebDriver smoke test; the design is in ADR-0025.
+- Status: implemented and verified locally (entry "T2.8" under Done); pull request and merge follow.
+- Next action: after T2.8 is merged, **T2.9 Session manager**: §7.2's metadata session and per-tab sessions, reconnect, and clean shutdown, with tests for dropped connections and for shutdown with open sessions (MASTER.md §13). It replaces `sessions.rs` of T2.8 (ADR-0025) and closes KI-33.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +58,72 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.8 — Object tree UI — 2026-12-14
+- Branch `feat/T2.8-object-tree`, started by the maintainer on 2026-12-14 ("Ha, boshla"), from `main` at `5ca242e`.
+- Scope: MASTER.md §13 T2.8: lazy loading, refresh, filter, and a context menu with open, copy name and show DDL. AC: component tests with a mocked IPC layer, and a WebDriver smoke test that opens a table from the tree.
+- The maintainer's answers before work started (2026-12-14), all three the recommended options:
+  - WebDriver tools: "Repo ichiga (Recommended)": a script installs them into `target/webdriver`, nothing system-wide; Microsoft Edge WebDriver at the WebView2 Runtime's version from Microsoft; `webkit2gtk-driver` and `xvfb` on CI Linux;
+  - the tree: "Ulanish ichida (Recommended)": one tree, a connection expands into databases, folders and objects; Enter or a double click connects, editing moves to F2 and the menu;
+  - open: "Tuzilma tab (Recommended)": a workspace tab with columns, indexes and foreign keys; the grid joins it in v0.3.
+- The agent's choices are in ADR-0025:
+  - one metadata session per open connection in `sessions.rs`, until T2.9, with `CONNECTION_NOT_OPEN` and one retry in the UI;
+  - a flat ARIA tree with a roving tab stop, built from the store by a pure function;
+  - structure and DDL tabs that stay mounted while hidden;
+  - the smoke build's configuration made from `tauri.conf.json` by the script, with `--remote-debugging-port=0` for WebView2 only there.
+- Found on the way:
+  - WebView2 ignores `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which Edge WebDriver uses to ask for its port, because wry always passes arguments of its own. The first smoke run failed with "DevToolsActivePort file doesn't exist". The agent started the test build with the variable set and read the WebView2 browser process's command line: wry's arguments, without the variable's. `WEBVIEW2_USER_DATA_FOLDER` was used. Hence ADR-0025 point 6;
+  - the smoke test's `reqwest` is built with `rustls-no-provider` through the updater's feature, so the test installs the `ring` provider as `main` does (ADR-0006).
+  - the first CI run of the pull request (run 49326460467) failed in `check:int (ubuntu-22.04)` at `pnpm webdriver:setup`: "FAIL  WebKitWebDriver", although apt had installed `webkit2gtk-driver` 2.50.4. In an Ubuntu 22.04 container labeled `noila-test`, `/usr/bin/WebKitWebDriver --version` printed the usage and exited with 1, because the driver has no `--version`; `--help` exited with 0. The check now runs `--help`, and its test expects that.
+  - the second CI run (run 49329496625) got further on Linux: the app started under Xvfb, the connection opened, and the table's tab opened, but `int_smoke` failed at the tab's title: `left: ""`, `right: "texts"`. In the same kind of container, with `MiniBrowser` and a test page, WebKitWebDriver's Get Element Text returned `""` for an element with `overflow: hidden` that holds only text, while `innerText` returned the text; its element-text script, read from the binary, treats text-only children as having no size. The tab's title is a truncated `span`. The test now checks both tab titles with an XPath on the DOM text, which also requires the tab to be selected. On Windows it still passes (9.31 s), and with a wrong expected title it fails ("nothing matched … within 20 s"). In that run the macOS release dry run was cancelled because GitHub found no macOS runner ("The job was not acquired by Runner of type hosted even after multiple attempts"); in the first run it had passed.
+- What was built:
+  - `apps/desktop/src-tauri/src/sessions.rs` (new) with `sessions/tests.rs`: `Sessions` and six commands, `open_connection`, `close_connection`, `list_databases`, `list_objects`, `describe_table` and `get_ddl`, with their DTOs; in `ipc.rs`, `build.rs` and `capabilities/main.json`, and in `bindings.ts`;
+  - `connections.rs`: `TestInput` is now `ConnectInput`; `saved_input` reads a saved connection's settings and secrets; `open_tunnel` is the host key logic of "Test connection", now shared; editing a connection closes its session, and deleting one closes it first;
+  - `apps/desktop/src/tree/` (new): `tree-store.ts`, `tree-model.ts`, `tree-actions.ts` and `ObjectTree.tsx`, which replaces `connections/ConnectionList.tsx`; `shell/Sidebar.tsx` gets the filter;
+  - `apps/desktop/src/workspace/` (new): `tabs-store.ts` and `ObjectTabs.tsx`; `shell/Workspace.tsx` gets the tab strip;
+  - `connection-actions.ts`: saving, cloning and deleting update the tree and the tabs;
+  - new messages in `i18n/en.ts`; `SSH_HOST_KEY_EXPIRED` says "Try again." (also in `tunnel.rs`);
+  - `scripts/lib/webdriver.mjs` (new), `scripts/webdriver-setup.mjs` (new) and `pnpm webdriver:setup`; the "smoke app" step in `scripts/lib/check-int.mjs`;
+  - `crates/test-support/src/webdriver.rs` (new) and `apps/desktop/src-tauri/tests/int_smoke.rs` (new);
+  - CI: the `check:int (ubuntu-22.04)` job gets WebKitGTK, `webkit2gtk-driver`, `xvfb`, `pnpm webdriver:setup`, and 45 minutes.
+- `pnpm webdriver:setup` on the maintainer's machine: `tauri-driver` 2.2.0 installed into `target/webdriver` with cargo, from crates.io; the WebView2 Runtime is 158.0.4370.61, and `edgedriver_win64.zip` of that version was downloaded from `msedgedriver.microsoft.com`; its `msedgedriver.exe` had a valid signature of Microsoft Corporation and reported 158.0.4370.61, so it was kept. Nothing was installed outside the repository.
+- Evidence:
+  - **WebDriver smoke test** (`int_smoke`), on Windows 11 with WebView2 158.0.4370.61 and MySQL 8.4.13 in a `noila-test` container: passed in 9.56 s in `pnpm check:int`. The app started with its own app database in `target/webdriver/noila-data` (its log there says so). It double-clicked the saved connection, expanded `noila_fixture` and Tables, and double-clicked `texts`. The structure tab was selected with the title `texts`, the type `varchar(40)` and the primary key. The table's context menu opened Show DDL, whose tab was `texts DDL` with `CREATE TABLE \`texts\`` and its primary key. After it, no `noila`, `tauri-driver`, `msedgedriver` or WebView2 process of the test was left, and no container;
+  - **component tests**, with a mocked IPC layer, 36 new or rewritten:
+    - `tree/ObjectTree.test.tsx`, 11: the 11 tests of the connection list, moved to the tree. Groups and connections are `treeitem`s with level, position and set size; focus selects a connection; F2 and the menu edit it; clone, delete, groups, and the empty and failed states;
+    - `tree/ObjectTree.objects.test.tsx`, 13: expanding a connection opens it once and lists its databases, the server's own last; collapsing keeps what was loaded; the six folders, and each lists its objects on first expand; arrows, Home and End, and one tab stop; a failed connection as a row, retried with Enter; the host key prompt, trusted and not trusted; F5 and the menu's Refresh, which keeps what is expanded; the filter, and Escape; Open, Show DDL and Copy name from the menu, and Ctrl+C; Enter and a double click open a table's structure or a procedure's DDL, an open tab is selected again, and a procedure has no Open; Disconnect; `CONNECTION_NOT_OPEN` opens the connection again once; and an older answer is dropped;
+    - `tree/tree-model.test.ts`, 6: order, status rows, the filter's rules, groups and positions, case-insensitive matching, and keys for names with quotes and brackets;
+    - `shell/Workspace.test.tsx`, 6: a table's columns, indexes (prefix, expression, descending) and foreign keys; a view's empty sections; the DDL with Copy; a hidden definition, then Refresh; the tab keys, Delete, a middle click and the close button; which tab is selected after a close, and closing a deleted connection's tabs;
+  - **Rust unit tests**: 8 in `sessions/tests.rs`: not open; one connect for later opens; an unknown host key or a failure leaves the connection closed; close, then a new connect; close waits for a running command; two opens at once connect once; and the wire names of the kinds and of `TableStructure`. 4 new in `crates/test-support`: the capabilities, the pointer actions, WebDriver errors, and the tools' paths;
+  - **script tests**: 11 in `scripts/lib/webdriver.test.mjs` (download, signature, kept driver, refused signature, failed download, missing runtime, Linux, macOS, the parsers, the URL, and `smokeConfig` against the real `tauri.conf.json`), and 3 new in `check-int.test.mjs` (missing tools, a driver of another version, a failed build).
+- `pnpm check`: all ten steps pass; exit code 0. cargo test:
+  - `noila` 92 passed and 1 ignored, and `int_smoke` 1 ignored;
+  - `noila-core` 11;
+  - `noila-driver-mysql` 35 passed and 10 ignored;
+  - `noila-secrets` 29 passed and 5 ignored;
+  - `noila-ssh` 20 passed and 9 ignored;
+  - `noila-storage` 43;
+  - `noila-test-support` 14 passed and 7 ignored;
+  - Vitest: 28 files, 301 tests.
+- `pnpm check:int`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 158.0.4370.61"; the debug build took about 30 s), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 9.56 s, `int_connect` 4 in 17.7 s, `int_metadata` 4 in 9.6 s, `int_ssh_tunnel` 2 in 10.9 s, `int_os_store` 5 in 4.6 s, `int_tunnel` 9 in 18.6 s, `int_harness` 5 in 13.5 s, `int_ssh_server` 2 in 3.1 s.
+- Release binary: `pnpm tauri build --no-bundle` built `target/release/noila.exe` (25.9 MB) in 38 s; `node scripts/runtime-deps.mjs`: PASS, 30 direct dependencies, all on the Windows list of `docs/runtime-deps.md`. The release dry runs run on this pull request, because it changes `apps/desktop/src-tauri/**` and `Cargo.lock`.
+- Not verified:
+  - the smoke test on Linux: this pull request's `check:int (ubuntu-22.04)` is its first run;
+  - macOS, which has no WebDriver for its webview (KI-36);
+  - a screen reader on the tree and the tabs;
+  - copying to the clipboard in the running app, which is tested with a mocked clipboard only, and the context menu opened with Shift+F10 or the menu key;
+  - the dialogs, the prompts and SSH in the running app (KI-27);
+  - large schemas (KI-35), and a dropped connection (KI-33, T2.9).
+- Known issues: KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys; KI-2 and KI-27 updated. CHANGELOG: the object tree, the structure and DDL tabs, and Disconnect under Added.
+- Decisions: ADR-0025 is new. ADR-0013, ADR-0018 and ADR-0021 get T2.8 updates. `docs/ARCHITECTURE.md` gets `sessions.rs`, `tree/`, `workspace/`, the test harness's `webdriver.rs`, the connect flow of the tree, and ADR-0025.
+- Also recorded here: the merge of #29 (T2.7), in the T2.7 entry.
+- Files:
+  - root: `.github/workflows/ci.yml`, `Cargo.lock`, `CHANGELOG.md`, `CLAUDE.md` (the `pnpm check:int` row, and the new `pnpm webdriver:setup` row), `KNOWN_ISSUES.md`, `package.json`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/ipc.rs`, `src/main.rs`, `src/sessions.rs` (new), `src/sessions/tests.rs` (new), `src/tunnel.rs`, `tests/int_smoke.rs` (new);
+  - `apps/desktop/src/`: `test-setup.ts`, `i18n/en.ts`, `ipc/bindings.ts`, `connections/connection-actions.ts`, `connections/ConnectionList.tsx` (removed), `shell/Sidebar.tsx`, `shell/Workspace.tsx`, `shell/Workspace.test.tsx` (new), `tree/ObjectTree.tsx` (new), `tree/ObjectTree.test.tsx` (moved from `connections/ConnectionList.test.tsx`), `tree/ObjectTree.objects.test.tsx` (new), `tree/tree-actions.ts` (new), `tree/tree-model.ts` (new), `tree/tree-model.test.ts` (new), `tree/tree-store.ts` (new), `workspace/ObjectTabs.tsx` (new), `workspace/tabs-store.ts` (new);
+  - `crates/test-support/`: `Cargo.toml`, `src/error.rs`, `src/lib.rs`, `src/tests.rs`, `src/webdriver.rs` (new);
+  - `scripts/`: `check-int.mjs`, `webdriver-setup.mjs` (new), `lib/check-int.mjs`, `lib/check-int.test.mjs`, `lib/webdriver.mjs` (new), `lib/webdriver.test.mjs` (new);
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0013-ci.md`, `docs/adr/0018-test-harness.md`, `docs/adr/0021-connection-manager.md`, `docs/adr/0025-object-tree.md` (new), this file.
+
 ### T2.7 — Metadata — 2026-12-14
 - Branch `feat/T2.7-metadata`, started by the maintainer on 2026-12-14 ("Ha, boshla"), from `main` at `34587b1`.
 - Scope: MASTER.md §13 T2.7: list databases and objects (tables, views, procedures, functions, triggers, events), describe a table (columns, indexes, foreign keys), get DDL; integration tests on every server version, including MariaDB differences. No IPC command and no UI: those come with T2.8 and T2.9.
@@ -130,10 +196,14 @@
 - Not verified:
   - servers outside the matrix, case-insensitive table names (`lower_case_table_names` 1 or 2), and the listing time of large schemas (KI-31);
   - the operations from the app: no command uses them yet (T2.8, T2.9);
-  - CI on Linux: this pull request is its first run.
+  - CI on Linux was verified on the pull request (see "Merged").
 - Known issues: KI-30, KI-31 and KI-32 added. CHANGELOG: no entry, because nothing is visible to the user yet; the commit has `Changelog: skip`.
 - Decisions: ADR-0024 is new; ADR-0017 gets a T2.7 update. `docs/ARCHITECTURE.md` gets the driver's `metadata.rs` and ADR-0024.
 - Also recorded here: the merge of #28 (T2.6b), in the T2.6b entry.
+- Merged:
+  - pull request #29, head `89c43f3`. The 4 required checks passed: `check (windows-latest)`, `check (ubuntu-22.04)`, `check:int (ubuntu-22.04)` and `changelog`. The release dry runs did not run, because #29 changed none of the paths in `release.yml`'s `pull_request` filter (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `apps/desktop/src-tauri/**`, the release workflow and its scripts, and `docs/runtime-deps.md`);
+  - run 49310475142, `check:int (ubuntu-22.04)`, was the first Linux run of `int_metadata`: 4 passed in 11.35 s;
+  - squash-merged by the agent at the maintainer's "Ha, birlashtir" on 2026-12-14 at 14:41 UTC, as `5ca242e`. GitHub shows the merge as by Erkinbek, because `gh` uses the maintainer's token. The branch was deleted on GitHub and locally. Recorded in T2.8's change.
 - Files:
   - root: `CLAUDE.md` (the `pnpm check:int` row: the metadata tests, and about 80 s instead of 70 s), `KNOWN_ISSUES.md`;
   - `crates/core/src/`: `error.rs`, `lib.rs`, `meta.rs`, `tests.rs`;

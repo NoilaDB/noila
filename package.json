@@ -16,7 +16,8 @@
     "lint": "eslint --max-warnings 0 .",
     "release:prepare": "node scripts/release-prepare.mjs",
     "test": "vitest run",
-    "tauri": "pnpm --filter @noila/desktop tauri"
+    "tauri": "pnpm --filter @noila/desktop tauri",
+    "webdriver:setup": "node scripts/webdriver-setup.mjs"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",

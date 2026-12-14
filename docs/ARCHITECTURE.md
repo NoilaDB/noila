@@ -46,8 +46,8 @@ The repository layout is MASTER.md §6.
 
 | Component | Responsibility | Key libraries (stack: ADR-0001; licenses: ADR-0002) |
 |---|---|---|
-| `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1). Since T2.5: the connection list, the connection, group and delete dialogs, and the master-password prompt (ADR-0021) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
-| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. Since T2.5: the connection commands and "Test connection" (`connections.rs`), the choice between the credential store and the vault (`credentials.rs`), and the native file dialogs, used only from Rust (`files.rs`, ADR-0021). Since T2.6b: "Test connection" through an SSH tunnel, the app's `known_hosts` file and the host keys that wait for the user's decision (`tunnel.rs`, ADR-0023) | Tauri 2 and its plugins, tauri-specta (ADR-0007), tauri-plugin-dialog (ADR-0021) |
+| `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1). Since T2.5: the connection list, the connection, group and delete dialogs, and the master-password prompt (ADR-0021). Since T2.8: the object tree, which replaces the connection list (`tree/`), and the workspace's structure and DDL tabs (`workspace/`, ADR-0025) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
+| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. Since T2.5: the connection commands and "Test connection" (`connections.rs`), the choice between the credential store and the vault (`credentials.rs`), and the native file dialogs, used only from Rust (`files.rs`, ADR-0021). Since T2.6b: "Test connection" through an SSH tunnel, the app's `known_hosts` file and the host keys that wait for the user's decision (`tunnel.rs`, ADR-0023). Since T2.8: one metadata session per open connection and the object tree's commands (`sessions.rs`, ADR-0025), until the session manager of T2.9; the WebDriver smoke test (`tests/int_smoke.rs`) | Tauri 2 and its plugins, tauri-specta (ADR-0007), tauri-plugin-dialog (ADR-0021) |
 | `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version. Since T2.3: connecting, `utf8mb4`, `server_info` and the five TLS modes (ADR-0019). Since T2.7: databases, objects of each kind, table descriptions and DDL from `information_schema` and `SHOW CREATE`, in one form for both flavors (`metadata.rs`, ADR-0024) | `mysql_async` at an upstream commit (ADR-0004, ADR-0019), rustls, `rustls-native-certs` |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
@@ -56,7 +56,7 @@ The repository layout is MASTER.md §6.
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7). Since T2.5: migration 2, the tables `connection_groups` and `connections` (ADR-0021) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
-| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), servers with test certificates or without TLS (ADR-0019), later `MockProvider`; a development dependency only | `testcontainers`, `rcgen` |
+| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), servers with test certificates or without TLS (ADR-0019), `tauri-driver` and a minimal W3C WebDriver client for the app's smoke test (`webdriver.rs`, ADR-0025), later `MockProvider`; a development dependency only | `testcontainers`, `rcgen`, `reqwest` (plain HTTP) |
 
 Dependency rules, from MASTER.md:
 
@@ -84,6 +84,8 @@ Proposed rule, decided and recorded in an ADR in T5.1 (AI tools):
 6. The session manager registers a metadata session (§7.2) and returns a session handle and `ServerInfo` to the UI.
 
 Failures come back as structured errors (§7.6).
+
+Since T2.8 (ADR-0025) the object tree runs steps 1 to 6 with `open_connection(id)`: `sessions.rs` keeps the session under the connection's ID, and the tree's commands (`list_databases`, `list_objects`, `describe_table`, `get_ddl`) name the connection, not a handle. A command on a connection that is not open fails with `CONNECTION_NOT_OPEN`, and the UI opens it again once. T2.9 adds reconnecting and the per-tab sessions.
 
 ### 3.2 Query execution and streaming
 
@@ -240,5 +242,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0022](adr/0022-ssh-tunnels.md) | SSH tunnels: the `ssh` crate, `known_hosts` checks and the test server | accepted |
 | [0023](adr/0023-ssh-in-the-app.md) | SSH tunnels in the app: settings, secrets, the host key prompt and "Test connection" | accepted |
 | [0024](adr/0024-metadata.md) | Metadata: databases, objects, table descriptions and DDL on MySQL and MariaDB | accepted |
+| [0025](adr/0025-object-tree.md) | Object tree: metadata sessions, the tree, structure and DDL tabs, and the WebDriver smoke test | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

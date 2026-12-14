@@ -215,3 +215,91 @@ fn the_mariadb_only_types_are_only_in_the_mariadb_seed() {
         );
     }
 }
+
+#[test]
+fn webdriver_capabilities_name_the_application_for_tauri_driver() {
+    let path = std::path::Path::new("target/webdriver/noila");
+    assert_eq!(
+        crate::capabilities(path),
+        serde_json::json!({
+            "capabilities": {
+                "alwaysMatch": { "tauri:options": { "application": "target/webdriver/noila" } }
+            }
+        })
+    );
+}
+
+#[test]
+fn clicks_move_to_the_element_and_press_its_button_as_often_as_asked() {
+    let steps = |actions: &serde_json::Value| -> Vec<String> {
+        actions["actions"][0]["actions"]
+            .as_array()
+            .map(|steps| {
+                steps
+                    .iter()
+                    .map(|step| {
+                        let kind = step["type"].as_str().unwrap_or("?");
+                        match step["button"].as_u64() {
+                            Some(button) => format!("{kind} {button}"),
+                            None => kind.to_owned(),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let double = crate::click_actions("e1", crate::Button::Main, 2);
+    assert_eq!(
+        double["actions"][0]["actions"][0]["origin"][crate::ELEMENT_KEY],
+        "e1"
+    );
+    assert_eq!(
+        steps(&double),
+        [
+            "pointerMove",
+            "pointerDown 0",
+            "pointerUp 0",
+            "pointerDown 0",
+            "pointerUp 0"
+        ]
+    );
+    let context = crate::click_actions("e2", crate::Button::Secondary, 1);
+    assert_eq!(
+        steps(&context),
+        ["pointerMove", "pointerDown 2", "pointerUp 2"]
+    );
+}
+
+#[test]
+fn webdriver_errors_are_read_from_the_answer() {
+    let refused = serde_json::json!({
+        "value": { "error": "no such element", "message": "Unable to locate element", "stacktrace": "" }
+    });
+    assert_eq!(
+        crate::error_text(&refused).as_deref(),
+        Some("no such element: Unable to locate element")
+    );
+    assert_eq!(
+        crate::error_text(&serde_json::json!({ "value": null })),
+        None
+    );
+    assert_eq!(
+        crate::error_text(&serde_json::json!({ "value": { "sessionId": "s1" } })),
+        None
+    );
+}
+
+#[test]
+fn the_webdriver_tools_are_under_the_repository_target_directory() {
+    let directory = crate::webdriver_dir();
+    assert!(directory.ends_with("target/webdriver"));
+    assert!(directory.parent().is_some_and(|target| {
+        target
+            .parent()
+            .is_some_and(|root| root.join("Cargo.lock").is_file())
+    }));
+    let missing = crate::WebDriverTools::installed_in(std::path::Path::new("no/such/directory"));
+    assert!(
+        matches!(missing, Err(HarnessError::WebDriver(message)) if message.contains("pnpm webdriver:setup"))
+    );
+}

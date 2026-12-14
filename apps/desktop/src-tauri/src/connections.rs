@@ -25,6 +25,7 @@ use tauri::{AppHandle, Manager};
 use crate::credentials::{Credentials, Password};
 use crate::error::{CommandError, chain};
 use crate::files::PendingKeys;
+use crate::sessions::Sessions;
 use crate::tunnel::{HostKeyPrompt, TunnelReport, Tunnels, ssh_error};
 
 /// The driver of every connection until PostgreSQL arrives (MASTER.md Phase 7).
@@ -419,15 +420,16 @@ fn password_change(change: &PasswordChange) -> Change {
     }
 }
 
-/// The tunnel of a connection test: its settings, its secrets, and the database server as the SSH server sees it.
+/// The tunnel of a connection: its settings, its secrets, and the database server as the SSH server sees it.
 pub struct TunnelInput {
     pub config: SshConfig,
     pub secrets: SshSecrets,
     pub target: Endpoint,
 }
 
-/// What a connection test needs: the driver's configuration and secrets, and the tunnel, if there is one.
-pub struct TestInput {
+/// What connecting needs, for a test or for a session: the driver's configuration and secrets, and the tunnel, if
+/// there is one.
+pub struct ConnectInput {
     pub config: ConnectionConfig,
     pub secrets: SecretBundle,
     pub tunnel: Option<TunnelInput>,
@@ -1044,7 +1046,7 @@ impl Service<'_> {
         &self,
         draft: &ConnectionDraft,
         existing: Option<&str>,
-    ) -> Result<TestInput, CommandError> {
+    ) -> Result<ConnectInput, CommandError> {
         let settings = draft.settings.checked()?;
         let record = existing.map(|id| self.record(id)).transpose()?;
         let mut changes = self.changes(draft, &settings)?;
@@ -1080,11 +1082,25 @@ impl Service<'_> {
             }),
             None => None,
         };
-        Ok(TestInput {
+        Ok(ConnectInput {
             config: settings.config(),
             secrets,
             tunnel,
         })
+    }
+
+    /// What connecting with the saved connection `id` needs: its settings, and its secrets from the store.
+    pub fn saved_input(&self, id: &str) -> Result<ConnectInput, CommandError> {
+        let record = self.record(id)?;
+        let draft = ConnectionDraft {
+            settings: ConnectionSettings::from_record(&record)?,
+            password: PasswordChange::Keep,
+            client_key: KeyFileChange::Keep,
+            ssh_password: PasswordChange::Keep,
+            ssh_key: KeyFileChange::Keep,
+            ssh_passphrase: PasswordChange::Keep,
+        };
+        self.test_input(&draft, Some(id))
     }
 }
 
@@ -1126,13 +1142,59 @@ pub async fn run_test(
     result
 }
 
+/// A tunnel that [`open_tunnel`] opened, or the unknown host key that stopped it.
+pub enum OpenedTunnel {
+    Open(Tunnel),
+    UnknownHostKey(HostKeyPrompt),
+}
+
+/// Opens the tunnel of `input`. An unknown host key ends it before anything is sent to the SSH server, and comes
+/// back for the user to decide on.
+pub async fn open_tunnel(
+    tunnels: &Tunnels,
+    input: TunnelInput,
+) -> Result<OpenedTunnel, CommandError> {
+    let opened = Tunnel::open(
+        &input.config,
+        &input.secrets,
+        &tunnels.known_hosts(),
+        &input.target,
+    )
+    .await;
+    drop(input.secrets);
+    match opened {
+        Ok(tunnel) => Ok(OpenedTunnel::Open(tunnel)),
+        Err(SshError::HostKeyUnknown { key, other_types }) => {
+            let mut known_types: Vec<String> = other_types
+                .into_iter()
+                .map(|known| known.key_type)
+                .collect();
+            known_types.sort();
+            known_types.dedup();
+            tracing::info!(
+                "the SSH server {} presented an unknown host key {} {}",
+                key.display_host(),
+                key.key_type,
+                key.fingerprint
+            );
+            Ok(OpenedTunnel::UnknownHostKey(
+                tunnels.ask(*key, known_types)?,
+            ))
+        }
+        Err(error) => {
+            tracing::info!("the SSH tunnel could not be opened: {error}");
+            Err(ssh_error(&error))
+        }
+    }
+}
+
 /// Runs a connection test: directly, or through a tunnel that is opened for it and closed after it. An unknown host
 /// key ends the test before anything is sent to the SSH server, and comes back for the user to decide on.
 pub async fn run_test_input(
     tunnels: &Tunnels,
-    input: TestInput,
+    input: ConnectInput,
 ) -> Result<TestOutcome, CommandError> {
-    let TestInput {
+    let ConnectInput {
         mut config,
         secrets,
         tunnel,
@@ -1158,36 +1220,10 @@ pub async fn run_test_input(
         tunnel_input.config.server.host,
         tunnel_input.config.server.port
     );
-    let opened = Tunnel::open(
-        &tunnel_input.config,
-        &tunnel_input.secrets,
-        &tunnels.known_hosts(),
-        &tunnel_input.target,
-    )
-    .await;
-    drop(tunnel_input.secrets);
-    let tunnel = match opened {
-        Ok(tunnel) => tunnel,
-        Err(SshError::HostKeyUnknown { key, other_types }) => {
-            let mut known_types: Vec<String> = other_types
-                .into_iter()
-                .map(|known| known.key_type)
-                .collect();
-            known_types.sort();
-            known_types.dedup();
-            tracing::info!(
-                "the SSH server {} presented an unknown host key {} {}",
-                key.display_host(),
-                key.key_type,
-                key.fingerprint
-            );
-            return Ok(TestOutcome::UnknownHostKey {
-                prompt: tunnels.ask(*key, known_types)?,
-            });
-        }
-        Err(error) => {
-            tracing::info!("the SSH tunnel could not be opened: {error}");
-            return Err(ssh_error(&error));
+    let tunnel = match open_tunnel(tunnels, tunnel_input).await? {
+        OpenedTunnel::Open(tunnel) => tunnel,
+        OpenedTunnel::UnknownHostKey(prompt) => {
+            return Ok(TestOutcome::UnknownHostKey { prompt });
         }
     };
     // The driver dials the tunnel; TLS still checks the database server's own name (ADR-0017).
@@ -1216,7 +1252,7 @@ pub async fn run_test_input(
 
 /// Runs `work` with the app's state on a blocking thread: the app database, the credential store and the vault all
 /// block, and the credential store can wait for the user.
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Service<'_>) -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
@@ -1256,7 +1292,8 @@ pub async fn create_connection(
     blocking(app, move |service| service.create(&draft)).await
 }
 
-/// Saves the changes to a connection and its secrets.
+/// Saves the changes to a connection and its secrets. Its open session, if it has one, is closed: it was opened with
+/// the old settings.
 #[tauri::command]
 #[specta::specta]
 pub async fn update_connection(
@@ -1264,7 +1301,12 @@ pub async fn update_connection(
     id: String,
     draft: ConnectionDraft,
 ) -> Result<SavedConnection, CommandError> {
-    blocking(app, move |service| service.update(&id, &draft)).await
+    let saved = {
+        let id = id.clone();
+        blocking(app.clone(), move |service| service.update(&id, &draft)).await?
+    };
+    app.state::<Sessions>().close(&id).await;
+    Ok(saved)
 }
 
 /// Saves a copy of a connection under `name`, with copies of its secrets.
@@ -1278,10 +1320,11 @@ pub async fn clone_connection(
     blocking(app, move |service| service.clone_connection(&id, &name)).await
 }
 
-/// Deletes a connection and its secrets.
+/// Deletes a connection and its secrets, after closing its open session, if it has one.
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_connection(app: AppHandle, id: String) -> Result<(), CommandError> {
+    app.state::<Sessions>().close(&id).await;
     blocking(app, move |service| service.delete(&id)).await
 }
 

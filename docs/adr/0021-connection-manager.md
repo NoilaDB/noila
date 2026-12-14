@@ -104,3 +104,7 @@ Not verified:
 - `test_connection` end to end against a server: the driver's connect is covered by `int_connect`, the command's mapping by unit tests.
 - Linux and macOS in the running app: CI compiles and tests on Linux; the macOS release dry run compiled the Keychain code and the dialog plugin (run 49212608773), and the app has not been started on macOS.
 - Screen readers and high-contrast themes for the new parts.
+
+## Update in T2.8 (2026-12-14)
+
+The object tree replaces the connection list (ADR-0025). Groups and connections are the tree's first two levels, with the arrow keys, Home and End (KI-25 closed). Click, F2, Delete and the context menus stay as decided here. A double click on a connection no longer edits it: it connects and expands it, by the maintainer's answer "Ulanish ichida (Recommended)". The connection's menu gains Connect or Disconnect, and Refresh.

@@ -4,24 +4,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
+import { useConnectionsStore } from "../connections/connection-store";
+import { ANALYTICS, LOCAL, ORDERS, REPORTS, STAGING } from "../connections/test-data";
 import { Sidebar } from "../shell/Sidebar";
 import { argsOf, commandError, commandsCalled, respond } from "../test/ipc";
-import { useConnectionsStore } from "./connection-store";
-import { ANALYTICS, LOCAL, ORDERS, REPORTS, STAGING } from "./test-data";
 
 const FULL_LIST = { groups: [ANALYTICS, STAGING], connections: [LOCAL, ORDERS, REPORTS] };
 
-function list() {
-  return screen.getByRole("list", { name: "Saved connections" });
+function tree() {
+  return screen.getByRole("tree", { name: "Connections and their objects" });
 }
 
 async function renderSidebar() {
   render(<Sidebar />);
-  await screen.findByRole("list", { name: "Saved connections" });
+  await screen.findByRole("tree", { name: "Connections and their objects" });
 }
 
 function row(name: string): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  return screen.getByRole("treeitem", { name: new RegExp(`^${name}`) });
+}
+
+/** Each row's level and text. */
+function rows(): string[] {
+  return within(tree())
+    .getAllByRole("treeitem")
+    .map((item) => `${item.getAttribute("aria-level") ?? "?"} ${item.textContent}`);
 }
 
 async function openMenu(target: HTMLElement) {
@@ -36,7 +43,7 @@ async function choose(item: string) {
   });
 }
 
-describe("the connection list", () => {
+describe("the saved connections in the tree", () => {
   beforeEach(() => {
     invoke.mockReset();
   });
@@ -45,56 +52,59 @@ describe("the connection list", () => {
     respond(invoke, { list_connections: () => FULL_LIST });
     await renderSidebar();
 
-    const items = within(list())
-      .getAllByRole("button")
-      .map((button) => button.textContent);
-    expect(items).toEqual([
-      "Analytics",
-      "Staging",
-      "OrdersPRODProduction connection",
-      "Reports",
-      "Local",
+    expect(rows()).toEqual([
+      "1 Analytics",
+      "1 Staging",
+      "2 OrdersPRODProduction connection",
+      "2 Reports",
+      "1 Local",
     ]);
-    const staging = screen.getByRole("group", { name: "Staging" });
-    expect(within(staging).getAllByRole("button")).toHaveLength(2);
+    expect(row("Staging").getAttribute("aria-setsize")).toBe("3");
+    expect(row("Orders").getAttribute("aria-posinset")).toBe("1");
+    expect(row("Orders").getAttribute("aria-setsize")).toBe("2");
     expect(row("Orders").querySelector("[data-color]")?.getAttribute("data-color")).toBe("red");
     expect(row("Reports").querySelector("[data-color]")?.getAttribute("data-color")).toBe("teal");
     expect(row("Local").querySelector("[data-color]")).toBeNull();
     expect(within(row("Orders")).getByText("Production connection")).toBeTruthy();
     expect(within(row("Reports")).queryByText("Production connection")).toBeNull();
-    // An empty group has no list of its own.
-    expect(screen.queryByRole("group", { name: "Analytics" })).toBeNull();
+    // Groups and closed connections can be expanded.
+    expect(row("Analytics").getAttribute("aria-expanded")).toBe("true");
+    expect(row("Local").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("collapses and expands a group", async () => {
     respond(invoke, { list_connections: () => FULL_LIST });
     await renderSidebar();
-    const header = screen.getByRole("button", { name: "Staging" });
+    const header = row("Staging");
     expect(header.getAttribute("aria-expanded")).toBe("true");
 
     fireEvent.click(header);
     expect(header.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("button", { name: /^Orders/ })).toBeNull();
+    expect(screen.queryByRole("treeitem", { name: /^Orders/ })).toBeNull();
 
     fireEvent.click(header);
     expect(row("Orders")).toBeTruthy();
   });
 
-  it("selects a connection on click and edits it on double click or F2", async () => {
+  it("selects a connection when it gets the focus and edits it with F2 or its menu", async () => {
     respond(invoke, { list_connections: () => FULL_LIST });
     await renderSidebar();
 
-    fireEvent.click(row("Local"));
-    expect(row("Local").getAttribute("aria-current")).toBe("true");
-    expect(row("Orders").getAttribute("aria-current")).toBeNull();
+    fireEvent.focus(row("Local"));
+    expect(row("Local").getAttribute("aria-selected")).toBe("true");
+    expect(row("Local").tabIndex).toBe(0);
+    expect(row("Orders").getAttribute("aria-selected")).toBe("false");
+    expect(row("Orders").tabIndex).toBe(-1);
+    expect(useConnectionsStore.getState().selectedId).toBe(LOCAL.id);
 
-    fireEvent.doubleClick(row("Local"));
+    fireEvent.keyDown(row("Local"), { key: "F2" });
     expect(await screen.findByRole("dialog", { name: "Edit connection" })).toBeTruthy();
     expect(useConnectionsStore.getState().editor).toEqual({ kind: "edit", connection: LOCAL });
     act(() => {
       useConnectionsStore.setState({ editor: null });
     });
-    fireEvent.keyDown(row("Orders"), { key: "F2" });
+    await openMenu(row("Orders"));
+    await choose("Edit…");
     expect(useConnectionsStore.getState().editor).toEqual({ kind: "edit", connection: ORDERS });
   });
 
@@ -129,7 +139,7 @@ describe("the connection list", () => {
     expect(alerts[1]?.textContent).toContain("The app database could not be used.");
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("list", { name: "Saved connections" })).toBeTruthy();
+    expect(await screen.findByRole("tree", { name: "Connections and their objects" })).toBeTruthy();
   });
 
   it("clones a connection from its menu, under a name for the copy, and selects the copy", async () => {
@@ -154,7 +164,7 @@ describe("the connection list", () => {
 
     expect(argsOf(invoke, "clone_connection")).toEqual([{ id: ORDERS.id, name: "Orders (copy)" }]);
     await waitFor(() => {
-      expect(row("Orders \\(copy\\)").getAttribute("aria-current")).toBe("true");
+      expect(row("Orders \\(copy\\)").getAttribute("aria-selected")).toBe("true");
     });
   });
 
@@ -204,7 +214,7 @@ describe("the connection list", () => {
 
     expect(argsOf(invoke, "delete_connection")).toEqual([{ id: ORDERS.id }]);
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /^Orders/ })).toBeNull();
+      expect(screen.queryByRole("treeitem", { name: /^Orders/ })).toBeNull();
     });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -270,10 +280,10 @@ describe("the connection list", () => {
       { name: "staging" },
       { name: "Production" },
     ]);
-    expect(await screen.findByRole("button", { name: "Production" })).toBeTruthy();
+    expect(await screen.findByRole("treeitem", { name: "Production" })).toBeTruthy();
 
     // Rename.
-    await openMenu(screen.getByRole("button", { name: "Staging" }));
+    await openMenu(row("Staging"));
     await choose("Rename group…");
     const renameDialog = screen.getByRole("dialog", { name: "Rename group" });
     expect(within(renameDialog).getByLabelText<HTMLInputElement>("Name").value).toBe("Staging");
@@ -285,7 +295,7 @@ describe("the connection list", () => {
     expect(argsOf(invoke, "rename_connection_group")).toEqual([{ id: STAGING.id, name: "Test" }]);
 
     // Delete: asks first, and says the connections stay.
-    await openMenu(screen.getByRole("button", { name: "Staging" }));
+    await openMenu(row("Staging"));
     await choose("Delete group…");
     const deleteDialog = screen.getByRole("dialog", { name: "Delete group" });
     expect(deleteDialog.textContent).toContain("Its connections are kept, outside any group.");
@@ -300,7 +310,7 @@ describe("the connection list", () => {
     respond(invoke, { list_connections: () => FULL_LIST });
     await renderSidebar();
 
-    await openMenu(screen.getByRole("button", { name: "Staging" }));
+    await openMenu(row("Staging"));
     await choose("New connection in this group");
 
     const dialog = screen.getByRole("dialog", { name: "New connection" });

@@ -11,6 +11,8 @@ import {
 import { failureOf } from "../ipc/failure";
 import { charCount, takeChars } from "../lib/chars";
 import { withSecrets } from "../secrets/vault-actions";
+import { connectionKey, focusRow, forgetConnection } from "../tree/tree-store";
+import { closeTabsOf } from "../workspace/tabs-store";
 import { type KeySlot, NO_PENDING_KEYS, useConnectionsStore } from "./connection-store";
 import { requestHostKeyDecision } from "./host-key-store";
 
@@ -78,6 +80,11 @@ export async function saveConnection(
     pendingKeyTokens: NO_PENDING_KEYS,
     editor: null,
   });
+  if (id !== null) {
+    // Rust closed the connection's session, which used the old settings; the tree opens it again when asked.
+    forgetConnection(id);
+  }
+  focusRow(connectionKey(saved.id));
   await loadConnections();
   return saved;
 }
@@ -96,15 +103,18 @@ export async function cloneConnection(id: string, name: string): Promise<void> {
   try {
     const copy = await withSecrets(() => commands.cloneConnection(id, name));
     useConnectionsStore.setState({ selectedId: copy.id, actionFailure: null });
+    focusRow(connectionKey(copy.id));
     await loadConnections();
   } catch (error: unknown) {
     useConnectionsStore.setState({ actionFailure: failureOf(error) });
   }
 }
 
-/** Deletes a connection and its secrets. */
+/** Deletes a connection and its secrets. Rust closes its session first; its rows and tabs go too. */
 export async function deleteConnection(id: string): Promise<void> {
   await withSecrets(() => commands.deleteConnection(id));
+  forgetConnection(id);
+  closeTabsOf(id);
   await loadConnections();
 }
 

@@ -8,7 +8,7 @@
 use tauri::Wry;
 use tauri::ipc::Invoke;
 
-use crate::{connections, credentials, files, links, logging, tunnel, updater};
+use crate::{connections, credentials, files, links, logging, sessions, tunnel, updater};
 
 /// Every command the webview can call. A new command also needs its entry in `build.rs` and a permission in a
 /// capability, and the bindings are regenerated.
@@ -37,6 +37,12 @@ fn builder() -> tauri_specta::Builder<Wry> {
         credentials::get_secret_store_status,
         credentials::create_vault,
         credentials::unlock_vault,
+        sessions::open_connection,
+        sessions::close_connection,
+        sessions::list_databases,
+        sessions::list_objects,
+        sessions::describe_table,
+        sessions::get_ddl,
     ])
 }
 
@@ -114,7 +120,7 @@ mod tests {
         declared.sort_unstable();
 
         assert_eq!(granted, declared);
-        assert_eq!(declared.len(), 23);
+        assert_eq!(declared.len(), 29);
     }
 
     /// The export step, run by `pnpm ipc:bindings`. Ignored, so that a normal `cargo test` only checks the file.

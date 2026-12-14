@@ -10,6 +10,7 @@ mod launch;
 mod links;
 mod logging;
 mod redact;
+mod sessions;
 #[cfg(test)]
 mod test_support;
 mod tls;
@@ -42,6 +43,8 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(tunnel::Tunnels::new(
         app_data.join(tunnel::KNOWN_HOSTS_FILE_NAME),
     ));
+    // The metadata session of each open connection, for the object tree (MASTER.md §7.2, ADR-0025).
+    app.manage(sessions::Sessions::default());
     Ok(())
 }
 

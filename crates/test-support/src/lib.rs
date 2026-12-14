@@ -10,6 +10,9 @@
 //! [`TestSshServer::start`] starts an OpenSSH server in a container for the SSH tunnel tests: the test user, keys
 //! in several formats, and an echo service that only a tunnel reaches (ADR-0022).
 //!
+//! [`TauriDriver`] runs `tauri-driver` for the app's WebDriver smoke tests, with a minimal W3C WebDriver client
+//! ([`AppSession`]); the drivers come from `pnpm webdriver:setup` (ADR-0025).
+//!
 //! Rule R3 is enforced here, not left to the tests:
 //! - the harness only creates, inspects and removes its own containers, which carry the label `noila-test`, keep
 //!   their data in memory (no Docker volume) and publish the server's port on `127.0.0.1` only;
@@ -31,6 +34,7 @@ mod ssh;
 #[cfg(test)]
 mod tests;
 mod tls;
+mod webdriver;
 
 pub use error::{HarnessError, Refusal};
 pub use guard::ensure_harness_endpoint;
@@ -38,3 +42,7 @@ pub use image::ServerImage;
 pub use server::{LABEL, TestServer, random_password};
 pub use ssh::{TestKey, TestSshServer, TestTarget, ensure_harness_ssh_endpoint};
 pub use tls::{ServerTls, TestCertificates};
+pub use webdriver::{
+    AppSession, Button, ELEMENT_KEY, Element, FIND_TIMEOUT, TauriDriver, WebDriverTools,
+    capabilities, click_actions, error_text, program, webdriver_dir,
+};

@@ -11,8 +11,9 @@ use noila_storage::{DATABASE_FILE_NAME, Storage};
 use tempfile::TempDir;
 
 use super::{
-    ConnectionColor, ConnectionDraft, ConnectionSettings, KeyFileChange, PasswordChange,
-    SavedConnection, Service, SshAuthSetting, SshSettings, TestInput, TlsModeSetting, db_error,
+    ConnectInput, ConnectionColor, ConnectionDraft, ConnectionSettings, KeyFileChange,
+    PasswordChange, SavedConnection, Service, SshAuthSetting, SshSettings, TlsModeSetting,
+    db_error,
 };
 use crate::credentials::{Credentials, Password, VAULT_FILE_NAME};
 use crate::files::PendingKeys;
@@ -729,7 +730,7 @@ fn a_test_uses_the_dialog_settings_and_the_chosen_secrets() {
     edited.tls_ca_file = Some("/home/me/ca.pem".to_owned());
 
     // Kept secrets come from the store.
-    let TestInput {
+    let ConnectInput {
         config, secrets, ..
     } = service
         .test_input(
@@ -760,7 +761,7 @@ fn a_test_uses_the_dialog_settings_and_the_chosen_secrets() {
     assert_eq!(secrets.client_key_pem.unwrap().expose(), CLIENT_KEY);
 
     // Typed and cleared secrets, and nothing kept for a connection that is not saved yet.
-    let TestInput { secrets, .. } = service
+    let ConnectInput { secrets, .. } = service
         .test_input(
             &ConnectionDraft {
                 settings: edited.clone(),
@@ -775,7 +776,7 @@ fn a_test_uses_the_dialog_settings_and_the_chosen_secrets() {
         .unwrap();
     assert_eq!(secrets.password.unwrap().expose(), NEW_PASSWORD);
     assert!(secrets.client_key_pem.is_none());
-    let TestInput { secrets, .. } = service
+    let ConnectInput { secrets, .. } = service
         .test_input(&draft(edited, PasswordChange::Keep), None)
         .unwrap();
     assert!(secrets.password.is_none() && secrets.client_key_pem.is_none());
@@ -807,7 +808,7 @@ fn every_tls_mode_reaches_the_driver() {
             .create(&draft(chosen.clone(), PasswordChange::Keep))
             .unwrap();
         assert_eq!(saved.settings.tls_mode, setting, "saved and read back");
-        let TestInput { config, .. } = fixture
+        let ConnectInput { config, .. } = fixture
             .service()
             .test_input(&draft(chosen, PasswordChange::Keep), None)
             .unwrap();
@@ -1331,7 +1332,7 @@ fn a_test_through_a_tunnel_gets_its_settings_and_secrets() {
     let service = fixture.service();
     let saved = service.create(&fixture.with_key()).unwrap();
 
-    let TestInput {
+    let ConnectInput {
         config,
         secrets,
         tunnel,
@@ -1364,7 +1365,7 @@ fn a_test_through_a_tunnel_gets_its_settings_and_secrets() {
     assert!(secrets.password.is_none());
 
     // A typed passphrase is used instead of the stored one, and a direct test has no tunnel.
-    let TestInput { tunnel, .. } = service
+    let ConnectInput { tunnel, .. } = service
         .test_input(
             &ssh_draft(
                 with_tunnel(SshAuthSetting::PrivateKey),
@@ -1379,7 +1380,7 @@ fn a_test_through_a_tunnel_gets_its_settings_and_secrets() {
         tunnel.unwrap().secrets.passphrase.unwrap().expose(),
         NEW_PASSWORD
     );
-    let TestInput { tunnel, .. } = service
+    let ConnectInput { tunnel, .. } = service
         .test_input(
             &draft(settings("Direct"), PasswordChange::Keep),
             Some(&saved.id),
