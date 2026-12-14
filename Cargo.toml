@@ -6,6 +6,7 @@ members = [
     "crates/core",
     "crates/driver-mysql",
     "crates/secrets",
+    "crates/ssh",
     "crates/storage",
     "crates/test-support",
 ]

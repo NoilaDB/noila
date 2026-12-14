@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.5 Connection manager UI**, started by the maintainer on 2026-12-13 ("T2.5 ni boshla"), on branch `feat/T2.5-connection-manager`: saved connections with groups, colors and the production flag, "Test connection", and the TLS settings, with passwords and client keys in the credential store or the vault; the design is in ADR-0021.
-- Status: implemented and verified locally, except in the running app (entry "T2.5" under Done, KI-27); pull request and merge follow.
-- Next action: after T2.5 is merged, **T2.6 SSH tunnels**.
+- Current task: **T2.6a SSH tunnels: the crate**, started by the maintainer on 2026-12-14 ("T2.6 ni boshla"), on branch `feat/T2.6a-ssh-tunnels`: `crates/ssh` with password and key logins, `known_hosts` checks, the local forwarder, and the integration tests against an SSH container that the acceptance criterion asks for; the design is in ADR-0022. The maintainer split T2.6 into T2.6a and T2.6b.
+- Status: implemented and verified locally (entry "T2.6a" under Done); pull request and merge follow.
+- Next action: after T2.6a is merged, **T2.6b SSH in the app**: the SSH section of the connection dialog, the private key in the credential store, the fingerprint prompt, and "Test connection" through the tunnel (ADR-0022, "Consequences").
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +58,52 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.6a — SSH tunnels: the crate — 2026-12-14
+- Branch `feat/T2.6a-ssh-tunnels`, started by the maintainer on 2026-12-14 ("T2.6 ni boshla"), from `main` at `a0433c9`.
+- Maintainer decisions, in a question dialog on 2026-12-14 (ADR-0022):
+  - "T2.6a + T2.6b (Recommended)": T2.6 is split, because all of it is more than a day (§13). T2.6a is the crate and its integration tests, which meet the acceptance criterion, in its own pull request. T2.6b puts SSH into the app: the dialog section, the private key in the credential store, the fingerprint prompt, and "Test connection" through the tunnel;
+  - "Ikkalasi (Recommended)": host keys are checked against the app's own `known_hosts` file and, read-only, the user's `~/.ssh/known_hosts`; new keys are written only to the app's file.
+- The agent's choices are in ADR-0022:
+  - `russh` 0.66.1 with `ring` and default features off;
+  - a `known_hosts` parser of its own, with markers, patterns and hashed names;
+  - an unknown key ends the connection with the key in the error, instead of a prompt during the handshake;
+  - `trust` refuses a changed or revoked key;
+  - the known key types are offered first, and SHA-1 RSA host keys are not offered;
+  - forwarding is tried per local connection;
+  - keepalive every 15 s, 3 missed;
+  - a test image built from `crates/test-support/docker/sshd`, proven by a random mark in the server's version line.
+- What was built:
+  - `crates/ssh` (`noila-ssh`): `Tunnel`, `SshConfig`, `AuthMethod`, `SshSecrets`, `KnownHosts`, `HostKey`, `KnownKey`, `HostKeyStatus` and `SshError` with 15 codes;
+  - `crates/test-support`: `TestSshServer`, `TestKey`, `TestTarget` and `ensure_harness_ssh_endpoint`, and the image files `docker/sshd/Dockerfile` and `entrypoint.sh`.
+- Acceptance criterion and evidence: `crates/ssh/tests/int_tunnel.rs`, 9 tests against the SSH container, all passing together in 17.4 s:
+  - **password auth:** 8 MiB and three parallel 1 MiB streams echoed back unchanged; a wrong password refused;
+  - **key auth:** Ed25519, encrypted Ed25519, RSA PEM, encrypted RSA PEM, encrypted RSA PKCS#8 and ECDSA P-256 keys log in; a missing or wrong passphrase and an unaccepted key are refused, each with its own code;
+  - **unknown host:** the error carries the fingerprint that `ssh-keygen -l` shows in the container; nothing is written and nobody logs in before `trust`, and later connections are not asked again;
+  - **changed host key:** after the server's host keys are replaced, the connection is blocked, naming the new fingerprint and the file and line of the old key; `trust` refuses the new key;
+  - also: the user's hashed OpenSSH file read and never written, with a change and a `@revoked` key in it refused; refused forwarding reported; `close()` and drop end the port and the server's session; keepalives notice a paused server; an unresolvable name and a silent server fail in time.
+- First run: 3 of the 9 failed, all from the tests' assumptions, not the crate:
+  - `open_sessions` looked for the process name of older OpenSSH; OpenSSH 10 names it `sshd-session: noila [postauth]`;
+  - an encrypted PKCS#8 key without a passphrase gave `SSH_KEY_INVALID`, because its decoder does not say it is encrypted. `key.rs` now recognizes encrypted PEM and PKCS#8 keys by their header, and the test key set gained an encrypted PKCS#1 key.
+- Harness: `crates/test-support/tests/int_ssh_server.rs`, 2 tests:
+  - the label on the container and the image, port 22 on `127.0.0.1` only, no volume;
+  - the refusal of `localhost` and of another port;
+  - the host keys and the seven test keys;
+  - removal by `stop` and by drop.
+- Unit tests: 20 in `crates/ssh/src/tests.rs`.
+- Mutation checks, each reverted (ADR-0022 lists them): 9 of 10 failed their tests. The tenth, the handshake handler accepting every key, passed by design: the check before the login still refused the key.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 69 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 ignored, `noila-secrets` 29 passed and 5 ignored, `noila-ssh` 20 passed and 9 ignored, `noila-storage` 41, `noila-test-support` 10 passed and 7 ignored; Vitest 24 files, 249 tests. `cargo deny` warns about duplicate versions, as before; the only new one is `nix` 0.31.4, next to 0.32.0.
+- `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers: `int_connect` 4 passed in 19.7 s, `int_os_store` 5 in 4.4 s, `int_tunnel` 9 in 21.5 s, `int_harness` 5 in 15.8 s, `int_ssh_server` 2 in 4.7 s. The image `noila-test-sshd` stays, like the pulled database images (ADR-0018).
+- Release binary: unchanged, because the app does not depend on `noila-ssh` yet (`cargo tree -p noila -i russh` finds nothing); `node scripts/runtime-deps.mjs` is for T2.6b. `cargo deny` passes with the 60 new packages, and no existing version changed.
+- Not verified: CI on Linux (this pull request is its first run), SSH servers other than OpenSSH 10.x, and a database server behind the tunnel, which comes with T2.6b (ADR-0022, KI-28).
+- Known issues: KI-28 added. CHANGELOG: nothing user-visible yet, so the commit carries `Changelog: skip`; T2.6b adds the entry.
+- Decisions: ADR-0022 is new. ADR-0001 gains the pinned versions, ADR-0002 and ADR-0018 update sections. `docs/ARCHITECTURE.md` gets the ssh row and ADR-0022. `CLAUDE.md`'s `pnpm check:int` row mentions the SSH container.
+- Also recorded here: the merge of #26 (T2.5), in the T2.5 entry.
+- Files:
+  - root: `Cargo.toml`, `Cargo.lock`, `CLAUDE.md`, `KNOWN_ISSUES.md`;
+  - `crates/ssh/` (new): `Cargo.toml`, `src/lib.rs`, `src/config.rs`, `src/error.rs`, `src/key.rs`, `src/known_hosts.rs`, `src/tunnel.rs`, `src/tests.rs`, `tests/int_tunnel.rs`;
+  - `crates/test-support/`: `Cargo.toml`, `docker/sshd/Dockerfile`, `docker/sshd/entrypoint.sh`, `src/ssh.rs`, `src/error.rs`, `src/lib.rs`, `src/server.rs`, `tests/int_ssh_server.rs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0018-test-harness.md`, `docs/adr/0022-ssh-tunnels.md`, this file.
+
 ### T2.5 — Connection manager UI — 2026-12-14
 - Branch `feat/T2.5-connection-manager`, started by the maintainer on 2026-12-13 ("T2.5 ni boshla"), from `main` at `3301cf1`.
 - Maintainer decisions, in a question dialog on 2026-12-13 (ADR-0021):
@@ -80,6 +126,7 @@
 - Known issues: KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app. CHANGELOG: four lines under `[Unreleased]`, Added, and one under Changed (macOS 11).
 - Decisions: ADR-0021 is new. ADR-0001 gains the pinned versions, ADR-0002 an update section, ADR-0020 the Linux evidence. `docs/ARCHITECTURE.md` gets the new parts and ADR-0021.
 - Also recorded here: the merge of #25 (T2.4) and its Linux evidence, in the T2.4 entry.
+- Merged (recorded in T2.6a): all seven checks passed on the head `68e4282`: the four required checks and the Windows, Linux and macOS release dry runs. The maintainer squash-merged pull request #26 on GitHub on 2026-12-14 at 05:56 UTC as `a0433c9`; the agent then deleted the branch on GitHub and locally.
 - Files:
   - root: `Cargo.lock`, `pnpm-lock.yaml`, `NOTICE`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `README.md`;
   - `crates/storage/`: `migrations/0002_connections.sql`, `schema/v0002.sql`, `src/connections.rs`, `src/connections/tests.rs`, `src/error.rs`, `src/lib.rs`, `src/migrations.rs`, `src/tests.rs`;

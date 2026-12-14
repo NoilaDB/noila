@@ -51,7 +51,7 @@ The repository layout is MASTER.md §6.
 | `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version. Since T2.3: connecting, `utf8mb4`, `server_info` and the five TLS modes (ADR-0019) | `mysql_async` at an upstream commit (ADR-0004, ADR-0019), rustls, `rustls-native-certs` |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
-| `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9) | `russh` |
+| `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9). Since T2.6a: `Tunnel`, and `KnownHosts`, which reads the app's own file and, read-only, the user's `~/.ssh/known_hosts`, and writes a key only after the user trusts it (ADR-0022) | `russh` with `ring` |
 | `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8). Since T2.4: `OsStore`, which splits secrets longer than one Windows credential, and `Vault`, one file locked against a second instance (ADR-0020) | `keyring-core` with one store crate per platform (ADR-0006), `argon2`, `chacha20poly1305` |
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7). Since T2.5: migration 2, the tables `connection_groups` and `connections` (ADR-0021) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
@@ -237,5 +237,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0019](adr/0019-mysql-connect-and-tls.md) | MySQL driver: connecting and TLS, `mysql_async` at an upstream commit | accepted |
 | [0020](adr/0020-secrets.md) | Secrets: the credential store, split long secrets, and the encrypted vault | accepted |
 | [0021](adr/0021-connection-manager.md) | Connection manager: storage, secret order, the vault prompt, file dialogs | accepted |
+| [0022](adr/0022-ssh-tunnels.md) | SSH tunnels: the `ssh` crate, `known_hosts` checks and the test server | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

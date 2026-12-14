@@ -7,6 +7,9 @@
 //! [`TestServer::start_with`] also sets up the server's TLS ([`ServerTls`]), with throwaway certificates from
 //! [`TestCertificates`] for the driver's TLS tests.
 //!
+//! [`TestSshServer::start`] starts an OpenSSH server in a container for the SSH tunnel tests: the test user, keys
+//! in several formats, and an echo service that only a tunnel reaches (ADR-0022).
+//!
 //! Rule R3 is enforced here, not left to the tests:
 //! - the harness only creates, inspects and removes its own containers, which carry the label `noila-test`, keep
 //!   their data in memory (no Docker volume) and publish the server's port on `127.0.0.1` only;
@@ -24,6 +27,7 @@ mod guard;
 mod handshake;
 mod image;
 mod server;
+mod ssh;
 #[cfg(test)]
 mod tests;
 mod tls;
@@ -32,4 +36,5 @@ pub use error::{HarnessError, Refusal};
 pub use guard::ensure_harness_endpoint;
 pub use image::ServerImage;
 pub use server::{LABEL, TestServer, random_password};
+pub use ssh::{TestKey, TestSshServer, TestTarget, ensure_harness_ssh_endpoint};
 pub use tls::{ServerTls, TestCertificates};
