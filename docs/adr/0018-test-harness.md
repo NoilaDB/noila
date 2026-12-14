@@ -197,3 +197,11 @@ The driver is tested through an SSH tunnel (`crates/driver-mysql/tests/int_ssh_t
 
 The entrypoint changed, so the image's tag changed, and the first `pnpm check:int` after this change builds it again.
 
+
+## Update in T2.8 (2026-12-14)
+
+The harness gains `webdriver.rs` for the app's WebDriver smoke test (ADR-0025):
+- `TauriDriver` starts the `tauri-driver` that `pnpm webdriver:setup` installed in `target/webdriver`, on free ports of `127.0.0.1`;
+- `AppSession` is a minimal W3C WebDriver client over plain HTTP (`reqwest` without default features).
+
+`pnpm check:int` gets a step before the tests, "smoke app": it builds the app for the smoke test into `target/webdriver`. A failed build fails the run, but the other tests still run. The smoke test, `apps/desktop/src-tauri/tests/int_smoke.rs`, takes the MySQL endpoint only from `connection_config` (point 6), so R3 holds for the app as for the driver tests.

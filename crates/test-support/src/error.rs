@@ -86,4 +86,7 @@ pub enum HarnessError {
     /// container is removed when that check ends.
     #[error("the server is still in use by an endpoint check")]
     InUse,
+    /// A WebDriver tool is missing, or `tauri-driver` or the platform's driver failed or refused a command.
+    #[error("WebDriver: {0}")]
+    WebDriver(String),
 }

@@ -81,31 +81,35 @@ jobs:
       - name: pnpm check
         run: pnpm check
 
-  # `pnpm check:int` (ADR-0018): the integration tests against MySQL and MariaDB in `noila-test` containers, and
-  # against the Secret Service (ADR-0020). Linux only: the Ubuntu runners have Docker with the Linux engine, the
-  # Windows runners cannot run Linux containers.
+  # `pnpm check:int` (ADR-0018): the integration tests against MySQL and MariaDB in `noila-test` containers,
+  # against the Secret Service (ADR-0020), and the app's WebDriver smoke test (ADR-0025). Linux only: the Ubuntu
+  # runners have Docker with the Linux engine, the Windows runners cannot run Linux containers.
   check-int:
     name: check:int (ubuntu-22.04)
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    # Since T2.8 the job also builds the app for the smoke test.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # No Linux build libraries: the `int_*` test targets do not build the app, so nothing needs WebKitGTK.
       # gnome-keyring is the Secret Service for the credential store tests (crates/secrets/tests/int_os_store.rs).
-      - name: Install the Secret Service
+      # The smoke test (apps/desktop/src-tauri/tests/int_smoke.rs) builds the app, which needs the WebKitGTK headers,
+      # drives it with WebKitWebDriver from webkit2gtk-driver, and shows its window on Xvfb.
+      - name: Install the Secret Service, WebKitGTK and the WebDriver tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends gnome-keyring dbus
+          sudo apt-get install --yes --no-install-recommends gnome-keyring dbus libwebkit2gtk-4.1-dev \
+            webkit2gtk-driver xvfb
 
       - name: Install the Rust toolchain
         run: |
           rustup toolchain install
           rustup show active-toolchain
 
-      # Its own cache, keyed by this job: the harness's dependencies, not the app's. Saved from main only.
+      # Its own cache, keyed by this job: the harness and, since T2.8, the app built for the smoke test. Saved from
+      # main only.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -123,6 +127,10 @@ jobs:
       - name: Install npm dependencies
         run: pnpm install --frozen-lockfile
 
+      # tauri-driver into target/webdriver, and a check that WebKitWebDriver is there (scripts/lib/webdriver.mjs).
+      - name: pnpm webdriver:setup
+        run: pnpm webdriver:setup
+
       # The cargo arguments of scripts/lib/check-int.mjs, with `--no-run`: compiling here keeps the next step's time
       # to pulling the images and running the tests.
       - name: Build the integration tests
@@ -131,13 +139,14 @@ jobs:
       # The images are pulled from Docker Hub in every run, without a login and without a cache (ADR-0013).
       # The tests run in a D-Bus session of their own, with gnome-keyring started in it. `--unlock` creates the
       # login keyring, which becomes the default collection, and unlocks it with the password read from stdin: a
-      # throwaway value for a keyring that exists only in this job (ADR-0020).
+      # throwaway value for a keyring that exists only in this job (ADR-0020). xvfb-run gives the smoke test's app a
+      # display (ADR-0025).
       - name: pnpm check:int
         run: |
           dbus-run-session -- bash -c '
             set -euo pipefail
             printf "%s" "noila-ci-throwaway" | gnome-keyring-daemon --unlock --components=secrets --daemonize
-            pnpm check:int
+            xvfb-run --auto-servernum pnpm check:int
           '
 
       - name: List the Docker images

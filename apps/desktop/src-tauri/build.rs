@@ -26,6 +26,12 @@ fn main() {
             "get_secret_store_status",
             "create_vault",
             "unlock_vault",
+            "open_connection",
+            "close_connection",
+            "list_databases",
+            "list_objects",
+            "describe_table",
+            "get_ddl",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {error:#}");

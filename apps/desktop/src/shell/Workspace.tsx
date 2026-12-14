@@ -1,23 +1,162 @@
-import { LayoutPanelTopIcon } from "lucide-react";
+import { FileCodeIcon, LayoutPanelTopIcon, TableIcon, XIcon } from "lucide-react";
+import { type KeyboardEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "../lib/utils";
+import { TabContent } from "../workspace/ObjectTabs";
+import { closeTab, selectTab, type Tab, useTabsStore } from "../workspace/tabs-store";
 import { EmptyState } from "./EmptyState";
 
+function tabElementId(index: number): string {
+  return `noila-tab-${String(index)}`;
+}
+
+function panelElementId(index: number): string {
+  return `noila-tab-panel-${String(index)}`;
+}
+
 /**
- * Center: the tabbed workspace (MASTER.md §4.1). Table views, query editors and tools open here as tabs in
- * later tasks; until then the tab strip is empty.
+ * The tab strip, as in the tabs pattern of the ARIA Authoring Practices: the arrows, Home and End move between tabs
+ * and select them, Delete or a middle click closes one.
+ */
+function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) {
+  const { t } = useTranslation();
+  const elements = useRef(new Map<string, HTMLButtonElement>());
+
+  const moveTo = (tab: Tab | undefined, event: KeyboardEvent) => {
+    if (tab === undefined) {
+      return;
+    }
+    event.preventDefault();
+    selectTab(tab.id);
+    elements.current.get(tab.id)?.focus();
+  };
+
+  return (
+    <div
+      role="tablist"
+      aria-label={t("workspace.tabs")}
+      className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b bg-muted/40"
+    >
+      {tabs.map((tab, index) => {
+        const active = tab.id === activeId;
+        const Icon = tab.view === "structure" ? TableIcon : FileCodeIcon;
+        const title =
+          tab.view === "ddl" ? t("workspace.ddlTitle", { name: tab.target.name }) : tab.target.name;
+        return (
+          <div
+            key={tab.id}
+            className={cn(
+              "flex max-w-56 shrink-0 items-center border-r",
+              active ? "bg-background" : "hover:bg-accent/60",
+            )}
+          >
+            <button
+              type="button"
+              role="tab"
+              id={tabElementId(index)}
+              aria-controls={panelElementId(index)}
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              title={`${tab.target.database}.${tab.target.name}`}
+              ref={(node) => {
+                if (node === null) {
+                  elements.current.delete(tab.id);
+                } else {
+                  elements.current.set(tab.id, node);
+                }
+              }}
+              className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-3 text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+              onClick={() => {
+                selectTab(tab.id);
+              }}
+              onAuxClick={(event) => {
+                if (event.button === 1) {
+                  closeTab(tab.id);
+                }
+              }}
+              onKeyDown={(event) => {
+                switch (event.key) {
+                  case "ArrowRight":
+                    moveTo(tabs[index + 1] ?? tabs[0], event);
+                    return;
+                  case "ArrowLeft":
+                    moveTo(tabs[index - 1] ?? tabs.at(-1), event);
+                    return;
+                  case "Home":
+                    moveTo(tabs[0], event);
+                    return;
+                  case "End":
+                    moveTo(tabs.at(-1), event);
+                    return;
+                  case "Delete":
+                    event.preventDefault();
+                    closeTab(tab.id);
+                    return;
+                  default:
+                    return;
+                }
+              }}
+            >
+              <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{title}</span>
+            </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={t("workspace.closeTab", { name: title })}
+              title={t("workspace.closeTab", { name: title })}
+              className="mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              onClick={() => {
+                closeTab(tab.id);
+              }}
+            >
+              <XIcon aria-hidden="true" className="size-3.5" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Center: the tabbed workspace (MASTER.md §4.1). Since T2.8 a table's or a view's structure and an object's DDL open
+ * here as tabs; query editors and tools follow in later tasks. Every open tab stays mounted, hidden while another is
+ * selected, so that it keeps what it loaded.
  */
 export function Workspace() {
   const { t } = useTranslation();
+  const tabs = useTabsStore((state) => state.tabs);
+  const activeId = useTabsStore((state) => state.activeId);
+  if (tabs.length === 0) {
+    return (
+      <main className="flex h-full flex-col bg-background">
+        <div aria-hidden="true" className="h-9 shrink-0 border-b bg-muted/40" />
+        <div className="min-h-0 flex-1 overflow-auto">
+          <EmptyState
+            icon={LayoutPanelTopIcon}
+            title={t("workspace.empty.title")}
+            detail={t("workspace.empty.detail")}
+          />
+        </div>
+      </main>
+    );
+  }
   return (
     <main className="flex h-full flex-col bg-background">
-      <div aria-hidden="true" className="h-9 shrink-0 border-b bg-muted/40" />
-      <div className="min-h-0 flex-1 overflow-auto">
-        <EmptyState
-          icon={LayoutPanelTopIcon}
-          title={t("workspace.empty.title")}
-          detail={t("workspace.empty.detail")}
-        />
-      </div>
+      <TabStrip tabs={tabs} activeId={activeId} />
+      {tabs.map((tab, index) => (
+        <div
+          key={tab.id}
+          role="tabpanel"
+          id={panelElementId(index)}
+          aria-labelledby={tabElementId(index)}
+          hidden={tab.id !== activeId}
+          className="min-h-0 flex-1"
+        >
+          <TabContent tab={tab} />
+        </div>
+      ))}
     </main>
   );
 }

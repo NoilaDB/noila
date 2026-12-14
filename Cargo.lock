@@ -3416,11 +3416,13 @@ dependencies = [
 name = "noila"
 version = "0.1.1"
 dependencies = [
+ "async-trait",
  "noila-core",
  "noila-driver-mysql",
  "noila-secrets",
  "noila-ssh",
  "noila-storage",
+ "noila-test-support",
  "open",
  "regex",
  "rustls",
@@ -3438,6 +3440,7 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "time",
+ "tokio",
  "tracing",
  "url",
  "zeroize",
@@ -3519,6 +3522,8 @@ dependencies = [
  "getrandom 0.4.3",
  "noila-core",
  "rcgen",
+ "reqwest",
+ "serde_json",
  "testcontainers",
  "thiserror 2.0.21",
  "tokio",

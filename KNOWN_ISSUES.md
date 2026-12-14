@@ -2,14 +2,14 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
 ### KI-2: Only Windows 11 is tested, on one machine, and no database server
 - Area: platforms and servers
 - Since: 2026-12-04 (updated for v0.1.0 and v0.1.1)
-- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. v0.1.1 was tested on Windows 11 through the in-app update from v0.1.0, after it was published: steps 6.1 to 6.6 passed on 2026-12-12. Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15).
+- Detail: v0.1.0 was tested on one machine, the maintainer's Windows 11 PC, before it was published: steps 3.1 to 3.8 of the manual test script `docs/manual-tests/v0.1.md` (Checkpoint C) passed on 2026-12-08. v0.1.1 was tested on Windows 11 through the in-app update from v0.1.0, after it was published: steps 6.1 to 6.6 passed on 2026-12-12. Untested: Windows 10, Linux (Ubuntu, Fedora), macOS, and Windows 11 machines without developer tools; MySQL 8.0 and 8.4; MariaDB 10.11 and 11.x; PostgreSQL 14 to 17 (v0.1 has no database features). Since T1.7, CI compiles the app and runs `pnpm check` on `ubuntu-22.04` and `windows-latest` for every pull request (ADR-0013), but the app is not started on Linux. Since T1.8, the release pipeline also builds the installers for Windows, Linux and macOS (ADR-0014); the Linux and macOS packages have not been installed yet (KI-15). Since T2.8, `pnpm check:int` also starts a test build of the app, which a WebDriver smoke test drives against MySQL 8.4 (ADR-0025): on Windows on the maintainer's machine, and on Linux in CI under Xvfb.
 - Closed by: per-platform and per-server entries as each phase is tested. Results are recorded in the manual test reports in `docs/manual-tests/` and in `README.md`.
 
 ### KI-4: Enforcement of the Content Security Policy is not tested
@@ -120,12 +120,6 @@ Last reviewed: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2
 - Detail: Noila chooses where to keep secrets once per run: the operating system's credential store when it is available, otherwise the encrypted vault (ADR-0021). If the store is available in one run and not in another, for example on Linux when no Secret Service is running, the secrets saved in the other place are not found: the connection still says a password is saved, but the server refuses the connection without it. Nothing is deleted: the secrets are found again in a run that uses the same place.
 - Closed by: recording in each connection which store holds its secrets, or moving secrets between the stores, with a test for each direction.
 
-### KI-25: The connection list has no arrow-key navigation
-- Area: accessibility
-- Since: 2026-12-14 (T2.5, connection manager)
-- Detail: The groups and connections in the sidebar are buttons in nested lists. Tab and Shift+Tab move through them, Enter and Space select or expand, F2 edits and Delete asks to delete, but the arrow keys, Home and End do not move between items as in a tree (ADR-0021). Not checked with a screen reader.
-- Closed by: the tree keyboard pattern for the sidebar, with component tests, at the latest with the object tree (T2.8).
-
 ### KI-26: The vault's master password cannot be changed
 - Area: secrets
 - Since: 2026-12-14 (T2.5, connection manager)
@@ -135,7 +129,7 @@ Last reviewed: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2
 ### KI-27: The connection manager is not tested in the running app
 - Area: testing
 - Since: 2026-12-14 (T2.5, connection manager)
-- Detail: The connection list and its dialogs are covered by component tests with a mocked IPC layer, and the commands by unit tests (ADR-0021). The running app was started once and created its database tables, but nothing was clicked in it: the agent's shell runs elevated, so the window it starts cannot be controlled, and a build started through File Explorer would move the maintainer's real app database to the new schema, which the installed v0.1.1 cannot open (KI-9). Not seen yet: the native file dialogs, the master-password prompt, "Test connection" against a server, the context menus under the Content Security Policy, and the layout of the dialog. Since T2.6b (ADR-0023) also: the SSH section, the key file dialog that starts in `~/.ssh`, the host key prompt and its focus, and "Test connection" through a tunnel. The driver through a tunnel is tested against containers (`int_ssh_tunnel`), but not from the app.
+- Detail: The connection list and its dialogs are covered by component tests with a mocked IPC layer, and the commands by unit tests (ADR-0021). The running app was started once and created its database tables, but nothing was clicked in it: the agent's shell runs elevated, so the window it starts cannot be controlled, and a build started through File Explorer would move the maintainer's real app database to the new schema, which the installed v0.1.1 cannot open (KI-9). Not seen yet: the native file dialogs, the master-password prompt, "Test connection" against a server, the context menus under the Content Security Policy, and the layout of the dialog. Since T2.6b (ADR-0023) also: the SSH section, the key file dialog that starts in `~/.ssh`, the host key prompt and its focus, and "Test connection" through a tunnel. The driver through a tunnel is tested against containers (`int_ssh_tunnel`), but not from the app. Since T2.8 (ADR-0025) a WebDriver smoke test drives a test build of the app: it opens a saved connection from the tree, opens a table's structure, and shows its DDL from the context menu. That covers the tree, the tabs and one context menu under the Content Security Policy, with a connection written into the test's own app database; the dialogs, the prompts and SSH are still not seen in the running app.
 - Closed by: the maintainer's check of a build with these features, or the manual test script of T2.10 (Checkpoint D).
 
 ### KI-28: SSH tunnels support only password and key logins, and only OpenSSH 10 is tested
@@ -178,3 +172,27 @@ Last reviewed: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2
 
   The DDL keeps these defaults on MySQL 8.0, MySQL 8.4 and MariaDB 11.8. MariaDB 10.11 writes the bytes themselves into its `CREATE TABLE` statement, which is then not UTF-8 text. For such a table Noila returns an error instead of the DDL: it does not replace the bytes, because a changed statement would create a different default. The tests check each of these results as it is (`tests/int_metadata.rs`, `binary_defaults`).
 - Closed by: reading binary defaults from a source that keeps their bytes, and DDL as bytes or with such defaults written in hex; with the same integration tests then expecting the right values.
+
+### KI-33: A dropped connection is not reconnected, and open connections are not closed at exit
+- Area: sessions
+- Since: 2026-12-14 (T2.8, object tree)
+- Detail: Since T2.8 the object tree keeps one session open for each connection that it expands (ADR-0025). If the server or the network drops that session, the tree's next request fails with the driver's error, and so does every retry: the session is not marked dead, and Noila does not reconnect. Disconnect from the connection's menu, then expand it again. When Noila exits, the open sessions and SSH tunnels are not closed one by one; the operating system closes their sockets, so the server sees an aborted connection.
+- Closed by: the session manager of T2.9 (MASTER.md §7.2), with its tests for dropped connections and for shutdown with open sessions.
+
+### KI-34: Open tabs are not kept when Noila restarts
+- Area: workspace
+- Since: 2026-12-14 (T2.8, object tree)
+- Detail: The structure and DDL tabs that the tree opens (ADR-0025) live only while Noila runs. After a restart the workspace is empty, and the tree's connections are closed again. Editing a connection keeps its tabs; they load again, with the new settings, when refreshed. Deleting a connection closes its tabs.
+- Closed by: saving the open tabs in the app database and restoring them at start, with tests, when the workspace tabs are designed for query editors (Phase 3).
+
+### KI-35: The tree's filter searches only loaded names, and long lists are not virtualized
+- Area: object tree, performance
+- Since: 2026-12-14 (T2.8, object tree)
+- Detail: The filter above the tree matches the databases and objects that are already loaded (ADR-0025). It does not open connections or load folders, so an object in a folder that was never expanded is not found. Every visible row is rendered: a database with thousands of tables renders thousands of rows. This was not measured; MASTER.md §11.5 sets no time budget for the tree.
+- Closed by: a virtualized tree and a measurement with a large schema in `docs/perf.md` (created in T3.7); a search that also asks the server, if users need it.
+
+### KI-36: The WebDriver smoke test covers one path, and does not run on macOS or in CI on Windows
+- Area: testing
+- Since: 2026-12-14 (T2.8, object tree)
+- Detail: `apps/desktop/src-tauri/tests/int_smoke.rs` opens a connection, a table's structure and its DDL (ADR-0025). Other flows of the app are tested only with a mocked IPC layer. It runs in `pnpm check:int`: on Windows where the maintainer runs it, and on Linux in CI. The Windows CI runners cannot run the Linux test containers, so CI does not run it on Windows. macOS has no WebDriver for its webview. On Windows it needs the Microsoft Edge WebDriver of the installed WebView2 Runtime's version: after the runtime updates itself, `pnpm check:int` fails at its "smoke app" step until `pnpm webdriver:setup` runs again. While it runs, the test build of the app has a DevTools port on `127.0.0.1`, which the release app never has.
+- Closed by: a macOS solution when Phase 2's macOS testing is planned, and more WebDriver flows with the tasks that add them (the grid in T3.x, the manual test script of T2.10).

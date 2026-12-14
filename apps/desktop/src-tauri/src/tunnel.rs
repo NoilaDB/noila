@@ -134,7 +134,7 @@ impl Tunnels {
                 .ok_or_else(|| {
                     CommandError::new(
                         "SSH_HOST_KEY_EXPIRED",
-                        "The host key is no longer waiting for a decision. Test the connection again.",
+                        "The host key is no longer waiting for a decision. Try again.",
                     )
                 })?;
             pending.remove(index).1

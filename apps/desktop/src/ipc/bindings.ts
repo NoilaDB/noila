@@ -32,11 +32,14 @@ export const commands = {
 	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<ConnectionList_Serialize>("list_connections", undefined, options),
 	/**  Saves a new connection and its secrets. */
 	createConnection: (draft: ConnectionDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SavedConnection_Serialize>("create_connection", { draft }, options),
-	/**  Saves the changes to a connection and its secrets. */
+	/**
+	 *  Saves the changes to a connection and its secrets. Its open session, if it has one, is closed: it was opened with
+	 *  the old settings.
+	 */
 	updateConnection: (id: string, draft: ConnectionDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SavedConnection_Serialize>("update_connection", { id, draft }, options),
 	/**  Saves a copy of a connection under `name`, with copies of its secrets. */
 	cloneConnection: (id: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedConnection_Serialize>("clone_connection", { id, name }, options),
-	/**  Deletes a connection and its secrets. */
+	/**  Deletes a connection and its secrets, after closing its open session, if it has one. */
 	deleteConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection", { id }, options),
 	/**  Adds a group. */
 	createConnectionGroup: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionGroup>("create_connection_group", { name }, options),
@@ -78,6 +81,18 @@ export const commands = {
 	createVault: (masterPassword: Password, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_vault", { masterPassword }, options),
 	/**  Unlocks the vault until Noila exits. */
 	unlockVault: (masterPassword: Password, options?: InvokeOptions) => __TAURI_INVOKE<null>("unlock_vault", { masterPassword }, options),
+	/**  Opens the saved connection `id` with its metadata session, unless it is open already. */
+	openConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<OpenOutcome>("open_connection", { id }, options),
+	/**  Closes the connection `id`: its metadata session and its tunnel. */
+	closeConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_connection", { id }, options),
+	/**  The databases that the open connection's user can see, in the driver's order. */
+	listDatabases: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<DatabaseItem[]>("list_databases", { connectionId }, options),
+	/**  The names of the objects of one kind in `database`, in the driver's order. */
+	listObjects: (connectionId: string, database: string, kind: ObjectKindName, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_objects", { connectionId, database, kind }, options),
+	/**  The columns, indexes and foreign keys of a table or view. */
+	describeTable: (connectionId: string, database: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<TableStructure_Serialize>("describe_table", { connectionId, database, name }, options),
+	/**  The `CREATE` statement of an object, as the server writes it. */
+	getDdl: (connectionId: string, database: string, kind: ObjectKindName, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_ddl", { connectionId, database, kind, name }, options),
 };
 
 /* Types */
@@ -97,6 +112,35 @@ export type ChosenSshKey = {
 	fileName: string,
 	/**  Whether the key is encrypted, so that the dialog asks for its passphrase. */
 	encrypted: boolean,
+};
+
+/**  A column of a table or view. */
+export type ColumnItem = ColumnItem_Serialize | ColumnItem_Deserialize;
+
+/**  A column of a table or view. */
+export type ColumnItem_Deserialize = {
+	name: string,
+	/**  The type as the server writes it, such as `varchar(255)` or `int unsigned`. */
+	dataType: string,
+	nullable: boolean,
+	/**  The default, or `null` when the column has none. */
+	default?: DefaultItem | null,
+	autoIncrement: boolean,
+	/**  A generated column, computed from an expression. */
+	generated: boolean,
+};
+
+/**  A column of a table or view. */
+export type ColumnItem_Serialize = {
+	name: string,
+	/**  The type as the server writes it, such as `varchar(255)` or `int unsigned`. */
+	dataType: string,
+	nullable: boolean,
+	/**  The default, or `null` when the column has none. */
+	default: DefaultItem | null,
+	autoIncrement: boolean,
+	/**  A generated column, computed from an expression. */
+	generated: boolean,
 };
 
 /**
@@ -258,6 +302,31 @@ export type ConnectionSettings_Serialize = {
 	ssh: SshSettings | null,
 };
 
+/**  A database of an open connection. */
+export type DatabaseItem = {
+	name: string,
+	/**  One of the server's own databases, such as `mysql` or `information_schema`. */
+	system: boolean,
+};
+
+/**  A column's default, in one form for MySQL and MariaDB (ADR-0024). */
+export type DefaultItem = 
+/**  The column defaults to NULL. */
+{ kind: "null" } | 
+/**  A constant, as text without quotes; binary values in `0x` notation. */
+{ kind: "value"; text: string } | 
+/**  An expression, as the server writes it, such as `CURRENT_TIMESTAMP`. */
+{ kind: "expression"; sql: string };
+
+/**  A foreign key of a table. */
+export type ForeignKeyItem = {
+	name: string,
+	columns: string[],
+	referencedDatabase: string,
+	referencedTable: string,
+	referencedColumns: string[],
+};
+
 /**  An SSH server's host key that is not in any `known_hosts` file, as the UI shows it for the user's decision. */
 export type HostKeyPrompt = {
 	/**  What `trust_ssh_host_key` takes: 32 random lowercase hexadecimal characters. */
@@ -275,6 +344,38 @@ export type HostKeyPrompt = {
 	knownTypes: string[],
 };
 
+/**  An index of a table. */
+export type IndexItem = IndexItem_Serialize | IndexItem_Deserialize;
+
+/**  An index of a table. */
+export type IndexItem_Deserialize = {
+	name: string,
+	parts: IndexPartItem_Deserialize[],
+	unique: boolean,
+	primary: boolean,
+};
+
+/**  An index of a table. */
+export type IndexItem_Serialize = {
+	name: string,
+	parts: IndexPartItem_Serialize[],
+	unique: boolean,
+	primary: boolean,
+};
+
+/**  A part of an index: a column, a column's first characters or bytes, or an expression. */
+export type IndexPartItem = IndexPartItem_Serialize | IndexPartItem_Deserialize;
+
+/**  A part of an index: a column, a column's first characters or bytes, or an expression. */
+export type IndexPartItem_Deserialize = { kind: "column"; name: string; 
+/**  The length of a prefix index part, in characters or bytes. `rename_all` names only the variants. */
+prefixLength?: number | null; descending: boolean } | { kind: "expression"; sql: string; descending: boolean };
+
+/**  A part of an index: a column, a column's first characters or bytes, or an expression. */
+export type IndexPartItem_Serialize = { kind: "column"; name: string; 
+/**  The length of a prefix index part, in characters or bytes. `rename_all` names only the variants. */
+prefixLength: number | null; descending: boolean } | { kind: "expression"; sql: string; descending: boolean };
+
 /**  What to do with a stored key that the user chooses as a file: the client key or the SSH private key. */
 export type KeyFileChange = 
 /**  Keep the stored key, or none for a new connection. */
@@ -283,6 +384,19 @@ export type KeyFileChange =
 { kind: "set"; token: string } | 
 /**  Remove the stored key. */
 { kind: "clear" };
+
+/**  The kinds of objects that the tree lists, as the webview names them. */
+export type ObjectKindName = "table" | "view" | "procedure" | "function" | "trigger" | "event";
+
+/**  What opening a connection ended with, when it did not fail. */
+export type OpenOutcome = 
+/**  The connection is open; it may have been open already. */
+{ kind: "opened"; server: ServerSummary } | 
+/**
+ *  The SSH server's host key is in no `known_hosts` file. The user compares its fingerprint and trusts it with
+ *  `trust_ssh_host_key`, then opens the connection again; nothing was sent to the server before this point.
+ */
+{ kind: "unknownHostKey"; prompt: HostKeyPrompt };
 
 /**
  *  A secret typed in the UI, on its way to the credential store: a password or a master password. Its `Debug` output
@@ -356,6 +470,14 @@ export type SecretStoreStatus =
 /**  Whether it exists and is unlocked. */
 state: VaultState };
 
+/**  The server of an open connection, as the tree shows it. */
+export type ServerSummary = {
+	/**  "MySQL" or "MariaDB". */
+	server: string,
+	/**  The version as the server reports it, such as "8.4.3". */
+	version: string,
+};
+
 /**  How the user logs in to the SSH server. */
 export type SshAuthSetting = 
 /**  A password. */
@@ -373,6 +495,23 @@ export type SshSettings = {
 	user: string,
 	/**  How the user logs in. */
 	auth: SshAuthSetting,
+};
+
+/**  The columns, indexes and foreign keys of a table or view, in the driver's order (ADR-0024). */
+export type TableStructure = TableStructure_Serialize | TableStructure_Deserialize;
+
+/**  The columns, indexes and foreign keys of a table or view, in the driver's order (ADR-0024). */
+export type TableStructure_Deserialize = {
+	columns: ColumnItem_Deserialize[],
+	indexes: IndexItem_Deserialize[],
+	foreignKeys: ForeignKeyItem[],
+};
+
+/**  The columns, indexes and foreign keys of a table or view, in the driver's order (ADR-0024). */
+export type TableStructure_Serialize = {
+	columns: ColumnItem_Serialize[],
+	indexes: IndexItem_Serialize[],
+	foreignKeys: ForeignKeyItem[],
 };
 
 /**  What a connection test ended with, when it did not fail. */
