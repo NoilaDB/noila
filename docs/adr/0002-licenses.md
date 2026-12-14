@@ -129,6 +129,10 @@ ADR-0019 records the MySQL driver's first task:
 ADR-0020 records the secrets crate. Of the 50 packages it adds to `Cargo.lock`, 40 are MIT and/or Apache-2.0, 9 are MIT (the zbus crates and `endi`, `uds_windows` and `zcheapstr`, which come with them), and one is `noila-secrets` itself (Apache-2.0). No existing version changed, and `cargo deny` licenses, bans and sources pass. There is still no `libdbus`, OpenSSL or native-tls.
 - The app does not depend on the driver yet, so nothing changes in the release binary until T2.5.
 
+## Update in T2.5 (2026-12-14)
+
+ADR-0021 records the connection manager. The app now depends on `noila-core`, `noila-driver-mysql` and `noila-secrets`, so the crates of T2.3 and T2.4 are in the release binary from now on. `Cargo.lock` gains four packages and changes no version: `tauri-plugin-dialog` 2.9.0 and `tauri-plugin-fs` 2.8.0 (Apache-2.0 OR MIT), `rfd` 0.18.0 (MIT), and `objc2-uniform-type-identifiers` 0.3.2 (Zlib OR Apache-2.0 OR MIT, used under MIT; macOS only). The npm side gains `@radix-ui/react-context-menu` 2.4.1 (MIT); `components/ui/context-menu.tsx` is adapted from shadcn/ui (MIT) and listed in `NOTICE`. `cargo deny` and the JS license check pass.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.

@@ -14,6 +14,7 @@ shadcn/ui
           commit 9c96bbc1bbcc076aa14f7cf55af1da479220f8bf
   Files (adapted; the changes are listed in each file's header):
     apps/desktop/src/components/ui/button.tsx
+    apps/desktop/src/components/ui/context-menu.tsx
     apps/desktop/src/components/ui/dropdown-menu.tsx
     apps/desktop/src/components/ui/resizable.tsx
     apps/desktop/src/lib/utils.ts

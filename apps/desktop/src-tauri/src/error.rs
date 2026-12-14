@@ -2,8 +2,8 @@
 
 use serde::Serialize;
 
-/// A command error: `{ code, message, detail? }`, never a bare string. `serverCode` and `position` are added
-/// with the first command that runs SQL.
+/// A command error: `{ code, message, detail?, serverCode? }`, never a bare string. `position` is added with the
+/// first command that runs SQL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandError {
@@ -14,6 +14,9 @@ pub struct CommandError {
     /// Technical detail, such as the operating system's error text. Never a secret (R6).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The database server's own error code, such as `1045` on MySQL, when the server returned an error.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_code: Option<String>,
 }
 
 impl CommandError {
@@ -22,11 +25,17 @@ impl CommandError {
             code,
             message: message.into(),
             detail: None,
+            server_code: None,
         }
     }
 
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    pub fn with_server_code(mut self, server_code: impl Into<String>) -> Self {
+        self.server_code = Some(server_code.into());
         self
     }
 }
@@ -66,6 +75,18 @@ mod tests {
                 "code": "LOG_FOLDER_OPEN_FAILED",
                 "message": "The log folder could not be opened.",
                 "detail": "access denied",
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(
+                CommandError::new("DB_AUTHENTICATION_FAILED", "authentication failed")
+                    .with_server_code("1045")
+            )
+            .unwrap(),
+            serde_json::json!({
+                "code": "DB_AUTHENTICATION_FAILED",
+                "message": "authentication failed",
+                "serverCode": "1045",
             })
         );
     }

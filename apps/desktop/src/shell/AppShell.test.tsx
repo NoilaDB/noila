@@ -1,5 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The sidebar loads the saved connections: none here. Other commands fail, as without Tauri.
+const { invoke } = vi.hoisted(() => ({
+  invoke: vi.fn((command: string) =>
+    command === "list_connections"
+      ? Promise.resolve({ groups: [], connections: [] })
+      : Promise.reject(new Error(`no ${command} in this test`)),
+  ),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
 import { UI_STORAGE_KEY, UI_STORAGE_VERSION, useUiStore } from "../state/ui-store";
 import { AppShell, PANEL_IDS } from "./AppShell";
 
@@ -42,11 +53,11 @@ const WITHOUT_AI = [PANEL_IDS.sidebar, PANEL_IDS.workspace];
 const aiPanel = () => screen.queryByRole("complementary", { name: "AI assistant" });
 
 describe("app shell layout", () => {
-  it("shows the sidebar, workspace, AI panel and status bar with their empty states", () => {
+  it("shows the sidebar, workspace, AI panel and status bar with their empty states", async () => {
     render(<AppShell />);
 
     expect(screen.getByRole("navigation", { name: "Connections" })).toBeTruthy();
-    expect(screen.getByText("No connections yet")).toBeTruthy();
+    expect(await screen.findByText("No connections yet")).toBeTruthy();
     expect(screen.getByRole("main")).toBeTruthy();
     expect(screen.getByText("Nothing is open")).toBeTruthy();
     expect(aiPanel()).toBeTruthy();

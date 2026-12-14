@@ -46,14 +46,14 @@ The repository layout is MASTER.md §6.
 
 | Component | Responsibility | Key libraries (stack: ADR-0001; licenses: ADR-0002) |
 |---|---|---|
-| `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
-| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. | Tauri 2 and its plugins, tauri-specta (ADR-0007) |
+| `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1). Since T2.5: the connection list, the connection, group and delete dialogs, and the master-password prompt (ADR-0021) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
+| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. Since T2.5: the connection commands and "Test connection" (`connections.rs`), the choice between the credential store and the vault (`credentials.rs`), and the native file dialogs, used only from Rust (`files.rs`, ADR-0021) | Tauri 2 and its plugins, tauri-specta (ADR-0007), tauri-plugin-dialog (ADR-0021) |
 | `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version. Since T2.3: connecting, `utf8mb4`, `server_info` and the five TLS modes (ADR-0019) | `mysql_async` at an upstream commit (ADR-0004, ADR-0019), rustls, `rustls-native-certs` |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
 | `crates/ssh` | SSH tunnels: password and key authentication, `known_hosts` checks, a local forwarder on `127.0.0.1` with an ephemeral port, keepalive (§7.9) | `russh` |
 | `crates/secrets` | OS credential store, with an encrypted vault as fallback (§7.8). Since T2.4: `OsStore`, which splits secrets longer than one Windows credential, and `Vault`, one file locked against a second instance (ADR-0020) | `keyring-core` with one store crate per platform (ADR-0006), `argon2`, `chacha20poly1305` |
-| `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7) | `rusqlite` (`bundled`) |
+| `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7). Since T2.5: migration 2, the tables `connection_groups` and `connections` (ADR-0021) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
 | `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), servers with test certificates or without TLS (ADR-0019), later `MockProvider`; a development dependency only | `testcontainers`, `rcgen` |
@@ -236,5 +236,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0018](adr/0018-test-harness.md) | Test harness: `noila-test` containers, the seed, `pnpm check:int` | accepted |
 | [0019](adr/0019-mysql-connect-and-tls.md) | MySQL driver: connecting and TLS, `mysql_async` at an upstream commit | accepted |
 | [0020](adr/0020-secrets.md) | Secrets: the credential store, split long secrets, and the encrypted vault | accepted |
+| [0021](adr/0021-connection-manager.md) | Connection manager: storage, secret order, the vault prompt, file dialogs | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

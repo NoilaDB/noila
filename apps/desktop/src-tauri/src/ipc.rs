@@ -8,7 +8,7 @@
 use tauri::Wry;
 use tauri::ipc::Invoke;
 
-use crate::{links, logging, updater};
+use crate::{connections, credentials, files, links, logging, updater};
 
 /// Every command the webview can call. A new command also needs its entry in `build.rs` and a permission in a
 /// capability, and the bindings are regenerated.
@@ -20,6 +20,21 @@ fn builder() -> tauri_specta::Builder<Wry> {
         updater::install_update,
         updater::get_update_settings,
         updater::set_update_check_automatically,
+        connections::list_connections,
+        connections::create_connection,
+        connections::update_connection,
+        connections::clone_connection,
+        connections::delete_connection,
+        connections::create_connection_group,
+        connections::rename_connection_group,
+        connections::delete_connection_group,
+        connections::test_connection,
+        files::choose_certificate_file,
+        files::choose_client_key,
+        files::discard_client_key,
+        credentials::get_secret_store_status,
+        credentials::create_vault,
+        credentials::unlock_vault,
     ])
 }
 
@@ -67,6 +82,37 @@ mod tests {
             committed == exported,
             "apps/desktop/src/ipc/bindings.ts is out of date: run `pnpm ipc:bindings` and commit the file"
         );
+    }
+
+    /// The main window may call each of the app's own commands and set its theme, and nothing else: no plugin
+    /// command, such as the dialog plugin's, which only Rust uses (ADR-0021).
+    #[test]
+    fn the_webview_may_call_the_app_commands_and_no_plugin_command() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/main.json")).unwrap();
+        let mut granted: Vec<&str> = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|permission| permission.as_str().unwrap())
+            .filter(|permission| *permission != "core:window:allow-set-theme")
+            .collect();
+        granted.sort_unstable();
+
+        // The commands declared in build.rs, each as its permission.
+        let build = include_str!("../build.rs");
+        let list = &build[build.find("commands(&[").unwrap()..];
+        let list = &list[..list.find("]").unwrap()];
+        let mut declared: Vec<String> = list
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(|command| format!("allow-{}", command.replace('_', "-")))
+            .collect();
+        declared.sort_unstable();
+
+        assert_eq!(granted, declared);
+        assert_eq!(declared.len(), 21);
     }
 
     /// The export step, run by `pnpm ipc:bindings`. Ignored, so that a normal `cargo test` only checks the file.

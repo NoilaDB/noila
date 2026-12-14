@@ -9,6 +9,21 @@ fn main() {
             "install_update",
             "get_update_settings",
             "set_update_check_automatically",
+            "list_connections",
+            "create_connection",
+            "update_connection",
+            "clone_connection",
+            "delete_connection",
+            "create_connection_group",
+            "rename_connection_group",
+            "delete_connection_group",
+            "test_connection",
+            "choose_certificate_file",
+            "choose_client_key",
+            "discard_client_key",
+            "get_secret_store_status",
+            "create_vault",
+            "unlock_vault",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {error:#}");

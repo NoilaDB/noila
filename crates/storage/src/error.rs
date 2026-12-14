@@ -47,6 +47,15 @@ pub enum Error {
         #[source]
         source: serde_json::Error,
     },
+
+    #[error("there is no connection with the ID {id}")]
+    ConnectionNotFound { id: String },
+
+    #[error("there is no connection group with the ID {id}")]
+    GroupNotFound { id: String },
+
+    #[error("a connection group named {name:?} already exists")]
+    GroupNameTaken { name: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

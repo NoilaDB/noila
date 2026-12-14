@@ -105,8 +105,9 @@ Verified on 2026-12-13, on the maintainer's Windows 11 machine:
   5. without the replaced-vault check: `a_vault_replaced_by_another_must_be_unlocked_again` failed;
   6. the vault storing its contents unencrypted, with a placeholder tag: `the_vault_file_holds_no_plaintext` failed ("hunter2-database-password" is in the file), and so did the wrong-password test.
 
+Verified afterwards, in CI: `check:int (ubuntu-22.04)` of run 49082820380 (pull request #25, head `b4b2ee9`) ran `int_os_store` against gnome-keyring under `dbus-run-session`: 5 tests passed in 4.43 s, including `without_a_secret_service_the_store_is_unavailable`. Recorded in T2.5.
+
 Not verified:
-- The Secret Service on Linux, until the CI job runs: gnome-keyring under `dbus-run-session`, its default collection, and the test without a D-Bus session.
 - macOS: the Keychain code is not compiled anywhere yet, because no macOS build includes the crate.
 - Other Secret Service providers (KDE Wallet, KeePassXC), and Linux desktops where the keyring is locked and asks for a password.
 - Whether the Linux store works when called from inside a Tokio runtime; the API is blocking and callers are to use `spawn_blocking`.

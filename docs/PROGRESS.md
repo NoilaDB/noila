@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.4 Secrets crate**, started by the maintainer on 2026-12-13 ("T2.4 ni boshla"), on branch `feat/T2.4-secrets`: `crates/secrets` stores secrets in the operating system's credential store, split into parts where one credential is too small, and in an encrypted vault where there is no store; the design is in ADR-0020.
-- Status: implemented and verified locally (entry "T2.4" under Done); pull request and merge follow.
-- Next action: after T2.4 is merged, **T2.5** (notes for the app's use of secrets below).
+- Current task: **T2.5 Connection manager UI**, started by the maintainer on 2026-12-13 ("T2.5 ni boshla"), on branch `feat/T2.5-connection-manager`: saved connections with groups, colors and the production flag, "Test connection", and the TLS settings, with passwords and client keys in the credential store or the vault; the design is in ADR-0021.
+- Status: implemented and verified locally, except in the running app (entry "T2.5" under Done, KI-27); pull request and merge follow.
+- Next action: after T2.5 is merged, **T2.6 SSH tunnels**.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -29,8 +29,8 @@
 - Notes for the app's use of secrets (T2.5 and later), from ADR-0020:
   - `OsStore::open()`, and `Vault` when it returns `Unavailable`; the methods block, so call them through `spawn_blocking`;
   - the app database stores only the `SecretId`;
-  - the first task that adds `noila-secrets` to the app measures the binary, runs `node scripts/runtime-deps.mjs`, and is the first to compile the macOS Keychain code (in the release dry run);
-  - the vault cannot yet change its master password or its Argon2id settings;
+  - done in T2.5 (ADR-0021): the app chooses the store once per run, keeps only `SecretId`s in the database, and asks for the vault's master password when a command needs it; the binary was measured and `node scripts/runtime-deps.mjs` passed; the release dry run of its pull request is the first to compile the macOS Keychain code;
+  - the vault cannot yet change its master password or its Argon2id settings (KI-26);
   - a delete on Windows can be undone by another program using Credential Manager at the same moment (KI-23).
 - Notes for IPC commands, from ADR-0007:
   - a new command goes into the `collect_commands!` list in `apps/desktop/src-tauri/src/ipc.rs`, the app manifest in `build.rs` and a capability; then `pnpm ipc:bindings` regenerates `apps/desktop/src/ipc/bindings.ts`, which is committed (`cargo test` fails while it is out of date);
@@ -44,7 +44,7 @@
   - copy must not turn NULL into the text "NULL"; the accessibility table gets a Narrator check;
   - T3.2 reviews the choice if there is still no stable 6.0.4 release.
 - Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`, `spike/T1.6c-self-contained`, `spike/T1.6d-ipc-types`). After a spike that changes the app, the release binary is rebuilt from `main`, so that a normally started `noila.exe` is not the spike build.
-- Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`).
+- Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`), but not a build whose app database schema is newer than the installed release: it would migrate the maintainer's database, which the older version then refuses (KI-9). Since T2.5 the agent's shell runs elevated, so a build started from it cannot be driven with computer use (KI-27).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
 
 ## Human checkpoints
@@ -58,6 +58,34 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.5 — Connection manager UI — 2026-12-14
+- Branch `feat/T2.5-connection-manager`, started by the maintainer on 2026-12-13 ("T2.5 ni boshla"), from `main` at `3301cf1`.
+- Maintainer decisions, in a question dialog on 2026-12-13 (ADR-0021):
+  - "T2.5 ga kirsin (Recommended)": the vault's prompts are in T2.5: a new master password the first time a secret is saved where there is no credential store, and an unlock prompt in later runs. Changing the master password comes later (KI-26);
+  - "Hammasi (Recommended)": every TLS setting in the dialog, the CA file and the client certificate and key chosen in native dialogs that only Rust opens; Rust reads the client key into the credential store, and the webview never sees it; the database keeps only the CA and certificate paths.
+- The agent's choices are in ADR-0021: typed tables with `CHECK` constraints; one level of groups; the order of secret and row writes; the store chosen once per run; the key kept in memory under a random token until it is saved; tauri-plugin-dialog without any `dialog:` permission; a 15-second connect timeout for the test; eight named colors; names of at most 100 code points.
+- What was built:
+  - `crates/storage`: migration 2 (`connection_groups`, `connections`), its snapshot `schema/v0002.sql`, `GroupRecord`, `ConnectionRecord`, `ConnectionFields` and the `Storage` methods for groups and connections, three new errors;
+  - the app crate: 15 commands in `connections.rs`, `credentials.rs` and `files.rs`, each with its permission; `CommandError` gains `serverCode`; the dialog plugin; a test that the capability grants exactly the app's commands and `core:window:allow-set-theme`;
+  - the UI: the connection list in the sidebar with its context menus, the connection, group, delete and master-password dialogs, translated error messages for every code (`ipc/failure.ts`), a shared `Modal` on the native `<dialog>`, the Radix context menu.
+- Acceptance criterion and evidence:
+  - **component tests:** `ConnectionList.test.tsx` (11), `ConnectionDialog.test.tsx` (16), `VaultDialog.test.tsx` (6), `connection-actions.test.ts` (2), `chars.test.ts` (2), with a mocked IPC layer (`src/test/ipc.ts`);
+  - **passwords never appear in the storage database:** `passwords_and_client_keys_never_appear_in_the_app_database` creates, updates, clones and tests connections with two passwords and a client key, then reads the database file: none of the three, nor any 12-byte piece of them, is in it, and no journal is left. With the password written into the database name column (mutation 1 below), it failed.
+- Mutation checks, each reverted, each failing its test: 1. the password in the database name column; 2. the guard keeping new secrets after a failed row write; 3. delete keeping the secrets; 4. a clone sharing the source's secret IDs; 5. clearing a password without removing its secret; 6. (UI) cancelling the dialog without discarding the chosen key; 7. `dialog:default` added to the capability.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 69 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 ignored, `noila-secrets` 29 passed and 5 ignored, `noila-storage` 41, `noila-test-support` 10 passed and 5 ignored; Vitest 24 files, 249 tests.
+- `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers: `int_connect` 4 passed in 18.2 s, `int_os_store` 5 in 3.8 s, `int_harness` 5 in 12.2 s.
+- Release binary: `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 20,794,368 bytes (3,864,576 more than in T2.4: the first build with the driver, the secrets crate and the dialog plugin). `node scripts/runtime-deps.mjs`: PASS runtime-deps, 29 direct dependencies, all allowed. Started once from the agent's shell, the build created its tables: its own app database (in the redirected folder) has schema version 2 and no connections.
+- Not verified, the running app (KI-27): the agent's shell runs elevated, so the window it starts cannot be controlled, and starting the build through File Explorer would move the maintainer's real app database to schema 2, which the installed v0.1.1 refuses (KI-9). A MySQL 8.4 container labeled `noila-test` was started for the check and removed. Not seen: the native file dialogs, the master-password prompt, "Test connection" against a server, the context menus under the CSP, the dialog's layout. Also not verified: Linux and macOS in the running app, screen readers.
+- Known issues: KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app. CHANGELOG: four lines under `[Unreleased]`, Added.
+- Decisions: ADR-0021 is new. ADR-0001 gains the pinned versions, ADR-0002 an update section, ADR-0020 the Linux evidence. `docs/ARCHITECTURE.md` gets the new parts and ADR-0021.
+- Also recorded here: the merge of #25 (T2.4) and its Linux evidence, in the T2.4 entry.
+- Files:
+  - root: `Cargo.lock`, `pnpm-lock.yaml`, `NOTICE`, `CHANGELOG.md`, `KNOWN_ISSUES.md`;
+  - `crates/storage/`: `migrations/0002_connections.sql`, `schema/v0002.sql`, `src/connections.rs`, `src/connections/tests.rs`, `src/error.rs`, `src/lib.rs`, `src/migrations.rs`, `src/tests.rs`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/credentials.rs`, `src/credentials/tests.rs`, `src/files.rs`, `src/error.rs`, `src/ipc.rs`, `src/main.rs`, `src/test_support.rs`;
+  - `apps/desktop/`: `package.json`; in `src/`: `App.tsx`, `test-setup.ts`, `components/ConfirmDialog.tsx`, `components/Modal.tsx`, `components/ui/context-menu.tsx`, `connections/` (`ConnectionDialog.tsx`, `ConnectionList.tsx`, `DeleteDialog.tsx`, `GroupDialog.tsx`, `colors.ts`, `connection-actions.ts`, `connection-store.ts`, `form.ts`, `test-data.ts` and the tests), `i18n/en.ts`, `ipc/FailureMessage.tsx`, `ipc/bindings.ts`, `ipc/command-error.ts`, `ipc/failure.ts`, `lib/chars.ts`, `secrets/` (`VaultDialog.tsx`, `vault-actions.ts`, `vault-store.ts` and the test), `shell/Sidebar.tsx`, `test/ipc.ts`, and the tests `ipc/command-error.test.ts`, `lib/chars.test.ts`, `shell/AppShell.test.tsx`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0020-secrets.md`, `docs/adr/0021-connection-manager.md`, this file.
+
 ### T2.4 — Secrets crate — 2026-12-13
 - Branch `feat/T2.4-secrets`, started by the maintainer on 2026-12-13 ("T2.4 ni boshla"), from `main` at `0b9edfc`.
 - Maintainer decisions, in a question dialog on 2026-12-13 (ADR-0020 options 1 and 2):
@@ -78,10 +106,11 @@
 - `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 40 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 ignored, `noila-secrets` 29 passed and 5 ignored, `noila-storage` 30, `noila-test-support` 10 passed and 5 ignored; Vitest 19 files, 212 tests. Prettier passes once `.claude/worktrees/` is ignored (above).
 - `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers: `int_connect` 4 passed in 17.2 s, `int_os_store` 5 in 4.3 s, `int_harness` 5 in 13.5 s.
 - Release binary: the app does not use the crate yet. `cargo tree -p noila -i` finds neither `keyring-core` nor `argon2`. `Cargo.lock` gains 50 packages and changes no existing version. `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 16,929,792 bytes (1,024 fewer than in T2.3; the app's own storage code changed in #24). `node scripts/runtime-deps.mjs`: PASS runtime-deps.
-- Not verified: the Secret Service on Linux until CI runs it, other Secret Service providers, macOS (the Keychain code is not compiled anywhere yet), calls from inside a Tokio runtime, and a vault on a network drive (ADR-0020).
+- Not verified: other Secret Service providers, macOS (the Keychain code is not compiled anywhere yet), calls from inside a Tokio runtime, and a vault on a network drive (ADR-0020).
 - Known issues: KI-22 and KI-23 added. CHANGELOG: no user-visible change yet; the app uses the crate from T2.5 (`Changelog: skip`).
 - Decisions: ADR-0020 is new. ADR-0001 gains the pinned versions. ADR-0002, ADR-0006, ADR-0013 and ADR-0018 get update sections. `docs/ARCHITECTURE.md` gets the secrets row, the threat row and ADR-0020. `CLAUDE.md`'s `pnpm check:int` row mentions the credential store.
 - Also recorded here: the merges of #22 (T2.3) and #24, whose entries did not say they were merged.
+- Merged (recorded in T2.5): all four checks passed on the head `b4b2ee9` in CI run 49082820380; the agent squash-merged pull request #25 on 2026-12-13 at 08:25 UTC as `3301cf1`, at the maintainer's "Davom et", and the branch was deleted. In that run, `check:int (ubuntu-22.04)` ran `int_os_store` against gnome-keyring under `dbus-run-session`: 5 tests passed in 4.43 s, including `without_a_secret_service_the_store_is_unavailable`, so the Secret Service on Linux is verified (ADR-0020).
 - Files:
   - root: `Cargo.toml` (workspace member), `Cargo.lock`, `deny.toml`, `.prettierignore`, `KNOWN_ISSUES.md`, `CLAUDE.md`;
   - `crates/secrets/`: `Cargo.toml`, `src/lib.rs`, `src/error.rs`, `src/id.rs`, `src/os.rs`, `src/vault.rs`, `src/tests.rs`, `tests/int_os_store.rs`;
