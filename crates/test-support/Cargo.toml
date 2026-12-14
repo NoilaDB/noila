@@ -1,6 +1,6 @@
 [package]
 name = "noila-test-support"
-description = "Noila's test harness: MySQL and MariaDB test containers labeled noila-test, the noila_fixture seed and the row generator"
+description = "Noila's test harness: MySQL, MariaDB and SSH test containers labeled noila-test, the noila_fixture seed and the row generator"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,7 +19,7 @@ rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", 
 # harness talks to the local one. Its `astral-tokio-tar` dependency is unmaintained (RUSTSEC-2026-0440, KI-19).
 testcontainers = { version = "=0.28.0", default-features = false }
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

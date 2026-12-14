@@ -179,3 +179,11 @@ The driver's TLS tests need servers with known certificates and servers without 
 ## Update in T2.4 (2026-12-13)
 
 `pnpm check:int` runs every `int_*` target's ignored tests, so it now also runs `crates/secrets/tests/int_os_store.rs` (ADR-0020). Those tests use the operating system's credential store, not Docker: Credential Manager on Windows, the Secret Service on Linux (gnome-keyring in CI, ADR-0013). They write only under service names `dev.noiladb.noila.test-<random>`, remove what they wrote, and check that nothing is left. `scripts/check-int.mjs` is unchanged apart from its comments.
+
+## Update in T2.6a (2026-12-14)
+
+The harness gains a third kind of test server, `TestSshServer`, for the SSH tunnel tests (ADR-0022 point 8). It follows the rules above:
+- its container has the label `noila-test=harness` and a `noila-test-` name, and publishes its one port on `127.0.0.1` only;
+- `ensure_harness_ssh_endpoint` refuses an address that no running test SSH server of the process publishes, and reads the server's version line, which must end with the container's random mark (point 6 for SSH).
+
+Unlike the database images, its image is built, from `crates/test-support/docker/sshd`, on the first run on a machine. The image has the same label and the name `noila-test-sshd`, with a hash of its files as the tag. `pnpm check:int` runs the new targets `int_tunnel` (in `crates/ssh`) and `int_ssh_server` without a change to `scripts/check-int.mjs`. The leftover check covers the SSH containers through the same label. A built image stays, like the pulled database images, so that later runs start quickly.

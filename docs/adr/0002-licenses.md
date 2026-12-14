@@ -133,6 +133,10 @@ ADR-0020 records the secrets crate. Of the 50 packages it adds to `Cargo.lock`, 
 
 ADR-0021 records the connection manager. The app now depends on `noila-core`, `noila-driver-mysql` and `noila-secrets`, so the crates of T2.3 and T2.4 are in the release binary from now on. `Cargo.lock` gains four packages and changes no version: `tauri-plugin-dialog` 2.9.0 and `tauri-plugin-fs` 2.8.0 (Apache-2.0 OR MIT), `rfd` 0.18.0 (MIT), and `objc2-uniform-type-identifiers` 0.3.2 (Zlib OR Apache-2.0 OR MIT, used under MIT; macOS only). The npm side gains `@radix-ui/react-context-menu` 2.4.1 (MIT); `components/ui/context-menu.tsx` is adapted from shadcn/ui (MIT) and listed in `NOTICE`. `cargo deny` and the JS license check pass.
 
+## Update in T2.6a (2026-12-14)
+
+ADR-0022 records the SSH tunnels. `crates/ssh` pins `russh` 0.66.1 (Apache-2.0); the survey below looked up 0.65.4. `Cargo.lock` gains 60 packages and changes no version: `russh`, `russh-cryptovec`, `russh-util` and `pageant` (Apache-2.0), and the RustCrypto crates for the ciphers, key exchanges and key formats it uses (Apache-2.0 OR MIT), among them `rsa`, `ssh-key`, `ed25519-dalek`, `p256`, `ml-kem` and `bcrypt-pbkdf`. `curve25519-dalek` and `ed25519-dalek` are BSD-3-Clause. `cargo deny` passes, without a new exception. The app does not depend on the crate until T2.6b. The test SSH server runs OpenSSH (BSD-style licenses) and `socat` (GPL-2.0) from Alpine packages in a container, only during integration tests, as ADR-0018 point 11 says for the database images; nothing from them is in the repository or the app.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.

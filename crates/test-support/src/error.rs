@@ -79,6 +79,9 @@ pub enum HarnessError {
     /// An argument was out of range.
     #[error("{0}")]
     InvalidArgument(String),
+    /// The test SSH server did not start, or a command in its container failed.
+    #[error("the test SSH server: {0}")]
+    SshServer(String),
     /// [`TestServer::stop`](crate::TestServer::stop) ran while an endpoint check still used the server; the
     /// container is removed when that check ends.
     #[error("the server is still in use by an endpoint check")]

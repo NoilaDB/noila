@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -137,3 +137,15 @@ Last reviewed: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; K
 - Since: 2026-12-14 (T2.5, connection manager)
 - Detail: The connection list and its dialogs are covered by component tests with a mocked IPC layer, and the commands by unit tests (ADR-0021). The running app was started once and created its database tables, but nothing was clicked in it: the agent's shell runs elevated, so the window it starts cannot be controlled, and a build started through File Explorer would move the maintainer's real app database to the new schema, which the installed v0.1.1 cannot open (KI-9). Not seen yet: the native file dialogs, the master-password prompt, "Test connection" against a server, the context menus under the Content Security Policy, and the layout of the dialog.
 - Closed by: the maintainer's check of a build with these features, or the manual test script of T2.10 (Checkpoint D).
+
+### KI-28: SSH tunnels support only password and key logins, and only OpenSSH 10 is tested
+- Area: SSH
+- Since: 2026-12-14 (T2.6a, SSH tunnels)
+- Detail: `crates/ssh` logs in with a password or a private key (ADR-0022). It cannot:
+  - log in through an SSH agent (Pageant, `ssh-agent`);
+  - log in with keyboard-interactive authentication, so servers that ask for a one-time code cannot be used;
+  - use jump hosts;
+  - use host certificates: a server with `@cert-authority` lines is asked about like any unknown host.
+
+  The integration tests ran only against OpenSSH 10.x in a container on the maintainer's machine. Not tested: Dropbear, older OpenSSH releases, the OpenSSH server of Windows, PuTTY keys, RSA signatures with SHA-1, and IPv6 servers. The password is handed to the SSH library as a plain string, which is not zeroed when it is freed. The app does not use the crate yet; T2.6b adds SSH to the connection dialog.
+- Closed by: an ADR and integration tests for each login method that is added (agent, keyboard-interactive); tests against the servers listed above; and the password kept in zeroing memory up to the library, if the library allows it.

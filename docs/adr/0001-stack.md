@@ -187,6 +187,10 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `tauri-plugin-dialog` (crate, default features: `gtk3`) | 2.9.0 | T2.5 (ADR-0021) |
 | `zeroize` (crate, in the app, feature `alloc` only) | 1.9.2 | T2.5; the version already in the workspace |
 | `@radix-ui/react-context-menu` | 2.4.1 | T2.5 (ADR-0021) |
+| `russh` (crate, default features off; `ring`, `cipher-aes-ctr`, `cipher-aes-gcm`, `kex-dh`, `kex-mlkem`, `key-ecdsa`, `key-rsa`, `key-encryption`) | 0.66.1 | T2.6a (ADR-0022) |
+| `hmac`, `sha1`, `data-encoding` (crates, in `crates/ssh`, for hashed `known_hosts` names) | 0.13.0, 0.11.0, 2.11.1 | T2.6a; the versions russh already brings |
+| `rand` (crate, tests of `crates/ssh` only) | 0.10.5 | T2.6a; the version russh already brings |
+| `alpine` (Docker image of the test SSH server, built from `crates/test-support/docker/sshd`) | 3.25.0 | T2.6a (ADR-0022) |
 
 ## Consequences
 

@@ -438,7 +438,7 @@ async fn run_client(
 }
 
 /// Docker sets the exit code shortly after the output ends.
-async fn exit_code(exec: &ExecResult) -> Result<Option<i64>, HarnessError> {
+pub(crate) async fn exit_code(exec: &ExecResult) -> Result<Option<i64>, HarnessError> {
     for _ in 0..100 {
         if let Some(code) = exec.exit_code().await? {
             return Ok(Some(code));
