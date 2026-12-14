@@ -3,7 +3,7 @@ import { type ReactNode, type SyntheticEvent, useId, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 import { Modal } from "../components/Modal";
 import { Button } from "../components/ui/button";
-import type { ConnectionColor, TlsModeSetting } from "../ipc/bindings";
+import type { ConnectionColor, SshAuthSetting, TlsModeSetting } from "../ipc/bindings";
 import { commands } from "../ipc/bindings";
 import { FailureMessage } from "../ipc/FailureMessage";
 import { type Failure, failureOf } from "../ipc/failure";
@@ -23,6 +23,7 @@ import { type EditorTarget, useConnectionsStore } from "./connection-store";
 import { inputClass, labelClass } from "./form";
 
 export const DEFAULT_PORT = 3306;
+export const DEFAULT_SSH_PORT = 22;
 
 const TLS_MODES: readonly TlsModeSetting[] = [
   "disabled",
@@ -32,9 +33,23 @@ const TLS_MODES: readonly TlsModeSetting[] = [
   "verifyIdentity",
 ];
 
-/** The client key: as saved (or none), a file just chosen, or removed. */
+/** A key file: as saved (or none), a file just chosen, or removed. `encrypted` is known only for an SSH key. */
 type KeyState =
-  { kind: "keep" } | { kind: "set"; token: string; fileName: string } | { kind: "clear" };
+  | { kind: "keep" }
+  | { kind: "set"; token: string; fileName: string; encrypted?: boolean }
+  | { kind: "clear" };
+
+/** A secret that the user types: a password or a passphrase. */
+interface SecretState {
+  /** What is typed; empty keeps the saved secret, or means none for a new connection. */
+  value: string;
+  /** Whether the saved secret is removed on save. */
+  remove: boolean;
+  /** Whether the field for a new secret is shown over a saved one. */
+  changing: boolean;
+}
+
+const NO_SECRET: SecretState = { value: "", remove: false, changing: false };
 
 interface FormState {
   name: string;
@@ -44,26 +59,51 @@ interface FormState {
   host: string;
   port: string;
   user: string;
-  /** What is typed; empty keeps the saved password, or means none for a new connection. */
-  password: string;
-  /** Whether the saved password is removed on save. */
-  removePassword: boolean;
-  /** Whether the field for a new password is shown over a saved one. */
-  changingPassword: boolean;
+  password: SecretState;
   database: string;
   tlsMode: TlsModeSetting;
   caFile: string | null;
   clientCert: string | null;
   key: KeyState;
+  /** Whether the connection goes through an SSH tunnel. The tunnel's fields keep their values while it is off. */
+  ssh: boolean;
+  sshHost: string;
+  sshPort: string;
+  sshUser: string;
+  sshAuth: SshAuthSetting;
+  sshPassword: SecretState;
+  sshKey: KeyState;
+  sshPassphrase: SecretState;
 }
 
-type Field = "name" | "host" | "port" | "user" | "clientKey" | "clientCert";
+type Field =
+  | "name"
+  | "host"
+  | "port"
+  | "user"
+  | "clientKey"
+  | "clientCert"
+  | "sshHost"
+  | "sshPort"
+  | "sshUser"
+  | "sshPassword"
+  | "sshKey";
 
 type TestState =
   | { kind: "idle" }
   | { kind: "testing" }
   | { kind: "ok"; report: TestReport }
+  | { kind: "notTrusted" }
   | { kind: "failed"; failure: Failure };
+
+/** Which secrets the connection being edited has stored. */
+interface Saved {
+  password: boolean;
+  clientKey: boolean;
+  sshPassword: boolean;
+  sshKey: boolean;
+  sshPassphrase: boolean;
+}
 
 function initialState(target: EditorTarget): FormState {
   if (target.kind === "create") {
@@ -75,17 +115,24 @@ function initialState(target: EditorTarget): FormState {
       host: "localhost",
       port: String(DEFAULT_PORT),
       user: "",
-      password: "",
-      removePassword: false,
-      changingPassword: false,
+      password: NO_SECRET,
       database: "",
       tlsMode: "preferred",
       caFile: null,
       clientCert: null,
       key: { kind: "keep" },
+      ssh: false,
+      sshHost: "",
+      sshPort: String(DEFAULT_SSH_PORT),
+      sshUser: "",
+      sshAuth: "password",
+      sshPassword: NO_SECRET,
+      sshKey: { kind: "keep" },
+      sshPassphrase: NO_SECRET,
     };
   }
   const { settings } = target.connection;
+  const { ssh } = settings;
   return {
     name: settings.name,
     groupId: settings.groupId ?? "",
@@ -94,14 +141,31 @@ function initialState(target: EditorTarget): FormState {
     host: settings.host,
     port: String(settings.port),
     user: settings.user,
-    password: "",
-    removePassword: false,
-    changingPassword: false,
+    password: NO_SECRET,
     database: settings.database ?? "",
     tlsMode: settings.tlsMode,
     caFile: settings.tlsCaFile,
     clientCert: settings.tlsClientCertFile,
     key: { kind: "keep" },
+    ssh: ssh !== null,
+    sshHost: ssh?.host ?? "",
+    sshPort: String(ssh?.port ?? DEFAULT_SSH_PORT),
+    sshUser: ssh?.user ?? "",
+    sshAuth: ssh?.auth ?? "password",
+    sshPassword: NO_SECRET,
+    sshKey: { kind: "keep" },
+    sshPassphrase: NO_SECRET,
+  };
+}
+
+function savedOf(target: EditorTarget): Saved {
+  const existing = target.kind === "edit" ? target.connection : null;
+  return {
+    password: existing?.hasPassword ?? false,
+    clientKey: existing?.hasClientKey ?? false,
+    sshPassword: existing?.hasSshPassword ?? false,
+    sshKey: existing?.hasSshKey ?? false,
+    sshPassphrase: existing?.hasSshPassphrase ?? false,
   };
 }
 
@@ -113,13 +177,18 @@ function parsePort(text: string): number | null {
   return port >= 1 && port <= 65535 ? port : null;
 }
 
-/** Whether the connection will have a client key after saving. */
-function hasKey(form: FormState, savedKey: boolean): boolean {
-  return form.key.kind === "set" || (form.key.kind === "keep" && savedKey);
+/** Whether a key file is there after saving. */
+function hasKey(key: KeyState, saved: boolean): boolean {
+  return key.kind === "set" || (key.kind === "keep" && saved);
+}
+
+/** Whether a typed secret is there after saving. */
+function hasSecret(secret: SecretState, saved: boolean): boolean {
+  return saved && !secret.changing ? !secret.remove : secret.value !== "";
 }
 
 /** The fields that are not filled in correctly, in the order of the form. */
-function problems(form: FormState, savedKey: boolean): Field[] {
+function problems(form: FormState, saved: Saved): Field[] {
   const found: Field[] = [];
   if (form.name.trim() === "" || charCount(form.name.trim()) > MAX_NAME_CHARS) {
     found.push("name");
@@ -133,25 +202,60 @@ function problems(form: FormState, savedKey: boolean): Field[] {
   if (form.user === "") {
     found.push("user");
   }
-  if (form.clientCert !== null && !hasKey(form, savedKey)) {
+  if (form.clientCert !== null && !hasKey(form.key, saved.clientKey)) {
     found.push("clientKey");
   }
-  if (form.clientCert === null && hasKey(form, savedKey)) {
+  if (form.clientCert === null && hasKey(form.key, saved.clientKey)) {
     found.push("clientCert");
+  }
+  if (!form.ssh) {
+    return found;
+  }
+  if (form.sshHost.trim() === "") {
+    found.push("sshHost");
+  }
+  if (parsePort(form.sshPort) === null) {
+    found.push("sshPort");
+  }
+  if (form.sshUser === "") {
+    found.push("sshUser");
+  }
+  if (form.sshAuth === "password" && !hasSecret(form.sshPassword, saved.sshPassword)) {
+    found.push("sshPassword");
+  }
+  if (form.sshAuth === "privateKey" && !hasKey(form.sshKey, saved.sshKey)) {
+    found.push("sshKey");
   }
   return found;
 }
 
-function draftOf(form: FormState, savedPassword: boolean): ConnectionDraft {
-  const typed = form.password !== "";
-  const password: ConnectionDraft["password"] =
-    savedPassword && !form.changingPassword
-      ? { kind: form.removePassword ? "clear" : "keep" }
-      : typed
-        ? { kind: "set", value: form.password }
-        : { kind: "keep" };
-  const clientKey: ConnectionDraft["clientKey"] =
-    form.key.kind === "set" ? { kind: "set", token: form.key.token } : { kind: form.key.kind };
+type SecretChange = ConnectionDraft["password"];
+type KeyChange = ConnectionDraft["clientKey"];
+
+function secretChange(secret: SecretState, saved: boolean): SecretChange {
+  if (saved && !secret.changing) {
+    return { kind: secret.remove ? "clear" : "keep" };
+  }
+  return secret.value === "" ? { kind: "keep" } : { kind: "set", value: secret.value };
+}
+
+function keyChange(key: KeyState): KeyChange {
+  return key.kind === "set" ? { kind: "set", token: key.token } : { kind: key.kind };
+}
+
+const KEEP = { kind: "keep" } as const;
+
+function draftOf(form: FormState, saved: Saved): ConnectionDraft {
+  // Only the secrets of the chosen login go to Rust; it removes the others and refuses a new one.
+  const tunnel = form.ssh ? form.sshAuth : null;
+  const sshKey = tunnel === "privateKey" ? keyChange(form.sshKey) : KEEP;
+  // A new key without a passphrase makes a saved passphrase useless.
+  const sshPassphrase =
+    tunnel !== "privateKey"
+      ? KEEP
+      : form.sshKey.kind === "set" && form.sshKey.encrypted === false
+        ? { kind: "clear" as const }
+        : secretChange(form.sshPassphrase, saved.sshPassphrase);
   return {
     settings: {
       name: form.name.trim(),
@@ -165,9 +269,21 @@ function draftOf(form: FormState, savedPassword: boolean): ConnectionDraft {
       tlsMode: form.tlsMode,
       tlsCaFile: form.caFile,
       tlsClientCertFile: form.clientCert,
+      ssh:
+        tunnel === null
+          ? null
+          : {
+              host: form.sshHost.trim(),
+              port: parsePort(form.sshPort) ?? DEFAULT_SSH_PORT,
+              user: form.sshUser,
+              auth: tunnel,
+            },
     },
-    password,
-    clientKey,
+    password: secretChange(form.password, saved.password),
+    clientKey: keyChange(form.key),
+    sshPassword: tunnel === "password" ? secretChange(form.sshPassword, saved.sshPassword) : KEEP,
+    sshKey,
+    sshPassphrase,
   };
 }
 
@@ -257,12 +373,110 @@ function FileRow({
   );
 }
 
+/**
+ * A password or a passphrase: a field to type it, or, over a saved one, its state with buttons to change it and, if
+ * `removable`, to remove it. The saved value itself is never in the webview.
+ */
+function SecretField({
+  id,
+  label,
+  savedText,
+  removedText,
+  saved,
+  secret,
+  removable,
+  buttonLabels,
+  inputProps,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  savedText: string;
+  removedText: string;
+  saved: boolean;
+  secret: SecretState;
+  removable: boolean;
+  /** Whether the buttons name the field, for a form with more than one secret. */
+  buttonLabels: boolean;
+  inputProps?: Record<string, unknown>;
+  onChange: (secret: SecretState) => void;
+}) {
+  const { t } = useTranslation();
+  const named = (action: string) => (buttonLabels ? `${action} ${label}` : undefined);
+  return (
+    <>
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      {saved && !secret.changing ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <span id={id} className="min-w-0 flex-1 truncate text-sm">
+            {secret.remove ? removedText : savedText}
+          </span>
+          {secret.remove ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-label={named(t("connections.dialog.undo"))}
+              onClick={() => {
+                onChange({ ...secret, remove: false });
+              }}
+            >
+              {t("connections.dialog.undo")}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-label={named(t("connections.dialog.change"))}
+                onClick={() => {
+                  onChange({ ...secret, changing: true });
+                }}
+              >
+                {t("connections.dialog.change")}
+              </Button>
+              {removable ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label={named(t("connections.dialog.remove"))}
+                  onClick={() => {
+                    onChange({ ...secret, remove: true });
+                  }}
+                >
+                  {t("connections.dialog.remove")}
+                </Button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : (
+        <input
+          id={id}
+          type="password"
+          className={inputClass}
+          value={secret.value}
+          autoComplete="new-password"
+          autoFocus={secret.changing}
+          {...inputProps}
+          onChange={(event) => {
+            onChange({ ...secret, value: event.target.value });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 function ConnectionForm({ target }: { target: EditorTarget }) {
   const { t } = useTranslation();
   const groups = useConnectionsStore((state) => state.groups);
   const existing = target.kind === "edit" ? target.connection : null;
-  const savedPassword = existing?.hasPassword ?? false;
-  const savedKey = existing?.hasClientKey ?? false;
+  const saved = savedOf(target);
   const [form, setForm] = useState(() => initialState(target));
   const [shown, setShown] = useState<Field[]>([]);
   const [test, setTest] = useState<TestState>({ kind: "idle" });
@@ -278,6 +492,13 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
     password: useId(),
     database: useId(),
     tlsMode: useId(),
+    ssh: useId(),
+    sshHost: useId(),
+    sshPort: useId(),
+    sshUser: useId(),
+    sshAuth: useId(),
+    sshPassword: useId(),
+    sshPassphrase: useId(),
     error: useId(),
   };
 
@@ -292,7 +513,7 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
 
   /** Shows the problems and focuses the first one. Returns whether the form can be sent. */
   const check = (): boolean => {
-    const found = problems(form, savedKey);
+    const found = problems(form, saved);
     setShown(found);
     const first = found[0];
     if (first !== undefined) {
@@ -302,8 +523,13 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
   };
 
   const setKey = (key: KeyState) => {
-    setPendingKey(key.kind === "set" ? key.token : null);
+    setPendingKey("clientKey", key.kind === "set" ? key.token : null);
     update({ key });
+  };
+
+  const setSshKey = (sshKey: KeyState) => {
+    setPendingKey("sshKey", sshKey.kind === "set" ? sshKey.token : null);
+    update({ sshKey });
   };
 
   const chooseCertificate = (which: "caFile" | "clientCert") => {
@@ -343,15 +569,29 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
       );
   };
 
+  const chooseSshKey = () => {
+    setFailure(null);
+    commands.chooseSshKey(t("connections.dialog.chooseSshKeyTitle")).then(
+      (chosen) => {
+        if (chosen !== null) {
+          setSshKey({ kind: "set", ...chosen });
+        }
+      },
+      (error: unknown) => {
+        setFailure(failureOf(error));
+      },
+    );
+  };
+
   const runTest = () => {
     setFailure(null);
     if (!check()) {
       return;
     }
     setTest({ kind: "testing" });
-    testConnection(draftOf(form, savedPassword), existing?.id ?? null).then(
+    testConnection(draftOf(form, saved), existing?.id ?? null).then(
       (report) => {
-        setTest({ kind: "ok", report });
+        setTest(report === null ? { kind: "notTrusted" } : { kind: "ok", report });
       },
       (error: unknown) => {
         setTest({ kind: "failed", failure: failureOf(error) });
@@ -366,7 +606,7 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
       return;
     }
     setSaving(true);
-    saveConnection(draftOf(form, savedPassword), existing?.id ?? null).then(
+    saveConnection(draftOf(form, saved), existing?.id ?? null).then(
       () => undefined,
       (error: unknown) => {
         setSaving(false);
@@ -383,6 +623,11 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
     user: t("connections.dialog.invalid.user"),
     clientKey: t("connections.dialog.invalid.clientKey"),
     clientCert: t("connections.dialog.invalid.clientCert"),
+    sshHost: t("connections.dialog.invalid.sshHost"),
+    sshPort: t("connections.dialog.invalid.port"),
+    sshUser: t("connections.dialog.invalid.sshUser"),
+    sshPassword: t("connections.dialog.invalid.sshPassword"),
+    sshKey: t("connections.dialog.invalid.sshKey"),
   };
   const fieldError = (field: Field) =>
     invalid(field) ? <FieldError id={errorId(field)}>{invalidText[field]}</FieldError> : null;
@@ -511,6 +756,11 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
               }}
             />
           </div>
+          {form.ssh ? (
+            <p className="col-start-2 -mt-1 text-xs text-muted-foreground">
+              {t("connections.dialog.hostThroughTunnel")}
+            </p>
+          ) : null}
           {fieldError("host")}
           {fieldError("port")}
           <label htmlFor={ids.user} className={labelClass}>
@@ -529,65 +779,19 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
             }}
           />
           {fieldError("user")}
-          <label htmlFor={ids.password} className={labelClass}>
-            {t("connections.dialog.password")}
-          </label>
-          {savedPassword && !form.changingPassword ? (
-            <div className="flex min-w-0 items-center gap-2">
-              <span id={ids.password} className="min-w-0 flex-1 truncate text-sm">
-                {form.removePassword
-                  ? t("connections.dialog.passwordRemoved")
-                  : t("connections.dialog.passwordSaved")}
-              </span>
-              {form.removePassword ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => {
-                    update({ removePassword: false });
-                  }}
-                >
-                  {t("connections.dialog.undo")}
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => {
-                      update({ changingPassword: true });
-                    }}
-                  >
-                    {t("connections.dialog.change")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => {
-                      update({ removePassword: true });
-                    }}
-                  >
-                    {t("connections.dialog.remove")}
-                  </Button>
-                </>
-              )}
-            </div>
-          ) : (
-            <input
-              id={ids.password}
-              type="password"
-              className={inputClass}
-              value={form.password}
-              autoComplete="new-password"
-              autoFocus={form.changingPassword}
-              onChange={(event) => {
-                update({ password: event.target.value });
-              }}
-            />
-          )}
+          <SecretField
+            id={ids.password}
+            label={t("connections.dialog.password")}
+            savedText={t("connections.dialog.passwordSaved")}
+            removedText={t("connections.dialog.passwordRemoved")}
+            saved={saved.password}
+            secret={form.password}
+            removable
+            buttonLabels={false}
+            onChange={(password) => {
+              update({ password });
+            }}
+          />
           <label htmlFor={ids.database} className={labelClass}>
             {t("connections.dialog.database")}
           </label>
@@ -661,7 +865,7 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
                 ? form.key.fileName
                 : form.key.kind === "clear"
                   ? t("connections.dialog.keyRemoved")
-                  : savedKey
+                  : saved.clientKey
                     ? t("connections.dialog.keySaved")
                     : t("connections.dialog.none")}
             </span>
@@ -699,7 +903,7 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
                   >
                     {t("connections.dialog.clear")}
                   </Button>
-                ) : savedKey ? (
+                ) : saved.clientKey ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -716,6 +920,176 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
             )}
           </div>
           {fieldError("clientKey")}
+        </Section>
+
+        <Section title={t("connections.dialog.sshTunnel")}>
+          <span className={labelClass}>{t("connections.dialog.sshTunnel")}</span>
+          <label className="flex items-center gap-2">
+            <input
+              id={ids.ssh}
+              type="checkbox"
+              checked={form.ssh}
+              onChange={(event) => {
+                update({ ssh: event.target.checked });
+              }}
+            />
+            <span className="text-xs text-muted-foreground">{t("connections.dialog.sshUse")}</span>
+          </label>
+          {form.ssh ? (
+            <>
+              <label htmlFor={ids.sshHost} className={labelClass}>
+                {t("connections.dialog.sshHost")}
+              </label>
+              <div className="flex min-w-0 items-center gap-2">
+                <input
+                  id={ids.sshHost}
+                  className={inputClass}
+                  value={form.sshHost}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  {...inputProps("sshHost")}
+                  onChange={(event) => {
+                    update({ sshHost: event.target.value });
+                  }}
+                />
+                <label htmlFor={ids.sshPort} className={cn(labelClass, "shrink-0")}>
+                  {t("connections.dialog.sshPort")}
+                </label>
+                <input
+                  id={ids.sshPort}
+                  className={cn(inputClass, "w-20 shrink-0")}
+                  inputMode="numeric"
+                  value={form.sshPort}
+                  autoComplete="off"
+                  {...inputProps("sshPort")}
+                  onChange={(event) => {
+                    update({ sshPort: event.target.value });
+                  }}
+                />
+              </div>
+              {fieldError("sshHost")}
+              {fieldError("sshPort")}
+              <label htmlFor={ids.sshUser} className={labelClass}>
+                {t("connections.dialog.sshUser")}
+              </label>
+              <input
+                id={ids.sshUser}
+                className={inputClass}
+                value={form.sshUser}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="off"
+                {...inputProps("sshUser")}
+                onChange={(event) => {
+                  update({ sshUser: event.target.value });
+                }}
+              />
+              {fieldError("sshUser")}
+              <label htmlFor={ids.sshAuth} className={labelClass}>
+                {t("connections.dialog.sshAuth")}
+              </label>
+              <select
+                id={ids.sshAuth}
+                className={inputClass}
+                value={form.sshAuth}
+                onChange={(event) => {
+                  update({ sshAuth: event.target.value as SshAuthSetting });
+                }}
+              >
+                <option value="password">{t("connections.dialog.sshAuths.password")}</option>
+                <option value="privateKey">{t("connections.dialog.sshAuths.privateKey")}</option>
+              </select>
+              {form.sshAuth === "password" ? (
+                <>
+                  <SecretField
+                    id={ids.sshPassword}
+                    label={t("connections.dialog.sshPassword")}
+                    savedText={t("connections.dialog.passwordSaved")}
+                    removedText={t("connections.dialog.passwordRemoved")}
+                    saved={saved.sshPassword}
+                    secret={form.sshPassword}
+                    removable={false}
+                    buttonLabels
+                    inputProps={inputProps("sshPassword")}
+                    onChange={(sshPassword) => {
+                      update({ sshPassword });
+                    }}
+                  />
+                  {fieldError("sshPassword")}
+                </>
+              ) : (
+                <>
+                  <span className={labelClass}>{t("connections.dialog.sshKey")}</span>
+                  <div
+                    role="group"
+                    aria-label={t("connections.dialog.sshKey")}
+                    aria-describedby={describedBy("sshKey")}
+                    data-field="sshKey"
+                    tabIndex={-1}
+                    className="flex min-w-0 items-center gap-2 outline-none"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      {form.sshKey.kind === "set"
+                        ? form.sshKey.fileName
+                        : saved.sshKey
+                          ? t("connections.dialog.keySaved")
+                          : t("connections.dialog.none")}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      aria-label={`${t("connections.dialog.choose")} ${t("connections.dialog.sshKey")}`}
+                      onClick={chooseSshKey}
+                    >
+                      {t("connections.dialog.choose")}
+                    </Button>
+                    {form.sshKey.kind === "set" ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={`${t("connections.dialog.clear")} ${t("connections.dialog.sshKey")}`}
+                        onClick={() => {
+                          setSshKey({ kind: "keep" });
+                        }}
+                      >
+                        {t("connections.dialog.clear")}
+                      </Button>
+                    ) : null}
+                  </div>
+                  {fieldError("sshKey")}
+                  {form.sshKey.kind === "set" && form.sshKey.encrypted === false ? (
+                    <p className="col-start-2 -mt-1 text-xs text-muted-foreground">
+                      {t("connections.dialog.sshKeyNotEncrypted")}
+                    </p>
+                  ) : (
+                    <>
+                      <SecretField
+                        id={ids.sshPassphrase}
+                        label={t("connections.dialog.sshPassphrase")}
+                        savedText={t("connections.dialog.passphraseSaved")}
+                        removedText={t("connections.dialog.passphraseRemoved")}
+                        saved={saved.sshPassphrase}
+                        secret={form.sshPassphrase}
+                        removable
+                        buttonLabels
+                        onChange={(sshPassphrase) => {
+                          update({ sshPassphrase });
+                        }}
+                      />
+                      <p className="col-start-2 -mt-1 text-xs text-muted-foreground">
+                        {form.sshKey.kind === "set" && form.sshKey.encrypted === true
+                          ? t("connections.dialog.sshKeyEncrypted")
+                          : t("connections.dialog.sshPassphraseHint")}
+                      </p>
+                    </>
+                  )}
+                </>
+              )}
+            </>
+          ) : null}
         </Section>
       </div>
 
@@ -744,8 +1118,19 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
                       cipher: test.report.tlsCipher ?? "",
                     })}
               </p>
+              {test.report.ssh === null ? null : (
+                <p className="text-xs break-all text-muted-foreground">
+                  {t("connections.dialog.throughTunnel", {
+                    server: test.report.ssh.server,
+                    keyType: test.report.ssh.keyType,
+                    fingerprint: test.report.ssh.fingerprint,
+                  })}
+                </p>
+              )}
             </div>
           </div>
+        ) : test.kind === "notTrusted" ? (
+          <p role="status">{t("connections.dialog.hostKeyNotTrusted")}</p>
         ) : test.kind === "failed" ? (
           <FailureMessage failure={test.failure} />
         ) : null}
@@ -769,9 +1154,10 @@ function ConnectionForm({ target }: { target: EditorTarget }) {
 }
 
 /**
- * The connection dialog (T2.5): name, group, color and production mark; host, port, user, password and default
- * database; the TLS mode and its files. "Test connection" connects with what is in the form. Passwords and the client
- * key go to Rust only to be stored or tested; the dialog never receives a stored one back (R6).
+ * The connection dialog (T2.5, T2.6b): name, group, color and production mark; host, port, user, password and
+ * default database; the TLS mode and its files; the SSH tunnel and its login. "Test connection" connects with what is
+ * in the form, through the tunnel if there is one. Passwords and keys go to Rust only to be stored or tested; the
+ * dialog never receives a stored one back (R6).
  */
 export function ConnectionDialog() {
   const { t } = useTranslation();

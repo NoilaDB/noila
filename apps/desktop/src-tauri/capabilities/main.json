@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs).",
+  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs, ADR-0023 for SSH tunnels).",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-set-theme",
@@ -22,7 +22,9 @@
     "allow-test-connection",
     "allow-choose-certificate-file",
     "allow-choose-client-key",
+    "allow-choose-ssh-key",
     "allow-discard-client-key",
+    "allow-trust-ssh-host-key",
     "allow-get-secret-store-status",
     "allow-create-vault",
     "allow-unlock-vault"

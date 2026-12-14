@@ -45,10 +45,11 @@ export const commands = {
 	/**  Deletes a group. Its connections stay, outside any group. */
 	deleteConnectionGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection_group", { id }, options),
 	/**
-	 *  Connects with the dialog's settings and reports the server and its TLS, or the structured error. `existing` is
-	 *  the saved connection whose kept secrets the test uses.
+	 *  Connects with the dialog's settings, through its SSH tunnel if it has one, and reports the server and its TLS, or
+	 *  the structured error, or an SSH host key for the user to decide on. `existing` is the saved connection whose kept
+	 *  secrets the test uses.
 	 */
-	testConnection: (draft: ConnectionDraft_Deserialize, existing: string | null, options?: InvokeOptions) => __TAURI_INVOKE<TestReport_Serialize>("test_connection", { draft, existing }, options),
+	testConnection: (draft: ConnectionDraft_Deserialize, existing: string | null, options?: InvokeOptions) => __TAURI_INVOKE<TestOutcome_Serialize>("test_connection", { draft, existing }, options),
 	/**
 	 *  Opens the dialog to choose a certificate file (a CA file or a client certificate). Returns its path, or `null` if
 	 *  the dialog was cancelled.
@@ -59,8 +60,18 @@ export const commands = {
 	 *  name, or `null` if the dialog was cancelled. The key itself never reaches the webview.
 	 */
 	chooseClientKey: (title: string, filterName: string, options?: InvokeOptions) => __TAURI_INVOKE<ChosenClientKey | null>("choose_client_key", { title, filterName }, options),
-	/**  Forgets a client key that was chosen but not saved, for example because the dialog was closed. */
+	/**
+	 *  Opens the dialog to choose the private key of an SSH tunnel, and reads the key. Returns its token, file name and
+	 *  whether it is encrypted, or `null` if the dialog was cancelled. The key itself never reaches the webview.
+	 */
+	chooseSshKey: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<ChosenSshKey | null>("choose_ssh_key", { title }, options),
+	/**
+	 *  Forgets a key file that was chosen but not saved, a client key or an SSH key, for example because the dialog was
+	 *  closed.
+	 */
 	discardClientKey: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_client_key", { token }, options),
+	/**  Trusts the SSH host key that a connection test returned, so that later connections accept it without asking. */
+	trustSshHostKey: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trust_ssh_host_key", { token }, options),
 	/**  Where this run keeps secrets, and whether the vault is unlocked. */
 	getSecretStoreStatus: (options?: InvokeOptions) => __TAURI_INVOKE<SecretStoreStatus>("get_secret_store_status", undefined, options),
 	/**  Creates the vault with a new master password, on a system without a credential store. */
@@ -78,14 +89,15 @@ export type ChosenClientKey = {
 	fileName: string,
 };
 
-/**  What to do with the stored client key. */
-export type ClientKeyChange = 
-/**  Keep the stored key, or none for a new connection. */
-{ kind: "keep" } | 
-/**  Store the key that `choose_client_key` read; `token` is what it returned. */
-{ kind: "set"; token: string } | 
-/**  Remove the stored key. */
-{ kind: "clear" };
+/**  An SSH private key that Rust read and keeps: its token, the name of its file, and whether it needs a passphrase. */
+export type ChosenSshKey = {
+	/**  What `create_connection`, `update_connection` and `test_connection` take as the SSH key. */
+	token: string,
+	/**  The file's name, without its folder, for the dialog to show. */
+	fileName: string,
+	/**  Whether the key is encrypted, so that the dialog asks for its passphrase. */
+	encrypted: boolean,
+};
 
 /**
  *  A command error: `{ code, message, detail?, serverCode? }`, never a bare string. `position` is added with the
@@ -126,21 +138,36 @@ export type CommandError_Serialize = {
 /**  The colors a connection can be marked with. The UI draws each one in both themes. */
 export type ConnectionColor = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
 
-/**  The connection dialog's content: settings, and what to do with each secret. */
+/**
+ *  The connection dialog's content: settings, and what to do with each secret. The SSH secrets that the settings do
+ *  not use are removed; one set for them is refused.
+ */
 export type ConnectionDraft = ConnectionDraft_Serialize | ConnectionDraft_Deserialize;
 
-/**  The connection dialog's content: settings, and what to do with each secret. */
+/**
+ *  The connection dialog's content: settings, and what to do with each secret. The SSH secrets that the settings do
+ *  not use are removed; one set for them is refused.
+ */
 export type ConnectionDraft_Deserialize = {
 	settings: ConnectionSettings_Deserialize,
 	password: PasswordChange,
-	clientKey: ClientKeyChange,
+	clientKey: KeyFileChange,
+	sshPassword: PasswordChange,
+	sshKey: KeyFileChange,
+	sshPassphrase: PasswordChange,
 };
 
-/**  The connection dialog's content: settings, and what to do with each secret. */
+/**
+ *  The connection dialog's content: settings, and what to do with each secret. The SSH secrets that the settings do
+ *  not use are removed; one set for them is refused.
+ */
 export type ConnectionDraft_Serialize = {
 	settings: ConnectionSettings_Serialize,
 	password: PasswordChange,
-	clientKey: ClientKeyChange,
+	clientKey: KeyFileChange,
+	sshPassword: PasswordChange,
+	sshKey: KeyFileChange,
+	sshPassphrase: PasswordChange,
 };
 
 /**  A group of connections. */
@@ -193,6 +220,11 @@ export type ConnectionSettings_Deserialize = {
 	tlsCaFile?: string | null,
 	/**  The client certificate's PEM file, for servers that require one. */
 	tlsClientCertFile?: string | null,
+	/**
+	 *  The SSH tunnel, or `null` to connect to the server directly. Through a tunnel, `host` and `port` are the
+	 *  database server as the SSH server sees it.
+	 */
+	ssh?: SshSettings | null,
 };
 
 /**  A connection's settings, without its secrets. Paths are as the native file dialog returned them. */
@@ -219,7 +251,38 @@ export type ConnectionSettings_Serialize = {
 	tlsCaFile: string | null,
 	/**  The client certificate's PEM file, for servers that require one. */
 	tlsClientCertFile: string | null,
+	/**
+	 *  The SSH tunnel, or `null` to connect to the server directly. Through a tunnel, `host` and `port` are the
+	 *  database server as the SSH server sees it.
+	 */
+	ssh: SshSettings | null,
 };
+
+/**  An SSH server's host key that is not in any `known_hosts` file, as the UI shows it for the user's decision. */
+export type HostKeyPrompt = {
+	/**  What `trust_ssh_host_key` takes: 32 random lowercase hexadecimal characters. */
+	token: string,
+	/**  The SSH server as `known_hosts` names it: the host, or `[host]:port` for a port other than 22. */
+	server: string,
+	/**  The key type, such as `ssh-ed25519`. */
+	keyType: string,
+	/**  The SHA-256 fingerprint as `ssh-keygen -l` shows it: `SHA256:` and Base64 without padding. */
+	fingerprint: string,
+	/**
+	 *  The key types that the files record for this server, if any. Not empty means that the server is known with
+	 *  another type of key, which can mean that it changed its keys.
+	 */
+	knownTypes: string[],
+};
+
+/**  What to do with a stored key that the user chooses as a file: the client key or the SSH private key. */
+export type KeyFileChange = 
+/**  Keep the stored key, or none for a new connection. */
+{ kind: "keep" } | 
+/**  Store the key that `choose_client_key` or `choose_ssh_key` read; `token` is what it returned. */
+{ kind: "set"; token: string } | 
+/**  Remove the stored key. */
+{ kind: "clear" };
 
 /**
  *  A secret typed in the UI, on its way to the credential store: a password or a master password. Its `Debug` output
@@ -227,13 +290,13 @@ export type ConnectionSettings_Serialize = {
  */
 export type Password = string;
 
-/**  What to do with the stored password. */
+/**  What to do with a stored secret that the user types: a password or a passphrase. */
 export type PasswordChange = 
-/**  Keep the stored password, or none for a new connection. */
+/**  Keep the stored secret, or none for a new connection. */
 { kind: "keep" } | 
-/**  Store this password. */
+/**  Store this secret. */
 { kind: "set"; value: Password } | 
-/**  Remove the stored password. */
+/**  Remove the stored secret. */
 { kind: "clear" };
 
 /**
@@ -255,6 +318,12 @@ export type SavedConnection_Deserialize = {
 	hasPassword: boolean,
 	/**  Whether a client key is stored. */
 	hasClientKey: boolean,
+	/**  Whether an SSH password is stored. */
+	hasSshPassword: boolean,
+	/**  Whether an SSH private key is stored. */
+	hasSshKey: boolean,
+	/**  Whether the SSH private key's passphrase is stored. */
+	hasSshPassphrase: boolean,
 };
 
 /**
@@ -270,6 +339,12 @@ export type SavedConnection_Serialize = {
 	hasPassword: boolean,
 	/**  Whether a client key is stored. */
 	hasClientKey: boolean,
+	/**  Whether an SSH password is stored. */
+	hasSshPassword: boolean,
+	/**  Whether an SSH private key is stored. */
+	hasSshKey: boolean,
+	/**  Whether the SSH private key's passphrase is stored. */
+	hasSshPassphrase: boolean,
 };
 
 /**  Where this run keeps secrets. */
@@ -280,6 +355,48 @@ export type SecretStoreStatus =
 { kind: "vault"; 
 /**  Whether it exists and is unlocked. */
 state: VaultState };
+
+/**  How the user logs in to the SSH server. */
+export type SshAuthSetting = 
+/**  A password. */
+"password" | 
+/**  A private key, with its passphrase if it is encrypted. */
+"privateKey";
+
+/**  The SSH tunnel of a connection: the database server is reached through this SSH server (MASTER.md §7.9). */
+export type SshSettings = {
+	/**  The SSH server's host name or IP address. */
+	host: string,
+	/**  The SSH server's TCP port. */
+	port: number,
+	/**  The user name on the SSH server. */
+	user: string,
+	/**  How the user logs in. */
+	auth: SshAuthSetting,
+};
+
+/**  What a connection test ended with, when it did not fail. */
+export type TestOutcome = TestOutcome_Serialize | TestOutcome_Deserialize;
+
+/**  What a connection test ended with, when it did not fail. */
+export type TestOutcome_Deserialize = 
+/**  Connected and signed in. */
+{ kind: "connected"; report: TestReport_Deserialize } | 
+/**
+ *  The SSH server's host key is in no `known_hosts` file. The user compares its fingerprint and trusts it with
+ *  `trust_ssh_host_key`, then tests again; nothing was sent to the server before this point.
+ */
+{ kind: "unknownHostKey"; prompt: HostKeyPrompt };
+
+/**  What a connection test ended with, when it did not fail. */
+export type TestOutcome_Serialize = 
+/**  Connected and signed in. */
+{ kind: "connected"; report: TestReport_Serialize } | 
+/**
+ *  The SSH server's host key is in no `known_hosts` file. The user compares its fingerprint and trusts it with
+ *  `trust_ssh_host_key`, then tests again; nothing was sent to the server before this point.
+ */
+{ kind: "unknownHostKey"; prompt: HostKeyPrompt };
 
 /**  What a successful connection test found. */
 export type TestReport = TestReport_Serialize | TestReport_Deserialize;
@@ -294,8 +411,10 @@ export type TestReport_Deserialize = {
 	tlsVersion?: string | null,
 	/**  The TLS cipher, or `null` when the connection is not encrypted. */
 	tlsCipher?: string | null,
-	/**  How long connecting and signing in took, in milliseconds. */
+	/**  How long connecting and signing in took, in milliseconds; through a tunnel, after the tunnel was open. */
 	elapsedMs: number,
+	/**  The SSH server and its host key, when the test went through a tunnel. */
+	ssh?: TunnelReport | null,
 };
 
 /**  What a successful connection test found. */
@@ -308,8 +427,10 @@ export type TestReport_Serialize = {
 	tlsVersion: string | null,
 	/**  The TLS cipher, or `null` when the connection is not encrypted. */
 	tlsCipher: string | null,
-	/**  How long connecting and signing in took, in milliseconds. */
+	/**  How long connecting and signing in took, in milliseconds; through a tunnel, after the tunnel was open. */
 	elapsedMs: number,
+	/**  The SSH server and its host key, when the test went through a tunnel. */
+	ssh: TunnelReport | null,
 };
 
 /**  How a connection uses TLS, as the MySQL client's `--ssl-mode` names it. */
@@ -324,6 +445,16 @@ export type TlsModeSetting =
 "verifyCa" | 
 /**  As `verifyCa`, and the certificate must name the host. */
 "verifyIdentity";
+
+/**  The SSH server and its checked host key, for the report of a test through a tunnel. */
+export type TunnelReport = {
+	/**  The SSH server as `host:port`. */
+	server: string,
+	/**  The key type, such as `ssh-ed25519`. */
+	keyType: string,
+	/**  The SHA-256 fingerprint. */
+	fingerprint: string,
+};
 
 /**  An available update, as the update dialog shows it. */
 export type UpdateInfo = UpdateInfo_Serialize | UpdateInfo_Deserialize;

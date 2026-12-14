@@ -11,7 +11,7 @@ A library that is not listed fails the release. Adding one needs a reason in its
 
 ## Windows
 
-Checked on Windows 11 with MSVC 14.51 (T1.8; T1.9 added `ws2_32.dll`, `crypt32.dll` and `bcrypt.dll` for the updater's HTTPS client, ADR-0015). All of these ship with Windows 10 and Windows 11.
+Checked on Windows 11 with MSVC 14.51 (T1.8; T1.9 added `ws2_32.dll`, `crypt32.dll` and `bcrypt.dll` for the updater's HTTPS client, ADR-0015; T2.6b added `userenv.dll` for the user's home folder, ADR-0023). All of these ship with Windows 10 and Windows 11.
 
 The Visual C++ runtime (`vcruntime`) is linked statically, so there is no `VCRUNTIME140.dll` (`build.windows.staticVCRuntime`, ADR-0006). The Universal C Runtime is linked dynamically through its `api-ms-win-crt-*` API sets; it is part of Windows 10 and later. The WebView2 loader is linked statically, so there is no `WebView2Loader.dll`; the WebView2 Runtime itself is part of Windows 11, and the installer embeds Microsoft's bootstrapper for machines without it.
 
@@ -25,6 +25,7 @@ The Visual C++ runtime (`vcruntime`) is linked statically, so there is no `VCRUN
 | `ws2_32.dll` | Windows | Network sockets (Winsock), used by tokio and socket2 for the updater's HTTPS connections |
 | `crypt32.dll` | Windows | The Windows certificate store and chain verification, used by rustls-platform-verifier to check TLS certificates |
 | `advapi32.dll` | Windows | Registry and security functions |
+| `userenv.dll` | Windows | The user's profile folder (`GetUserProfileDirectoryW`), which the Rust standard library's `std::env::home_dir` asks for when `USERPROFILE` is not set; used to find `~/.ssh` for SSH tunnels |
 | `user32.dll` | Windows | Windows, messages and input |
 | `gdi32.dll` | Windows | Drawing and icons |
 | `msimg32.dll` | Windows | GDI blending functions (`AlphaBlend`) |

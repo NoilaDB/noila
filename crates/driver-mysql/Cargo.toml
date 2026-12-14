@@ -24,7 +24,10 @@ tokio = { version = "=1.54.1", features = ["fs", "rt", "sync", "time"] }
 tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+# Connecting through a tunnel, as "Test connection" does (T2.6b).
+noila-ssh = { path = "../ssh" }
 noila-test-support = { path = "../test-support" }
+tempfile = "=3.27.0"
 tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [lints]

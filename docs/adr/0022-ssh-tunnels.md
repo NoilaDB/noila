@@ -159,12 +159,13 @@ Afterwards, no container labeled `noila-test` was left.
 
 One mutation did not fail a test, by design: with the handler accepting every key, the unknown-key test still passed. The second check before the login (Decision 3) still refused the key, and no session was opened.
 
+Verified after this ADR was accepted: CI on Linux, on the pull request of this change (NoilaDB/noila#27). In run 49229155519, `check:int (ubuntu-22.04)` passed `int_tunnel` (9 tests in 14.44 s) and `int_ssh_server` (2 tests in 2.62 s).
+
 Not verified:
-- CI on Linux: its first run is this change's pull request;
 - SSH servers other than OpenSSH 10.x, such as Dropbear, older OpenSSH releases and the OpenSSH that ships with Windows;
 - which key exchange and cipher were negotiated: the server and russh chose them, and the tests did not record them;
 - RSA signatures with SHA-1 for servers without `server-sig-algs`;
 - PuTTY keys;
 - an IPv6 SSH server;
 - a real network with latency and loss;
-- a database server behind the tunnel: the driver through a tunnel comes with T2.6b.
+- a database server behind the tunnel: the driver through a tunnel comes with T2.6b (ADR-0023).

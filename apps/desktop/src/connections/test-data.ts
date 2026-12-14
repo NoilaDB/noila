@@ -8,7 +8,12 @@ export function savedConnection(
   id: string,
   name: string,
   overrides: Partial<SavedConnection["settings"]> = {},
-  flags: { hasPassword?: boolean; hasClientKey?: boolean } = {},
+  flags: Partial<
+    Pick<
+      SavedConnection,
+      "hasPassword" | "hasClientKey" | "hasSshPassword" | "hasSshKey" | "hasSshPassphrase"
+    >
+  > = {},
 ): SavedConnection {
   return {
     id: id.padEnd(32, "0"),
@@ -24,10 +29,14 @@ export function savedConnection(
       tlsMode: "preferred",
       tlsCaFile: null,
       tlsClientCertFile: null,
+      ssh: null,
       ...overrides,
     },
     hasPassword: flags.hasPassword ?? false,
     hasClientKey: flags.hasClientKey ?? false,
+    hasSshPassword: flags.hasSshPassword ?? false,
+    hasSshKey: flags.hasSshKey ?? false,
+    hasSshPassphrase: flags.hasSshPassphrase ?? false,
   };
 }
 

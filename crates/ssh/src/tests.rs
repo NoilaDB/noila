@@ -535,6 +535,8 @@ fn private_keys_are_read_and_decrypted_with_their_passphrase() {
         key::decode(&encrypted, Some(&Secret::new("wrong horse"))).expect_err("wrong"),
         SshError::KeyPassphraseWrong
     );
+    assert_eq!(crate::private_key_is_encrypted(&plain), Ok(false));
+    assert_eq!(crate::private_key_is_encrypted(&encrypted), Ok(true));
     let decoded = key::decode(&encrypted, Some(&Secret::new("correct horse"))).expect("decrypts");
     assert!(!decoded.is_encrypted());
 }

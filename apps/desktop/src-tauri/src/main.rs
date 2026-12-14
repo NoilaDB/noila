@@ -13,6 +13,7 @@ mod redact;
 #[cfg(test)]
 mod test_support;
 mod tls;
+mod tunnel;
 mod updater;
 
 use tauri::Manager;
@@ -36,6 +37,11 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         app_data.join(credentials::VAULT_FILE_NAME),
     ));
     app.manage(files::PendingKeys::default());
+    // SSH tunnels (MASTER.md §7.9): host keys that the user trusts go to the app's own known_hosts file; the user's
+    // OpenSSH file is read, never written (ADR-0022, ADR-0023).
+    app.manage(tunnel::Tunnels::new(
+        app_data.join(tunnel::KNOWN_HOSTS_FILE_NAME),
+    ));
     Ok(())
 }
 

@@ -187,3 +187,13 @@ The harness gains a third kind of test server, `TestSshServer`, for the SSH tunn
 - `ensure_harness_ssh_endpoint` refuses an address that no running test SSH server of the process publishes, and reads the server's version line, which must end with the container's random mark (point 6 for SSH).
 
 Unlike the database images, its image is built, from `crates/test-support/docker/sshd`, on the first run on a machine. The image has the same label and the name `noila-test-sshd`, with a hash of its files as the tag. `pnpm check:int` runs the new targets `int_tunnel` (in `crates/ssh`) and `int_ssh_server` without a change to `scripts/check-int.mjs`. The leftover check covers the SSH containers through the same label. A built image stays, like the pulled database images, so that later runs start quickly.
+
+## Update in T2.6b (2026-12-14)
+
+The driver is tested through an SSH tunnel (`crates/driver-mysql/tests/int_ssh_tunnel.rs`, ADR-0023). The SSH container reaches the database container at its address on Docker's default bridge network, so no Docker network is created:
+- `TestServer::network_endpoint` is that address and the server's port 3306. Tests never connect to it directly.
+- `TestSshServer::start_forwarding_to(&[&TestServer])` lets `sshd` forward to those servers too (`PermitOpen`, through the variable `NOILA_SSH_PERMIT_OPEN`). Forwarding to every other target stays refused, so a tunnel through the test server reaches only containers of the harness.
+- `TestServer::connection_config_through(local)` is R3 for a tunnel. It refuses a host other than `127.0.0.1`, then runs the process-list check (point 6) through `local`: a connection to the tunnel's local end must show up as waiting to log in, in this database container.
+
+The entrypoint changed, so the image's tag changed, and the first `pnpm check:int` after this change builds it again.
+

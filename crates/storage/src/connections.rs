@@ -61,10 +61,33 @@ pub struct ConnectionFields {
     pub password_secret: Option<String>,
     /// The ID of the client key's secret.
     pub client_key_secret: Option<String>,
+    /// The SSH tunnel, or `None` for a direct connection (migration 3).
+    pub ssh: Option<SshFields>,
+}
+
+/// The SSH tunnel of a saved connection. None is a secret: the password, the private key and its passphrase are
+/// referenced by the IDs of the credential store or the vault.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SshFields {
+    /// The SSH server's host name or IP address.
+    pub host: String,
+    /// The SSH server's TCP port.
+    pub port: u16,
+    /// The user name on the SSH server.
+    pub user: String,
+    /// The login method: `password` or `private_key`.
+    pub auth: String,
+    /// The ID of the SSH password's secret; only with `password`.
+    pub password_secret: Option<String>,
+    /// The ID of the private key's secret; only with `private_key`.
+    pub key_secret: Option<String>,
+    /// The ID of the private key's passphrase; only with a key.
+    pub passphrase_secret: Option<String>,
 }
 
 const CONNECTION_COLUMNS: &str = "id, group_id, name, color, production, engine, host, port, user_name, \
-     database_name, tls_mode, tls_ca_file, tls_client_cert_file, password_secret, client_key_secret";
+     database_name, tls_mode, tls_ca_file, tls_client_cert_file, password_secret, client_key_secret, ssh_host, \
+     ssh_port, ssh_user_name, ssh_auth, ssh_password_secret, ssh_key_secret, ssh_passphrase_secret";
 
 fn connection_from_row(row: &Row<'_>) -> rusqlite::Result<ConnectionRecord> {
     Ok(ConnectionRecord {
@@ -84,8 +107,26 @@ fn connection_from_row(row: &Row<'_>) -> rusqlite::Result<ConnectionRecord> {
             tls_client_cert_file: row.get(12)?,
             password_secret: row.get(13)?,
             client_key_secret: row.get(14)?,
+            ssh: ssh_from_row(row)?,
         },
     })
+}
+
+/// The SSH columns, which the table's checks keep all set or all NULL.
+fn ssh_from_row(row: &Row<'_>) -> rusqlite::Result<Option<SshFields>> {
+    let host: Option<String> = row.get(15)?;
+    let Some(host) = host else {
+        return Ok(None);
+    };
+    Ok(Some(SshFields {
+        host,
+        port: row.get(16)?,
+        user: row.get(17)?,
+        auth: row.get(18)?,
+        password_secret: row.get(19)?,
+        key_secret: row.get(20)?,
+        passphrase_secret: row.get(21)?,
+    }))
 }
 
 /// The extended result code of a failed constraint, if `error` is one.
@@ -113,8 +154,37 @@ fn group_error(error: rusqlite::Error, name: &str, group_id: Option<&str>) -> Er
     }
 }
 
+/// The SSH columns as values: all `None` for a connection without a tunnel.
+struct SshParams<'a> {
+    host: Option<&'a String>,
+    port: Option<u16>,
+    user: Option<&'a String>,
+    auth: Option<&'a String>,
+    password_secret: Option<&'a String>,
+    key_secret: Option<&'a String>,
+    passphrase_secret: Option<&'a String>,
+}
+
+impl<'a> SshParams<'a> {
+    fn of(fields: &'a ConnectionFields) -> Self {
+        let ssh = fields.ssh.as_ref();
+        Self {
+            host: ssh.map(|ssh| &ssh.host),
+            port: ssh.map(|ssh| ssh.port),
+            user: ssh.map(|ssh| &ssh.user),
+            auth: ssh.map(|ssh| &ssh.auth),
+            password_secret: ssh.and_then(|ssh| ssh.password_secret.as_ref()),
+            key_secret: ssh.and_then(|ssh| ssh.key_secret.as_ref()),
+            passphrase_secret: ssh.and_then(|ssh| ssh.passphrase_secret.as_ref()),
+        }
+    }
+}
+
 /// The fields as named parameters, for the INSERT and the UPDATE.
-fn named_fields(fields: &ConnectionFields) -> Vec<(&'static str, &dyn ToSql)> {
+fn named_fields<'a>(
+    fields: &'a ConnectionFields,
+    ssh: &'a SshParams<'a>,
+) -> Vec<(&'static str, &'a dyn ToSql)> {
     vec![
         (":group_id", &fields.group_id),
         (":name", &fields.name),
@@ -130,6 +200,13 @@ fn named_fields(fields: &ConnectionFields) -> Vec<(&'static str, &dyn ToSql)> {
         (":tls_client_cert_file", &fields.tls_client_cert_file),
         (":password_secret", &fields.password_secret),
         (":client_key_secret", &fields.client_key_secret),
+        (":ssh_host", &ssh.host),
+        (":ssh_port", &ssh.port),
+        (":ssh_user_name", &ssh.user),
+        (":ssh_auth", &ssh.auth),
+        (":ssh_password_secret", &ssh.password_secret),
+        (":ssh_key_secret", &ssh.key_secret),
+        (":ssh_passphrase_secret", &ssh.passphrase_secret),
     ]
 }
 
@@ -243,12 +320,15 @@ impl Storage {
             .lock()
             .query_row(
                 "INSERT INTO connections (group_id, name, color, production, engine, host, port, user_name, \
-                 database_name, tls_mode, tls_ca_file, tls_client_cert_file, password_secret, client_key_secret) \
+                 database_name, tls_mode, tls_ca_file, tls_client_cert_file, password_secret, client_key_secret, \
+                 ssh_host, ssh_port, ssh_user_name, ssh_auth, ssh_password_secret, ssh_key_secret, \
+                 ssh_passphrase_secret) \
                  VALUES (:group_id, :name, :color, :production, :engine, :host, :port, :user_name, \
                  :database_name, :tls_mode, :tls_ca_file, :tls_client_cert_file, :password_secret, \
-                 :client_key_secret) \
+                 :client_key_secret, :ssh_host, :ssh_port, :ssh_user_name, :ssh_auth, :ssh_password_secret, \
+                 :ssh_key_secret, :ssh_passphrase_secret) \
                  RETURNING id",
-                named_fields(fields).as_slice(),
+                named_fields(fields, &SshParams::of(fields)).as_slice(),
                 |row| row.get(0),
             )
             .map_err(|error| group_error(error, &fields.name, fields.group_id.as_deref()))?;
@@ -269,7 +349,8 @@ impl Storage {
         id: &str,
         fields: &ConnectionFields,
     ) -> Result<ConnectionRecord> {
-        let mut values = named_fields(fields);
+        let ssh = SshParams::of(fields);
+        let mut values = named_fields(fields, &ssh);
         values.push((":id", &id));
         let changed = self
             .lock()
@@ -278,7 +359,10 @@ impl Storage {
                  production = :production, engine = :engine, host = :host, port = :port, \
                  user_name = :user_name, database_name = :database_name, tls_mode = :tls_mode, \
                  tls_ca_file = :tls_ca_file, tls_client_cert_file = :tls_client_cert_file, \
-                 password_secret = :password_secret, client_key_secret = :client_key_secret \
+                 password_secret = :password_secret, client_key_secret = :client_key_secret, \
+                 ssh_host = :ssh_host, ssh_port = :ssh_port, ssh_user_name = :ssh_user_name, \
+                 ssh_auth = :ssh_auth, ssh_password_secret = :ssh_password_secret, \
+                 ssh_key_secret = :ssh_key_secret, ssh_passphrase_secret = :ssh_passphrase_secret \
                  WHERE id = :id",
                 values.as_slice(),
             )

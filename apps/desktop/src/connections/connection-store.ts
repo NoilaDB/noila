@@ -33,10 +33,16 @@ export interface ConnectionsState {
   pendingDelete: DeleteTarget | null;
   /** A failed action from the list itself, such as a clone; shown under the list until dismissed. */
   actionFailure: Failure | null;
-  /** The token of a client key chosen in the open dialog and not saved yet: Rust keeps the key until it is used or
-   * discarded. The token is random and not secret. */
-  pendingKeyToken: string | null;
+  /** The tokens of the key files chosen in the open dialog and not saved yet, the client key and the SSH key: Rust
+   * keeps each key until it is used or discarded. The tokens are random and not secret. */
+  pendingKeyTokens: PendingKeyTokens;
 }
+
+export type KeySlot = "clientKey" | "sshKey";
+
+export type PendingKeyTokens = Record<KeySlot, string | null>;
+
+export const NO_PENDING_KEYS: PendingKeyTokens = { clientKey: null, sshKey: null };
 
 export const INITIAL_CONNECTIONS_STATE: ConnectionsState = {
   status: { kind: "loading" },
@@ -48,7 +54,7 @@ export const INITIAL_CONNECTIONS_STATE: ConnectionsState = {
   groupEditor: null,
   pendingDelete: null,
   actionFailure: null,
-  pendingKeyToken: null,
+  pendingKeyTokens: NO_PENDING_KEYS,
 };
 
 export const useConnectionsStore = create<ConnectionsState>()(() => INITIAL_CONNECTIONS_STATE);

@@ -17,6 +17,8 @@ noila-core = { path = "../../../crates/core" }
 noila-driver-mysql = { path = "../../../crates/driver-mysql" }
 # Passwords and client keys: the credential store, or the vault where there is none (MASTER.md §7.8, ADR-0020).
 noila-secrets = { path = "../../../crates/secrets" }
+# SSH tunnels for "Test connection" (T2.6b, ADR-0023); the session manager uses them from T2.9.
+noila-ssh = { path = "../../../crates/ssh" }
 noila-storage = { path = "../../../crates/storage" }
 # Default features without `dbus`: it links the system libdbus on Linux, which deny.toml bans (ADR-0009).
 tauri = { version = "=2.13.0", default-features = false, features = [
