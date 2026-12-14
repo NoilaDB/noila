@@ -250,7 +250,8 @@ export async function webdriverSetup(io) {
     results.push({ name: "Microsoft Edge WebDriver", ok: await setUpEdgeDriver(io) });
   } else if (platform === "linux") {
     log("\n=== WebKitWebDriver ===");
-    const found = run("WebKitWebDriver", ["--version"], { capture: true }).status === 0;
+    // WebKitWebDriver has no --version: 2.50.4, Ubuntu 22.04's, prints its usage and exits with 1. --help exits with 0.
+    const found = run("WebKitWebDriver", ["--help"], { capture: true }).status === 0;
     log(
       found
         ? "WebKitWebDriver is installed."

@@ -135,13 +135,13 @@ describe("webdriverSetup", () => {
 
   it("checks for WebKitWebDriver on Linux and says which package has it", async () => {
     const found = await setup(
-      { [INSTALL]: { status: 0 }, "WebKitWebDriver --version": { status: 0 } },
+      { [INSTALL]: { status: 0 }, "WebKitWebDriver --help": { status: 0 } },
       { platform: "linux" },
     ).run();
     expect(found.ok).toBe(true);
 
     const missing = await setup(
-      { [INSTALL]: { status: 1 }, "WebKitWebDriver --version": { status: null } },
+      { [INSTALL]: { status: 1 }, "WebKitWebDriver --help": { status: null } },
       { platform: "linux" },
     ).run();
     expect(missing.ok).toBe(false);

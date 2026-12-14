@@ -96,7 +96,7 @@ The maintainer answered three questions before work started (2026-12-14):
      - it extracts `msedgedriver.exe` with Windows' own `tar.exe`, and accepts it only if `Get-AuthenticodeSignature` says Valid and the signer's organization is Microsoft Corporation;
      - only then does it run the file, to check that `--version` matches, and it copies it to `target/webdriver/msedgedriver.exe`;
      - a driver that already has the runtime's version is kept;
-   - on Linux, it checks that `WebKitWebDriver` is on PATH, and names the `webkit2gtk-driver` package if not;
+   - on Linux, it checks that `WebKitWebDriver` is on PATH, and names the `webkit2gtk-driver` package if not. It runs `WebKitWebDriver --help`, because the driver has no `--version`: version 2.50.4, Ubuntu 22.04's, prints its usage and exits with 1. The first CI run of this pull request failed there; the flags were then checked in an Ubuntu 22.04 container labeled `noila-test`;
    - on macOS, it says that there is no driver, and fails.
 6. **The smoke build (option 4b).** `pnpm check:int` has a new step, "smoke app":
    - It checks that the tools are there. On Windows it also checks that Edge WebDriver still has the WebView2 Runtime's version, because the runtime updates itself.
