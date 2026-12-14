@@ -63,8 +63,14 @@ impl SshConfig {
         endpoint_text(&self.server)
     }
 
-    /// Checks the settings, the secrets that the login method needs, and the forwarding target.
-    pub(crate) fn validate(&self, secrets: &SshSecrets, target: &Endpoint) -> Result<(), SshError> {
+    /// Checks the settings without the secrets: a host that a `known_hosts` line can hold, a port, a user without
+    /// control characters, a timeout, and keepalives on. [`Tunnel::open`](crate::Tunnel::open) checks the same, so
+    /// an app can refuse settings when they are saved instead of when they are used.
+    ///
+    /// # Errors
+    ///
+    /// [`SshError::InvalidConfig`] with the first problem found.
+    pub fn check(&self) -> Result<(), SshError> {
         check_host("SSH server host", &self.server.host)?;
         if self.server.port == 0 {
             return Err(invalid("the SSH server port must be from 1 to 65535"));
@@ -81,6 +87,12 @@ impl SshConfig {
         if self.keepalive_interval.is_zero() || self.keepalive_max == 0 {
             return Err(invalid("keepalives cannot be turned off"));
         }
+        Ok(())
+    }
+
+    /// Checks the settings, the secrets that the login method needs, and the forwarding target.
+    pub(crate) fn validate(&self, secrets: &SshSecrets, target: &Endpoint) -> Result<(), SshError> {
+        self.check()?;
         match self.auth {
             AuthMethod::Password if secrets.password.is_none() => {
                 return Err(invalid("the SSH password is missing"));

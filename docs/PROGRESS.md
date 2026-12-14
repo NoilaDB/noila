@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.6a SSH tunnels: the crate**, started by the maintainer on 2026-12-14 ("T2.6 ni boshla"), on branch `feat/T2.6a-ssh-tunnels`: `crates/ssh` with password and key logins, `known_hosts` checks, the local forwarder, and the integration tests against an SSH container that the acceptance criterion asks for; the design is in ADR-0022. The maintainer split T2.6 into T2.6a and T2.6b.
-- Status: implemented and verified locally (entry "T2.6a" under Done); pull request and merge follow.
-- Next action: after T2.6a is merged, **T2.6b SSH in the app**: the SSH section of the connection dialog, the private key in the credential store, the fingerprint prompt, and "Test connection" through the tunnel (ADR-0022, "Consequences").
+- Current task: **T2.6b SSH in the app**, started by the maintainer on 2026-12-14 ("Ha, boshla"), on branch `feat/T2.6b-ssh-in-app`: the SSH section of the connection dialog, the SSH secrets in the credential store, the host key prompt, and "Test connection" through the tunnel; the design is in ADR-0023.
+- Status: implemented and verified locally (entry "T2.6b" under Done); pull request and merge follow.
+- Next action: after T2.6b is merged, **T2.7 Metadata**: list databases and objects, describe tables, get DDL, with integration tests on every server version (MASTER.md §13).
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +58,100 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.6b — SSH tunnels in the app — 2026-12-14
+- Branch `feat/T2.6b-ssh-in-app`, started by the maintainer on 2026-12-14 ("Ha, boshla"), from `main` at `f7ddb4f`.
+- Scope: the second half of T2.6 in the maintainer's split ("T2.6a + T2.6b (Recommended)", ADR-0022). Host keys are checked against the app's own `known_hosts` and, read-only, the user's `~/.ssh/known_hosts` ("Ikkalasi (Recommended)").
+- The agent's choices are in ADR-0023:
+  - the tunnel in seven columns of `connections`, with `CHECK` constraints written with `IS`;
+  - the five secrets handled as slots: one not used is removed on save, and a new one for an unused slot is refused;
+  - the key file read by Rust (`choose_ssh_key`);
+  - the passphrase stored, and optional;
+  - `test_connection` returning `connected` or `unknownHostKey` with a token, and `trust_ssh_host_key(token)`;
+  - a global host key dialog;
+  - the integration test in the driver crate, the database reached on Docker's bridge network.
+- What was built:
+  - `crates/storage`: migration 3 (`0003_ssh.sql`), its snapshot `schema/v0003.sql`, and `SshFields`;
+  - `crates/ssh`: `SshConfig::check()` and `private_key_is_encrypted`;
+  - the app crate:
+    - SSH settings and the five secret slots in `connections.rs`;
+    - `run_test_input`, the test through the tunnel;
+    - `tunnel.rs` (`Tunnels`, `HostKeyPrompt`, `TunnelReport`, `trust_ssh_host_key`);
+    - `choose_ssh_key` in `files.rs`;
+    - the two commands' permissions (23 commands now);
+  - the UI:
+    - the "SSH tunnel" section, with a `SecretField` shared by the three typed secrets;
+    - `HostKeyDialog` and `host-key-store.ts`;
+    - a pending token for each of the two key files;
+    - English messages for every SSH error code;
+  - `crates/test-support`: `TestServer::network_endpoint`, `TestServer::connection_config_through` (the R3 proof through a tunnel), `TestSshServer::start_forwarding_to`, and `NOILA_SSH_PERMIT_OPEN` in the image's entrypoint.
+- Evidence:
+  - **through the tunnel:** `crates/driver-mysql/tests/int_ssh_tunnel.rs`, 2 tests (MySQL 8.4 and MariaDB 11.8), passed in 10.55 s:
+    - a password login, with verify-identity TLS that checks the database server's own name, and fails for the tunnel's address `127.0.0.1`;
+    - an encrypted Ed25519 key login;
+    - a target that the SSH server does not forward to, reported by `forward_error()` as `ForwardingFailed`;
+    - the R3 proof refusing the bridge address and the SSH server's port;
+  - **secrets never in the database:** `ssh_secrets_never_appear_in_the_app_database` creates connections with an SSH password and with a key and passphrase, clones one, and tests it. Then it reads the database file: none of the three secrets, nor any 12-byte piece of them, is in it;
+  - **the rules:** unit tests for:
+    - the secret a login needs;
+    - secrets refused for an unused slot;
+    - secrets removed when the login changes or the tunnel is turned off, and on delete;
+    - an expired key token;
+    - each SSH setting check;
+    - what a test through a tunnel gets;
+    - the JSON the webview receives;
+  - **host keys:** `tunnel/tests.rs`:
+    - trusting writes only the app's file, and a token is used once;
+    - only a presented key can be trusted;
+    - a changed key is not written even with a token;
+    - the oldest prompt is dropped first;
+    - the outcome's JSON;
+  - **storage:** a half-set tunnel is refused by the table, through raw SQL. The first version, written with `=`, accepted a secret without a tunnel, because a `CHECK` passes `NULL`; it now uses `IS`;
+  - **UI:** 13 new component tests in `ConnectionDialog.test.tsx`: saving each login; the missing fields; the key token and the passphrase; an unencrypted key clearing a saved passphrase; saved SSH passwords; the tunnel turned off; unused keys discarded; the host key prompt trusted, declined, failing, and with other key types; the changed-key warning.
+- Mutation checks, each reverted, each failing its tests:
+  - Rust (8):
+    1. unused SSH secrets kept;
+    2. a secret for an unused slot accepted;
+    3. a password login without its password;
+    4. delete keeping SSH secrets;
+    5. a clone sharing SSH secret IDs;
+    6. `trust` taking any waiting key;
+    7. the SSH crate's host check skipped;
+    8. the test ignoring a typed passphrase;
+  - UI (5):
+    9. an unused key not discarded;
+    10. no second test after trusting;
+    11. a saved passphrase kept with an unencrypted key;
+    12. trusting without asking Rust;
+    13. an SSH password sent with a key login. This one passed at first, so the key test now types a password before switching to the key;
+  - harness (2), against the containers: forwarding to the database not allowed; the R3 proof skipped.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test:
+  - `noila` 84 passed and 1 ignored;
+  - `noila-core` 11;
+  - `noila-driver-mysql` 13 passed and 6 ignored;
+  - `noila-secrets` 29 passed and 5 ignored;
+  - `noila-ssh` 20 passed and 9 ignored;
+  - `noila-storage` 43;
+  - `noila-test-support` 10 passed and 7 ignored;
+  - Vitest: 24 files, 262 tests.
+- `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers. `int_connect` 4 passed in 17.3 s, `int_ssh_tunnel` 2 in 10.6 s, `int_os_store` 5 in 4.4 s, `int_tunnel` 9 in 18.2 s, `int_harness` 5 in 12.8 s, `int_ssh_server` 2 in 3.0 s.
+- Release binary: `pnpm tauri build --no-bundle` built `target/release/noila.exe` (24.4 MB), which now contains `russh`. `node scripts/runtime-deps.mjs` first failed on a new import, `USERENV.dll`, which `std::env::home_dir` uses. That DLL is part of Windows, so `docs/runtime-deps.md` gains its row, and the gate passes. Linux and macOS are checked by the release dry runs in CI.
+- Not verified:
+  - the dialog, the key file dialog and the host key prompt in the running app: started from the agent's elevated shell, the app cannot be clicked, and a build started through File Explorer would move the maintainer's app database to schema 3 (KI-9, KI-27);
+  - `run_test_input` against a server: its steps run in `int_ssh_tunnel`, and its parts are unit-tested;
+  - CI on Linux: this pull request is its first run.
+- Known issues: KI-29 added; KI-27 and KI-28 updated. CHANGELOG: SSH tunnels under Added.
+- Decisions: ADR-0023 is new. ADR-0018 gets a T2.6b update, and ADR-0022 the Linux CI result of T2.6a. `docs/ARCHITECTURE.md` gets the app crate's `tunnel.rs` and ADR-0023. `docs/runtime-deps.md` gets `userenv.dll`.
+- Also recorded here: the merge of #27 (T2.6a), in the T2.6a entry.
+- Files:
+  - root: `Cargo.lock`, `CHANGELOG.md`, `CLAUDE.md` (the `pnpm check:int` row: the tunnel test, and about 70 s instead of 35 s), `KNOWN_ISSUES.md`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/files.rs`, `src/ipc.rs`, `src/main.rs`, `src/tunnel.rs` (new), `src/tunnel/tests.rs` (new);
+  - `apps/desktop/src/`: `App.tsx`, `test-setup.ts`, `i18n/en.ts`, `ipc/bindings.ts`, `connections/ConnectionDialog.tsx`, `connections/ConnectionDialog.test.tsx`, `connections/connection-actions.ts`, `connections/connection-store.ts`, `connections/test-data.ts`, `connections/HostKeyDialog.tsx` (new), `connections/host-key-store.ts` (new);
+  - `crates/ssh/src/`: `config.rs`, `key.rs`, `lib.rs`, `tests.rs`;
+  - `crates/storage/`: `migrations/0003_ssh.sql` (new), `schema/v0003.sql` (new), `src/connections.rs`, `src/connections/tests.rs`, `src/lib.rs`, `src/migrations.rs`, `src/tests.rs`;
+  - `crates/driver-mysql/`: `Cargo.toml`, `tests/int_ssh_tunnel.rs` (new);
+  - `crates/test-support/`: `docker/sshd/entrypoint.sh`, `src/server.rs`, `src/ssh.rs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0018-test-harness.md`, `docs/adr/0022-ssh-tunnels.md`, `docs/adr/0023-ssh-in-the-app.md` (new), `docs/runtime-deps.md`, this file.
+
 ### T2.6a — SSH tunnels: the crate — 2026-12-14
 - Branch `feat/T2.6a-ssh-tunnels`, started by the maintainer on 2026-12-14 ("T2.6 ni boshla"), from `main` at `a0433c9`.
 - Maintainer decisions, in a question dialog on 2026-12-14 (ADR-0022):
@@ -94,10 +188,11 @@
 - `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 69 passed and 1 ignored, `noila-core` 11, `noila-driver-mysql` 13 passed and 4 ignored, `noila-secrets` 29 passed and 5 ignored, `noila-ssh` 20 passed and 9 ignored, `noila-storage` 41, `noila-test-support` 10 passed and 7 ignored; Vitest 24 files, 249 tests. `cargo deny` warns about duplicate versions, as before; the only new one is `nix` 0.31.4, next to 0.32.0.
 - `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers: `int_connect` 4 passed in 19.7 s, `int_os_store` 5 in 4.4 s, `int_tunnel` 9 in 21.5 s, `int_harness` 5 in 15.8 s, `int_ssh_server` 2 in 4.7 s. The image `noila-test-sshd` stays, like the pulled database images (ADR-0018).
 - Release binary: unchanged, because the app does not depend on `noila-ssh` yet (`cargo tree -p noila -i russh` finds nothing); `node scripts/runtime-deps.mjs` is for T2.6b. `cargo deny` passes with the 60 new packages, and no existing version changed.
-- Not verified: CI on Linux (this pull request is its first run), SSH servers other than OpenSSH 10.x, and a database server behind the tunnel, which comes with T2.6b (ADR-0022, KI-28).
+- Not verified: SSH servers other than OpenSSH 10.x, and a database server behind the tunnel, which came with T2.6b (ADR-0022, KI-28). CI on Linux was verified on the pull request (see "Merged").
 - Known issues: KI-28 added. CHANGELOG: nothing user-visible yet, so the commit carries `Changelog: skip`; T2.6b adds the entry.
 - Decisions: ADR-0022 is new. ADR-0001 gains the pinned versions, ADR-0002 and ADR-0018 update sections. `docs/ARCHITECTURE.md` gets the ssh row and ADR-0022. `CLAUDE.md`'s `pnpm check:int` row mentions the SSH container.
 - Also recorded here: the merge of #26 (T2.5), in the T2.5 entry.
+- Merged: pull request #27, head `3bba828`. All 7 checks passed: the 4 required ones, and the Windows, Linux and macOS release dry runs. Run 49229155519, `check:int (ubuntu-22.04)`, was the first Linux run of the SSH tests: `int_tunnel` 9 passed in 14.44 s, `int_ssh_server` 2 in 2.62 s. Squash-merged by the agent at the maintainer's "Ha, birlashtir" on 2026-12-14 at 09:24 UTC, as `f7ddb4f`. GitHub shows the merge as by Erkinbek, because `gh` uses the maintainer's token. The branch was deleted on GitHub and locally. Recorded in T2.6b's change.
 - Files:
   - root: `Cargo.toml`, `Cargo.lock`, `CLAUDE.md`, `KNOWN_ISSUES.md`;
   - `crates/ssh/` (new): `Cargo.toml`, `src/lib.rs`, `src/config.rs`, `src/error.rs`, `src/key.rs`, `src/known_hosts.rs`, `src/tunnel.rs`, `src/tests.rs`, `tests/int_tunnel.rs`;

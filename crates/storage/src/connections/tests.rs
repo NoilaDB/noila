@@ -2,7 +2,9 @@
 
 use tempfile::TempDir;
 
-use crate::{ConnectionFields, ConnectionRecord, DATABASE_FILE_NAME, Error, GroupRecord, Storage};
+use crate::{
+    ConnectionFields, ConnectionRecord, DATABASE_FILE_NAME, Error, GroupRecord, SshFields, Storage,
+};
 
 /// A change that makes a value invalid.
 type Change = Box<dyn Fn(&mut ConnectionFields)>;
@@ -29,7 +31,29 @@ fn fields(name: &str) -> ConnectionFields {
         tls_client_cert_file: None,
         password_secret: None,
         client_key_secret: None,
+        ssh: None,
     }
+}
+
+fn ssh_with_password() -> SshFields {
+    SshFields {
+        host: "bastion.example.test".to_owned(),
+        port: 22,
+        user: "ops".to_owned(),
+        auth: "password".to_owned(),
+        password_secret: Some("0123456789abcdef0123456789abcdef".to_owned()),
+        key_secret: None,
+        passphrase_secret: None,
+    }
+}
+
+/// A change to the tunnel of a connection that has one.
+fn ssh_change(change: impl Fn(&mut SshFields) + 'static) -> Change {
+    Box::new(move |fields| {
+        let mut ssh = ssh_with_password();
+        change(&mut ssh);
+        fields.ssh = Some(ssh);
+    })
 }
 
 fn is_row_id(id: &str) -> bool {
@@ -121,6 +145,15 @@ fn a_connection_keeps_every_field() {
         tls_client_cert_file: Some("/home/me/client.pem".to_owned()),
         password_secret: Some("0123456789abcdef0123456789abcdef".to_owned()),
         client_key_secret: Some("abcdefabcdefabcdefabcdefabcdefab".to_owned()),
+        ssh: Some(SshFields {
+            host: "bastion.example.test".to_owned(),
+            port: 2222,
+            user: "ops".to_owned(),
+            auth: "private_key".to_owned(),
+            password_secret: None,
+            key_secret: Some("1111111111111111aaaaaaaaaaaaaaaa".to_owned()),
+            passphrase_secret: Some("2222222222222222bbbbbbbbbbbbbbbb".to_owned()),
+        }),
     };
 
     let saved = storage.create_connection(&all).unwrap();
@@ -129,6 +162,49 @@ fn a_connection_keeps_every_field() {
     assert_eq!(saved.fields, all);
     assert_eq!(storage.connection(&saved.id).unwrap(), Some(saved.clone()));
     assert_eq!(storage.connections().unwrap(), vec![saved]);
+}
+
+#[test]
+fn a_tunnel_is_added_changed_and_removed() {
+    let (_dir, storage) = open();
+    let direct = storage.create_connection(&fields("Orders")).unwrap();
+    assert_eq!(direct.fields.ssh, None);
+
+    let with_password = ConnectionFields {
+        ssh: Some(ssh_with_password()),
+        ..fields("Orders")
+    };
+    storage
+        .update_connection(&direct.id, &with_password)
+        .unwrap();
+    assert_eq!(
+        storage.connection(&direct.id).unwrap().unwrap().fields,
+        with_password
+    );
+
+    let with_key = ConnectionFields {
+        ssh: Some(SshFields {
+            auth: "private_key".to_owned(),
+            password_secret: None,
+            key_secret: Some("1111111111111111aaaaaaaaaaaaaaaa".to_owned()),
+            passphrase_secret: None,
+            ..ssh_with_password()
+        }),
+        ..fields("Orders")
+    };
+    storage.update_connection(&direct.id, &with_key).unwrap();
+    assert_eq!(
+        storage.connection(&direct.id).unwrap().unwrap().fields,
+        with_key
+    );
+
+    storage
+        .update_connection(&direct.id, &fields("Orders"))
+        .unwrap();
+    assert_eq!(
+        storage.connection(&direct.id).unwrap().unwrap().fields.ssh,
+        None
+    );
 }
 
 #[test]
@@ -270,6 +346,39 @@ fn the_table_refuses_values_outside_its_constraints() {
             "a client key that is not a secret ID",
             Box::new(|f| f.client_key_secret = Some("-----BEGIN PRIVATE KEY-----".to_owned())),
         ),
+        (
+            "an empty SSH host",
+            ssh_change(|ssh| ssh.host = String::new()),
+        ),
+        ("SSH port 0", ssh_change(|ssh| ssh.port = 0)),
+        (
+            "an empty SSH user",
+            ssh_change(|ssh| ssh.user = String::new()),
+        ),
+        (
+            "an unknown SSH login method",
+            ssh_change(|ssh| ssh.auth = "keyboard_interactive".to_owned()),
+        ),
+        (
+            "an SSH password that is not a secret ID",
+            ssh_change(|ssh| ssh.password_secret = Some("hunter2".to_owned())),
+        ),
+        (
+            "an SSH key with the password method",
+            ssh_change(|ssh| ssh.key_secret = Some("1111111111111111aaaaaaaaaaaaaaaa".to_owned())),
+        ),
+        (
+            "an SSH password with the key method",
+            ssh_change(|ssh| ssh.auth = "private_key".to_owned()),
+        ),
+        (
+            "a passphrase without a key",
+            ssh_change(|ssh| {
+                ssh.auth = "private_key".to_owned();
+                ssh.password_secret = None;
+                ssh.passphrase_secret = Some("2222222222222222bbbbbbbbbbbbbbbb".to_owned());
+            }),
+        ),
     ];
     for (case, change) in cases {
         let mut refused = fields("Orders");
@@ -287,4 +396,36 @@ fn the_table_refuses_values_outside_its_constraints() {
         );
     }
     assert_eq!(storage.groups().unwrap(), Vec::<GroupRecord>::new());
+}
+
+#[test]
+fn a_half_set_tunnel_is_refused_by_the_table() {
+    let (_dir, storage) = open();
+    let saved = storage.create_connection(&fields("Orders")).unwrap();
+    // Through SQL, past the struct that keeps the four settings together.
+    for (case, assignment) in [
+        ("a host alone", "ssh_host = 'bastion.example.test'"),
+        (
+            "no login method",
+            "ssh_host = 'bastion.example.test', ssh_port = 22, ssh_user_name = 'ops'",
+        ),
+        (
+            "a method without a host",
+            "ssh_port = 22, ssh_user_name = 'ops', ssh_auth = 'password'",
+        ),
+        (
+            "a secret without a tunnel",
+            "ssh_password_secret = '0123456789abcdef0123456789abcdef'",
+        ),
+    ] {
+        let result = storage.lock().execute(
+            &format!("UPDATE connections SET {assignment} WHERE id = ?1"),
+            [&saved.id],
+        );
+        assert!(result.is_err(), "{case} should be refused");
+    }
+    assert_eq!(
+        storage.connection(&saved.id).unwrap().unwrap().fields.ssh,
+        None
+    );
 }

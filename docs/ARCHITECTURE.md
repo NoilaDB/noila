@@ -47,7 +47,7 @@ The repository layout is MASTER.md §6.
 | Component | Responsibility | Key libraries (stack: ADR-0001; licenses: ADR-0002) |
 |---|---|---|
 | `apps/desktop/src` | React UI: sidebar with connections and object tree, tabbed workspace, AI panel, status bar (MASTER.md §4.1). Since T2.5: the connection list, the connection, group and delete dialogs, and the master-password prompt (ADR-0021) | React, TypeScript, Tailwind, shadcn/ui, Lucide, Zustand, TanStack Query, i18next, CodeMirror 6, data grid (ADR-0005) |
-| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. Since T2.5: the connection commands and "Test connection" (`connections.rs`), the choice between the credential store and the vault (`credentials.rs`), and the native file dialogs, used only from Rust (`files.rs`, ADR-0021) | Tauri 2 and its plugins, tauri-specta (ADR-0007), tauri-plugin-dialog (ADR-0021) |
+| `apps/desktop/src-tauri` | Tauri app crate: commands, the session manager (§7.2), exporting IPC types, updater wiring, logging setup, capabilities. It contains no engine-specific SQL. Since T2.5: the connection commands and "Test connection" (`connections.rs`), the choice between the credential store and the vault (`credentials.rs`), and the native file dialogs, used only from Rust (`files.rs`, ADR-0021). Since T2.6b: "Test connection" through an SSH tunnel, the app's `known_hosts` file and the host keys that wait for the user's decision (`tunnel.rs`, ADR-0023) | Tauri 2 and its plugins, tauri-specta (ADR-0007), tauri-plugin-dialog (ADR-0021) |
 | `crates/core` | Domain types (`ConnectionConfig`, `ServerInfo`, `DbValue`, `DbError`); the `DbDriver`, `DbSession` and `SqlDialect` traits (§7.1) | async-trait, thiserror |
 | `crates/driver-mysql` | MySQL and MariaDB: connect, TLS modes, metadata, streaming execution, cancel, timeouts; behavior is chosen from `ServerInfo` flavor and version. Since T2.3: connecting, `utf8mb4`, `server_info` and the five TLS modes (ADR-0019) | `mysql_async` at an upstream commit (ADR-0004, ADR-0019), rustls, `rustls-native-certs` |
 | `crates/driver-postgres` | PostgreSQL (v0.7) | `tokio-postgres`, `deadpool-postgres`, rustls |
@@ -238,5 +238,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0020](adr/0020-secrets.md) | Secrets: the credential store, split long secrets, and the encrypted vault | accepted |
 | [0021](adr/0021-connection-manager.md) | Connection manager: storage, secret order, the vault prompt, file dialogs | accepted |
 | [0022](adr/0022-ssh-tunnels.md) | SSH tunnels: the `ssh` crate, `known_hosts` checks and the test server | accepted |
+| [0023](adr/0023-ssh-in-the-app.md) | SSH tunnels in the app: settings, secrets, the host key prompt and "Test connection" | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

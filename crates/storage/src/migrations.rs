@@ -30,10 +30,15 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         name: "connections",
         sql: include_str!("../migrations/0002_connections.sql"),
     },
+    Migration {
+        version: 3,
+        name: "ssh",
+        sql: include_str!("../migrations/0003_ssh.sql"),
+    },
 ];
 
 /// The schema version this build of Noila writes: the version of the last migration.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 pub(crate) fn schema_version(connection: &Connection) -> Result<u32> {
     let found: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;

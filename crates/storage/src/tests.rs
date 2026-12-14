@@ -17,13 +17,14 @@ use tempfile::TempDir;
 use crate::migrations::{MIGRATIONS, Migration, migrate};
 use crate::{
     APPLICATION_ID, ConnectionFields, ConnectionRecord, DATABASE_FILE_NAME, Error, GroupRecord,
-    SCHEMA_VERSION, Storage,
+    SCHEMA_VERSION, SshFields, Storage,
 };
 
 /// The schema after each version: index 0 holds version 1. Never edit a committed snapshot.
 const SCHEMA_SNAPSHOTS: &[&str] = &[
     include_str!("../schema/v0001.sql"),
     include_str!("../schema/v0002.sql"),
+    include_str!("../schema/v0003.sql"),
 ];
 
 fn temp_db() -> (TempDir, PathBuf) {
@@ -90,6 +91,21 @@ fn seed(connection: &Connection, version: u32) {
                 )
                 .unwrap();
         }
+        3 => {
+            connection
+                .execute(
+                    "INSERT INTO connections (id, group_id, name, color, production, engine, host, port, user_name,
+                         database_name, tls_mode, tls_ca_file, tls_client_cert_file, password_secret,
+                         client_key_secret, ssh_host, ssh_port, ssh_user_name, ssh_auth, ssh_password_secret,
+                         ssh_key_secret, ssh_passphrase_secret)
+                     VALUES ('0011223344556677889900aabbccddee', NULL, 'Tunnel — Samarqand 🙂', NULL, 0, 'mysql',
+                         '10.0.0.5', 3306, 'report', NULL, 'required', NULL, NULL, NULL, NULL,
+                         'bastion.example.test', 2222, 'ops', 'private_key', NULL,
+                         'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccc')",
+                    [],
+                )
+                .unwrap();
+        }
         _ => panic!("no sample rows for version {version}: add them with the migration"),
     }
 }
@@ -122,28 +138,57 @@ fn check_seeded(storage: &Storage, version: u32) {
                 name: "Staging".to_owned(),
             }]
         );
-        assert_eq!(
-            storage.connections().unwrap(),
-            vec![ConnectionRecord {
-                id: "fedcba9876543210fedcba9876543210".to_owned(),
+        let mut expected = vec![ConnectionRecord {
+            id: "fedcba9876543210fedcba9876543210".to_owned(),
+            fields: ConnectionFields {
+                group_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
+                name: "Buxoro — склад 🙂".to_owned(),
+                color: Some("teal".to_owned()),
+                production: true,
+                engine: "mysql".to_owned(),
+                host: "db.example.test".to_owned(),
+                port: 3307,
+                user: "app".to_owned(),
+                database: Some("shop".to_owned()),
+                tls_mode: "verify_identity".to_owned(),
+                tls_ca_file: Some("/etc/ssl/ca.pem".to_owned()),
+                tls_client_cert_file: None,
+                password_secret: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned()),
+                client_key_secret: None,
+                ssh: None,
+            },
+        }];
+        if version >= 3 {
+            expected.push(ConnectionRecord {
+                id: "0011223344556677889900aabbccddee".to_owned(),
                 fields: ConnectionFields {
-                    group_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
-                    name: "Buxoro — склад 🙂".to_owned(),
-                    color: Some("teal".to_owned()),
-                    production: true,
+                    group_id: None,
+                    name: "Tunnel — Samarqand 🙂".to_owned(),
+                    color: None,
+                    production: false,
                     engine: "mysql".to_owned(),
-                    host: "db.example.test".to_owned(),
-                    port: 3307,
-                    user: "app".to_owned(),
-                    database: Some("shop".to_owned()),
-                    tls_mode: "verify_identity".to_owned(),
-                    tls_ca_file: Some("/etc/ssl/ca.pem".to_owned()),
+                    host: "10.0.0.5".to_owned(),
+                    port: 3306,
+                    user: "report".to_owned(),
+                    database: None,
+                    tls_mode: "required".to_owned(),
+                    tls_ca_file: None,
                     tls_client_cert_file: None,
-                    password_secret: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned()),
+                    password_secret: None,
                     client_key_secret: None,
+                    ssh: Some(SshFields {
+                        host: "bastion.example.test".to_owned(),
+                        port: 2222,
+                        user: "ops".to_owned(),
+                        auth: "private_key".to_owned(),
+                        password_secret: None,
+                        key_secret: Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned()),
+                        passphrase_secret: Some("cccccccccccccccccccccccccccccccc".to_owned()),
+                    }),
                 },
-            }]
-        );
+            });
+        }
+        assert_eq!(storage.connections().unwrap(), expected);
     }
 }
 

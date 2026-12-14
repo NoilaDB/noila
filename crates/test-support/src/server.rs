@@ -224,6 +224,45 @@ impl TestServer {
         })
     }
 
+    /// The server's address on Docker's default bridge network, where the SSH server of the harness reaches it
+    /// ([`TestSshServer::start_forwarding_to`]). Tests never connect to it directly: they connect through a tunnel,
+    /// with [`TestServer::connection_config_through`].
+    ///
+    /// [`TestSshServer::start_forwarding_to`]: crate::TestSshServer::start_forwarding_to
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::Docker`] if Docker does not report the address.
+    pub async fn network_endpoint(&self) -> Result<Endpoint, HarnessError> {
+        let address = self.inner.container.get_bridge_ip_address().await?;
+        Ok(Endpoint {
+            host: address.to_string(),
+            port: SERVER_PORT,
+        })
+    }
+
+    /// Like [`TestServer::connection_config`], but connecting to `local`, the local end of a tunnel, after
+    /// checking that it reaches this server's container: the host must be `127.0.0.1`, and a connection to it must
+    /// show up in this container's process list (R3).
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::Refused`] if `local` is not on `127.0.0.1` or does not reach this container, and the errors
+    /// of [`TestServer::connection_config`].
+    pub async fn connection_config_through(
+        &self,
+        local: &Endpoint,
+    ) -> Result<ConnectionConfig, HarnessError> {
+        if local.host != LOOPBACK {
+            return Err(guard::refused(local, Refusal::NotLoopback));
+        }
+        self.inner.prove_reached_through(local).await?;
+        Ok(ConnectionConfig {
+            dial: local.clone(),
+            ..self.connection_config().await?
+        })
+    }
+
     /// The root password, for [`TestServer::connection_config`].
     pub fn secrets(&self) -> SecretBundle {
         SecretBundle {

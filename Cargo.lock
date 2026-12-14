@@ -3419,6 +3419,7 @@ dependencies = [
  "noila-core",
  "noila-driver-mysql",
  "noila-secrets",
+ "noila-ssh",
  "noila-storage",
  "open",
  "regex",
@@ -3457,9 +3458,11 @@ version = "0.1.1"
 dependencies = [
  "mysql_async",
  "noila-core",
+ "noila-ssh",
  "noila-test-support",
  "rustls",
  "rustls-native-certs",
+ "tempfile",
  "tokio",
  "tracing",
 ]

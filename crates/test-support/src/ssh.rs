@@ -21,7 +21,7 @@ use tokio::net::TcpStream;
 use tokio::sync::OnceCell;
 
 use crate::server::{LABEL, LOOPBACK, exit_code, random_hex};
-use crate::{HarnessError, Refusal};
+use crate::{HarnessError, Refusal, TestServer};
 
 const DOCKERFILE: &str = include_str!("../docker/sshd/Dockerfile");
 const ENTRYPOINT: &str = include_str!("../docker/sshd/entrypoint.sh");
@@ -169,6 +169,22 @@ impl TestSshServer {
     /// [`HarnessError::Docker`] if Docker is not running or the image cannot be built, [`HarnessError::SshServer`]
     /// if the server did not start or a key could not be made.
     pub async fn start() -> Result<Self, HarnessError> {
+        Self::start_forwarding_to(&[]).await
+    }
+
+    /// Like [`TestSshServer::start`], and the server also forwards to these test servers, at their addresses on
+    /// Docker's bridge network ([`TestServer::network_endpoint`]). Forwarding stays refused to every other target,
+    /// so a tunnel through this server reaches only containers of the harness (R3).
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`TestSshServer::start`] and of [`TestServer::network_endpoint`].
+    pub async fn start_forwarding_to(servers: &[&TestServer]) -> Result<Self, HarnessError> {
+        let mut targets = Vec::with_capacity(servers.len());
+        for server in servers {
+            let endpoint = server.network_endpoint().await?;
+            targets.push(permit_open(&endpoint));
+        }
         let image = IMAGE.get_or_try_init(build_image).await?.clone();
         let password = random_hex(32)?;
         let passphrase = random_hex(16)?;
@@ -179,6 +195,7 @@ impl TestSshServer {
             .with_container_name(name.clone())
             .with_env_var("NOILA_SSH_PASSWORD", password.clone())
             .with_env_var("NOILA_SSH_MARK", mark.clone())
+            .with_env_var("NOILA_SSH_PERMIT_OPEN", targets.join(" "))
             .with_host_config_modifier(publish_on_loopback_only)
             .start()
             .await?;
@@ -457,6 +474,15 @@ fn refused(endpoint: &Endpoint, refusal: Refusal) -> HarnessError {
     HarnessError::Refused {
         endpoint: format!("{}:{}", endpoint.host, endpoint.port),
         refusal,
+    }
+}
+
+/// A target as sshd's `PermitOpen` names it: `host:port`, with an IPv6 address in brackets.
+fn permit_open(endpoint: &Endpoint) -> String {
+    if endpoint.host.contains(':') {
+        format!("[{}]:{}", endpoint.host, endpoint.port)
+    } else {
+        format!("{}:{}", endpoint.host, endpoint.port)
     }
 }
 

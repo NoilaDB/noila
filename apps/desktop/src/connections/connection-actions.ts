@@ -1,6 +1,6 @@
-// The actions behind the sidebar's connection list and the connection dialog (T2.5). The Rust side keeps the
+// The actions behind the sidebar's connection list and the connection dialog (T2.5, T2.6b). The Rust side keeps the
 // connections and their secrets (src-tauri/src/connections.rs); these functions call its commands, ask for the vault
-// when a secret needs it, and reload the list after each change.
+// when a secret needs it, ask whether to trust an unknown SSH host key, and reload the list after each change.
 
 import {
   type ConnectionDraft_Deserialize,
@@ -11,7 +11,8 @@ import {
 import { failureOf } from "../ipc/failure";
 import { charCount, takeChars } from "../lib/chars";
 import { withSecrets } from "../secrets/vault-actions";
-import { useConnectionsStore } from "./connection-store";
+import { type KeySlot, NO_PENDING_KEYS, useConnectionsStore } from "./connection-store";
+import { requestHostKeyDecision } from "./host-key-store";
 
 export type ConnectionDraft = ConnectionDraft_Deserialize;
 export type TestReport = TestReport_Serialize;
@@ -19,18 +20,20 @@ export type TestReport = TestReport_Serialize;
 /** The longest name of a connection or a group, in characters, as the Rust side checks it. */
 export const MAX_NAME_CHARS = 100;
 
-/** Sets the client key chosen in the dialog, and lets Rust forget the one it replaces. */
-export function setPendingKey(token: string | null): void {
-  const previous = useConnectionsStore.getState().pendingKeyToken;
+/** Sets the client key or the SSH key chosen in the dialog, and lets Rust forget the one it replaces. */
+export function setPendingKey(slot: KeySlot, token: string | null): void {
+  const { pendingKeyTokens } = useConnectionsStore.getState();
+  const previous = pendingKeyTokens[slot];
   if (previous !== null && previous !== token) {
     void commands.discardClientKey(previous).catch(() => undefined);
   }
-  useConnectionsStore.setState({ pendingKeyToken: token });
+  useConnectionsStore.setState({ pendingKeyTokens: { ...pendingKeyTokens, [slot]: token } });
 }
 
-/** Closes the connection dialog without saving: a chosen client key is discarded. */
+/** Closes the connection dialog without saving: the chosen key files are discarded. */
 export function cancelEditor(): void {
-  setPendingKey(null);
+  setPendingKey("clientKey", null);
+  setPendingKey("sshKey", null);
   useConnectionsStore.setState({ editor: null });
 }
 
@@ -60,8 +63,21 @@ export async function saveConnection(
   const saved = await withSecrets(() =>
     id === null ? commands.createConnection(draft) : commands.updateConnection(id, draft),
   );
-  // Saved: Rust has stored the chosen key and forgotten its token.
-  useConnectionsStore.setState({ selectedId: saved.id, pendingKeyToken: null, editor: null });
+  // Saved: Rust has stored the keys that the draft used and forgotten their tokens. A key that was chosen and then
+  // not used, such as an SSH key before switching to a password login, is discarded.
+  const used = [draft.clientKey, draft.sshKey].flatMap((change) =>
+    change.kind === "set" ? [change.token] : [],
+  );
+  for (const token of Object.values(useConnectionsStore.getState().pendingKeyTokens)) {
+    if (token !== null && !used.includes(token)) {
+      void commands.discardClientKey(token).catch(() => undefined);
+    }
+  }
+  useConnectionsStore.setState({
+    selectedId: saved.id,
+    pendingKeyTokens: NO_PENDING_KEYS,
+    editor: null,
+  });
   await loadConnections();
   return saved;
 }
@@ -111,10 +127,23 @@ export async function deleteGroup(id: string): Promise<void> {
   await loadConnections();
 }
 
-/** Connects with the dialog's settings. `existing` is the saved connection whose kept secrets the test uses. */
+/**
+ * Connects with the dialog's settings, through its SSH tunnel if it has one. `existing` is the saved connection
+ * whose kept secrets the test uses. When the SSH server's host key is unknown, asks the user whether to trust it and,
+ * once it is trusted, tests again. Resolves to the report, or to `null` when the user did not trust the key.
+ */
 export async function testConnection(
   draft: ConnectionDraft,
   existing: string | null,
-): Promise<TestReport> {
-  return await withSecrets(() => commands.testConnection(draft, existing));
+): Promise<TestReport | null> {
+  for (;;) {
+    const outcome = await withSecrets(() => commands.testConnection(draft, existing));
+    if (outcome.kind === "connected") {
+      return outcome.report;
+    }
+    // Each round needs the user's click; a server whose key changes between tests is asked about again.
+    if (!(await requestHostKeyDecision(outcome.prompt))) {
+      return null;
+    }
+  }
 }

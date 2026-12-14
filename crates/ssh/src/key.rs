@@ -22,6 +22,15 @@ pub(crate) fn decode(key: &Secret, passphrase: Option<&Secret>) -> Result<Privat
     }
 }
 
+/// Whether `key` is a private key that [`decode`] can read, and whether it needs a passphrase. Nothing is decrypted.
+pub(crate) fn is_encrypted(key: &Secret) -> Result<bool, SshError> {
+    match decode(key, None) {
+        Ok(_) => Ok(false),
+        Err(SshError::KeyPassphraseRequired) => Ok(true),
+        Err(error) => Err(error),
+    }
+}
+
 fn decrypt(text: &str, passphrase: Option<&Secret>) -> Result<PrivateKey, SshError> {
     let passphrase = passphrase.ok_or(SshError::KeyPassphraseRequired)?;
     decode_secret_key(text, Some(passphrase.expose())).map_err(|_| SshError::KeyPassphraseWrong)

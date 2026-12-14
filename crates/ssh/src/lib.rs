@@ -30,3 +30,14 @@ pub use config::{
 pub use error::SshError;
 pub use known_hosts::{HostKey, HostKeyStatus, KnownHosts, KnownKey};
 pub use tunnel::Tunnel;
+
+/// Checks that `key` is a private key that a tunnel can use (OpenSSH, PEM, PKCS#8 or PuTTY format), and returns
+/// whether it is encrypted, so that the user is asked for its passphrase. Nothing is decrypted.
+///
+/// # Errors
+///
+/// [`SshError::KeyInvalid`] if the text is not a private key in a known format; its reason names the format
+/// problem and never quotes the key.
+pub fn private_key_is_encrypted(key: &noila_core::Secret) -> Result<bool, SshError> {
+    key::is_encrypted(key)
+}

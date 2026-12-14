@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-pub use connections::{ConnectionFields, ConnectionRecord, GroupRecord};
+pub use connections::{ConnectionFields, ConnectionRecord, GroupRecord, SshFields};
 pub use error::{Error, Result};
 pub use migrations::SCHEMA_VERSION;
 
