@@ -115,3 +115,13 @@ Not verified:
 - No real driver implements the traits yet (T2.3 onward), so nothing ran against a server.
 - Decoding MySQL and MariaDB values into `DbValue`, the sink's backpressure over a Tauri channel, and how PostgreSQL fits are all untested.
 - The cost of the boxed futures was not measured.
+
+## Update in T2.7 (2026-12-14)
+
+T2.7 changed the metadata types and added two error kinds, as point 9 allowed (ADR-0024):
+- `DatabaseInfo.system`;
+- `ColumnDescription.default` is an `Option<ColumnDefault>`, and the column has `auto_increment` and `generated`;
+- `IndexDescription.parts`, of `IndexPart`, replaces `columns`;
+- `DbError::ObjectNotFound` (`DB_OBJECT_NOT_FOUND`) and `DbError::DefinitionHidden` (`DB_DEFINITION_HIDDEN`).
+
+The MySQL driver now implements the four metadata operations, and no longer returns `NotSupportedYet` for them.

@@ -401,10 +401,17 @@ async fn trait_object(driver: &MySqlDriver, server: &TestServer, image: ServerIm
         info.flavor == ServerFlavor::MariaDb,
         info.version_text.contains("MariaDB")
     );
+    let databases = ok(session.list_databases().await, "list_databases");
+    assert!(
+        databases
+            .iter()
+            .any(|database| database.name == "noila_fixture" && !database.system),
+        "{image}: {databases:?}"
+    );
     assert_eq!(
-        session.list_databases().await,
+        session.commit().await,
         Err(DbError::NotSupportedYet {
-            operation: "listing databases"
+            operation: "transactions"
         })
     );
     assert_eq!(
