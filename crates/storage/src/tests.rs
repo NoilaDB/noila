@@ -1,4 +1,5 @@
-//! Tests of opening, migrating and the settings table (T1.4).
+//! Tests of opening, migrating and the settings table (T1.4). The connection tables have their own tests in
+//! `connections/tests.rs` (T2.5).
 //!
 //! A database "at version n" is built by applying the committed migrations 1 to n and adding the sample
 //! rows each of those versions can hold. Migrations are never edited (see `migrations.rs`) and the
@@ -14,10 +15,16 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::migrations::{MIGRATIONS, Migration, migrate};
-use crate::{APPLICATION_ID, DATABASE_FILE_NAME, Error, SCHEMA_VERSION, Storage};
+use crate::{
+    APPLICATION_ID, ConnectionFields, ConnectionRecord, DATABASE_FILE_NAME, Error, GroupRecord,
+    SCHEMA_VERSION, Storage,
+};
 
 /// The schema after each version: index 0 holds version 1. Never edit a committed snapshot.
-const SCHEMA_SNAPSHOTS: &[&str] = &[include_str!("../schema/v0001.sql")];
+const SCHEMA_SNAPSHOTS: &[&str] = &[
+    include_str!("../schema/v0001.sql"),
+    include_str!("../schema/v0002.sql"),
+];
 
 fn temp_db() -> (TempDir, PathBuf) {
     let dir = TempDir::new().unwrap();
@@ -64,6 +71,25 @@ fn seed(connection: &Connection, version: u32) {
                     .unwrap();
             }
         }
+        2 => {
+            connection
+                .execute(
+                    "INSERT INTO connection_groups (id, name) VALUES ('0123456789abcdef0123456789abcdef', 'Staging')",
+                    [],
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO connections (id, group_id, name, color, production, engine, host, port, user_name,
+                         database_name, tls_mode, tls_ca_file, tls_client_cert_file, password_secret,
+                         client_key_secret)
+                     VALUES ('fedcba9876543210fedcba9876543210', '0123456789abcdef0123456789abcdef',
+                         'Buxoro — склад 🙂', 'teal', 1, 'mysql', 'db.example.test', 3307, 'app', 'shop',
+                         'verify_identity', '/etc/ssl/ca.pem', NULL, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', NULL)",
+                    [],
+                )
+                .unwrap();
+        }
         _ => panic!("no sample rows for version {version}: add them with the migration"),
     }
 }
@@ -86,6 +112,37 @@ fn check_seeded(storage: &Storage, version: u32) {
         assert_eq!(
             storage.setting::<Value>("ai.panel").unwrap(),
             Some(json!({ "open": true, "width": 320 }))
+        );
+    }
+    if version >= 2 {
+        assert_eq!(
+            storage.groups().unwrap(),
+            vec![GroupRecord {
+                id: "0123456789abcdef0123456789abcdef".to_owned(),
+                name: "Staging".to_owned(),
+            }]
+        );
+        assert_eq!(
+            storage.connections().unwrap(),
+            vec![ConnectionRecord {
+                id: "fedcba9876543210fedcba9876543210".to_owned(),
+                fields: ConnectionFields {
+                    group_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
+                    name: "Buxoro — склад 🙂".to_owned(),
+                    color: Some("teal".to_owned()),
+                    production: true,
+                    engine: "mysql".to_owned(),
+                    host: "db.example.test".to_owned(),
+                    port: 3307,
+                    user: "app".to_owned(),
+                    database: Some("shop".to_owned()),
+                    tls_mode: "verify_identity".to_owned(),
+                    tls_ca_file: Some("/etc/ssl/ca.pem".to_owned()),
+                    tls_client_cert_file: None,
+                    password_secret: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned()),
+                    client_key_secret: None,
+                },
+            }]
         );
     }
 }
@@ -221,7 +278,7 @@ fn opens_the_current_version_without_changes() {
     );
 }
 
-/// The real list has one migration so far, so the runner is also tested on a longer, test-only chain.
+/// The real list is short, so the runner is also tested on a test-only chain.
 #[test]
 fn runner_upgrades_a_longer_chain_from_each_prior_version() {
     const CHAIN: &[Migration] = &[

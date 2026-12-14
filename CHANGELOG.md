@@ -8,6 +8,17 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 
 ## [Unreleased]
 
+### Added
+
+- Saved connections for MySQL and MariaDB in the sidebar: create, edit, clone and delete them, sort them into groups, give each a color, and mark production connections, which show a "PROD" badge. Right-click a connection or a group for its actions; F2 edits the selected connection, and Delete asks before deleting it.
+- "Test connection" in the connection dialog connects with the settings as entered and shows the server version and the TLS version and cipher, or the error with the server's own message and error code.
+- TLS settings for each connection: the mode (disabled, preferred, required, verify CA, verify identity), a CA file, and a client certificate with its private key, chosen in the system's file dialog.
+- Passwords and client keys are kept in the system's credential store (Windows Credential Manager, the Secret Service on Linux, and the macOS Keychain, which is experimental: it is not tested yet), never in Noila's own database. Where there is no credential store, Noila keeps them in a vault file encrypted with a master password, which it asks for the first time a password is saved and once in each later run. The master password cannot be changed yet, and a forgotten one cannot be recovered.
+
+### Changed
+
+- The macOS app needs macOS 11 (Big Sur) or later; earlier versions said 10.13. The system file dialog uses a part of macOS that version 11 introduced.
+
 ### Fixed
 
 - If Noila was started twice at the same moment the first time it ran, one of the two could take the app database that the other was creating for another program's file and exit at start-up.

@@ -12,6 +12,11 @@ publish.workspace = true
 tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
+noila-core = { path = "../../../crates/core" }
+# "Test connection" (T2.5); the session manager uses it from T2.9.
+noila-driver-mysql = { path = "../../../crates/driver-mysql" }
+# Passwords and client keys: the credential store, or the vault where there is none (MASTER.md §7.8, ADR-0020).
+noila-secrets = { path = "../../../crates/secrets" }
 noila-storage = { path = "../../../crates/storage" }
 # Default features without `dbus`: it links the system libdbus on Linux, which deny.toml bans (ADR-0009).
 tauri = { version = "=2.13.0", default-features = false, features = [
@@ -49,6 +54,11 @@ rustls = { version = "=0.23.48", default-features = false, features = ["ring", "
 semver = "=1.0.28"
 # Checks the links that the webview asks to open (links.rs). Already in the tree through Tauri.
 url = "=2.5.9"
+# Native open dialogs for certificate and key files (MASTER.md §4.1, ADR-0021). The default `gtk3` feature uses the GTK
+# that the Linux webview already links; the webview gets none of the plugin's commands.
+tauri-plugin-dialog = "=2.9.0"
+# Wipes a client key file's bytes after reading (files.rs). Already in the tree through the core crate.
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 [target.'cfg(not(windows))'.dependencies]
 # Opens the log folder on Linux (`xdg-open` and similar) and macOS (`/usr/bin/open`); the webview gets no opener

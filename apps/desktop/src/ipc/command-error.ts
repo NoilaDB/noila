@@ -12,10 +12,11 @@ export function isCommandError(value: unknown): value is CommandError_Serialize 
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  const { code, message, detail } = value as Record<string, unknown>;
+  const { code, message, detail, serverCode } = value as Record<string, unknown>;
   return (
     typeof code === "string" &&
     typeof message === "string" &&
-    (detail === undefined || typeof detail === "string")
+    (detail === undefined || typeof detail === "string") &&
+    (serverCode === undefined || typeof serverCode === "string")
   );
 }

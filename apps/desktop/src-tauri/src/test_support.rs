@@ -104,3 +104,50 @@ impl Log for CapturedLog {
 
     fn flush(&self) {}
 }
+
+/// A credential store in memory, for tests that must not touch the operating system's store (`pnpm check`).
+#[derive(Default)]
+pub struct MemoryStore(Mutex<HashMap<String, String>>);
+
+impl MemoryStore {
+    fn entries(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The stored secrets by ID.
+    pub fn secrets(&self) -> HashMap<String, String> {
+        self.entries().clone()
+    }
+
+    /// The secret stored under `id`.
+    pub fn secret(&self, id: &str) -> Option<String> {
+        self.entries().get(id).cloned()
+    }
+}
+
+impl noila_secrets::SecretStore for MemoryStore {
+    fn get(
+        &self,
+        id: &noila_secrets::SecretId,
+    ) -> Result<Option<noila_secrets::Secret>, noila_secrets::Error> {
+        Ok(self
+            .entries()
+            .get(id.as_str())
+            .map(|value| noila_secrets::Secret::new(value.as_str())))
+    }
+
+    fn set(
+        &self,
+        id: &noila_secrets::SecretId,
+        secret: &noila_secrets::Secret,
+    ) -> Result<(), noila_secrets::Error> {
+        self.entries()
+            .insert(id.as_str().to_owned(), secret.expose().to_owned());
+        Ok(())
+    }
+
+    fn delete(&self, id: &noila_secrets::SecretId) -> Result<(), noila_secrets::Error> {
+        self.entries().remove(id.as_str());
+        Ok(())
+    }
+}

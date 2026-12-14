@@ -19,14 +19,21 @@ pub(crate) struct Migration {
     pub(crate) sql: &'static str,
 }
 
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "settings",
-    sql: include_str!("../migrations/0001_settings.sql"),
-}];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "settings",
+        sql: include_str!("../migrations/0001_settings.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "connections",
+        sql: include_str!("../migrations/0002_connections.sql"),
+    },
+];
 
 /// The schema version this build of Noila writes: the version of the last migration.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 pub(crate) fn schema_version(connection: &Connection) -> Result<u32> {
     let found: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;

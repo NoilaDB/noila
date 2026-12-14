@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -99,7 +99,7 @@ Last reviewed: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Befo
 ### KI-21: The MySQL driver uses `mysql_async` from a git commit, not from a release
 - Area: dependencies
 - Since: 2026-12-12 (T2.3, MySQL driver: connect)
-- Detail: `crates/driver-mysql` pins `mysql_async` to the upstream commit `f5fe460cc6cc29538077ca94261935ee077d069a` (2026-11-08); `deny.toml` allows that git source. The latest release, 0.37.1, checks the host name in verify-CA, so the mode does not work, and it has a data race in the MariaDB column cache (upstream issue #406). Both are fixed only on the upstream branch. The maintainer chose the commit in T2.3 (ADR-0019). Until a release has both fixes: `cargo deny` matches advisories by version, and the commit says 0.37.0, so an advisory for a bug added after 0.37.1 would not match it, while one fixed in a later release would match even if the commit has the fix; and a new release does not reach Noila by itself. The app does not use the driver yet (T2.5).
+- Detail: `crates/driver-mysql` pins `mysql_async` to the upstream commit `f5fe460cc6cc29538077ca94261935ee077d069a` (2026-11-08); `deny.toml` allows that git source. The latest release, 0.37.1, checks the host name in verify-CA, so the mode does not work, and it has a data race in the MariaDB column cache (upstream issue #406). Both are fixed only on the upstream branch. The maintainer chose the commit in T2.3 (ADR-0019). Until a release has both fixes: `cargo deny` matches advisories by version, and the commit says 0.37.0, so an advisory for a bug added after 0.37.1 would not match it, while one fixed in a later release would match even if the commit has the fix; and a new release does not reach Noila by itself. Since T2.5 the app uses the driver for "Test connection".
 - Closed by: a crates.io release of `mysql_async` with both fixes, adopted with the integration tests of ADR-0019 passing again, and the `allow-git` entry removed.
 
 ### KI-22: Three unmaintained zbus crates are in the Linux credential store
@@ -111,5 +111,29 @@ Last reviewed: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Befo
 ### KI-23: On Windows, a deleted credential can come back if another program uses Credential Manager at that moment
 - Area: secrets, Windows
 - Since: 2026-12-13 (T2.4, secrets crate)
-- Detail: Windows Credential Manager does not keep the order of calls made at the same time. Measured in T2.4: with four processes storing and deleting credentials at once, 1 to 5 of 30 deleted credentials per process were back 20 to 50 ms after the delete, and stayed. Noila makes its own calls one at a time, which removed the effect within one process (ADR-0020), but another program, or a second Noila instance, can still cause it. A secret that the user deleted can then stay in Credential Manager, where only the user's Windows account can read it, and the parts of a replaced long secret can stay behind. The app does not use the crate yet (T2.5).
+- Detail: Windows Credential Manager does not keep the order of calls made at the same time. Measured in T2.4: with four processes storing and deleting credentials at once, 1 to 5 of 30 deleted credentials per process were back 20 to 50 ms after the delete, and stayed. Noila makes its own calls one at a time, which removed the effect within one process (ADR-0020), but another program, or a second Noila instance, can still cause it. A secret that the user deleted can then stay in Credential Manager, where only the user's Windows account can read it, and the parts of a replaced long secret can stay behind. Since T2.5 the app keeps connection passwords and client keys there.
 - Closed by: deletes that are checked and repeated, or a way to find and remove credentials that no saved connection uses, with a test that makes another process use Credential Manager at the same time.
+
+### KI-24: Secrets saved in one store are not found when Noila uses the other
+- Area: secrets
+- Since: 2026-12-14 (T2.5, connection manager)
+- Detail: Noila chooses where to keep secrets once per run: the operating system's credential store when it is available, otherwise the encrypted vault (ADR-0021). If the store is available in one run and not in another, for example on Linux when no Secret Service is running, the secrets saved in the other place are not found: the connection still says a password is saved, but the server refuses the connection without it. Nothing is deleted: the secrets are found again in a run that uses the same place.
+- Closed by: recording in each connection which store holds its secrets, or moving secrets between the stores, with a test for each direction.
+
+### KI-25: The connection list has no arrow-key navigation
+- Area: accessibility
+- Since: 2026-12-14 (T2.5, connection manager)
+- Detail: The groups and connections in the sidebar are buttons in nested lists. Tab and Shift+Tab move through them, Enter and Space select or expand, F2 edits and Delete asks to delete, but the arrow keys, Home and End do not move between items as in a tree (ADR-0021). Not checked with a screen reader.
+- Closed by: the tree keyboard pattern for the sidebar, with component tests, at the latest with the object tree (T2.8).
+
+### KI-26: The vault's master password cannot be changed
+- Area: secrets
+- Since: 2026-12-14 (T2.5, connection manager)
+- Detail: Where there is no credential store, Noila keeps passwords in a vault file encrypted with a master password (ADR-0020, ADR-0021). The app has no command to change that password, and a forgotten one cannot be recovered: the saved passwords must then be entered again after the vault file `secrets.vault` in the app data folder is removed by hand.
+- Closed by: a "Change master password" action that re-encrypts the vault, with a test that the old password no longer opens it, and a way to start over with a new vault from the app.
+
+### KI-27: The connection manager is not tested in the running app
+- Area: testing
+- Since: 2026-12-14 (T2.5, connection manager)
+- Detail: The connection list and its dialogs are covered by component tests with a mocked IPC layer, and the commands by unit tests (ADR-0021). The running app was started once and created its database tables, but nothing was clicked in it: the agent's shell runs elevated, so the window it starts cannot be controlled, and a build started through File Explorer would move the maintainer's real app database to the new schema, which the installed v0.1.1 cannot open (KI-9). Not seen yet: the native file dialogs, the master-password prompt, "Test connection" against a server, the context menus under the Content Security Policy, and the layout of the dialog.
+- Closed by: the maintainer's check of a build with these features, or the manual test script of T2.10 (Checkpoint D).

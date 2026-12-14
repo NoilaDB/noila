@@ -1,7 +1,8 @@
 //! Noila's app database (MASTER.md §7.7): one SQLite file in the OS app-data directory, with
-//! forward-only migrations and a settings table. Later tasks add connections, query history, AI threads and
-//! the audit log. Secrets never enter this database; they are referenced by ID only (R6).
+//! forward-only migrations, a settings table, and saved connections with their groups. Later tasks add query
+//! history, AI threads and the audit log. Secrets never enter this database; they are referenced by ID only (R6).
 
+mod connections;
 mod error;
 mod migrations;
 mod settings;
@@ -17,6 +18,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub use connections::{ConnectionFields, ConnectionRecord, GroupRecord};
 pub use error::{Error, Result};
 pub use migrations::SCHEMA_VERSION;
 

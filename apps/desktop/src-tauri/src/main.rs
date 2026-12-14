@@ -1,7 +1,10 @@
 // Release builds on Windows run without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod connections;
+mod credentials;
 mod error;
+mod files;
 mod ipc;
 mod launch;
 mod links;
@@ -23,9 +26,16 @@ fn context() -> tauri::Context<tauri::Wry> {
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // The app database (MASTER.md §7.7) in the OS app-data directory, created or migrated at start.
     // If it cannot be opened, setup fails and the app does not start (KI-9); the reason is in the log file.
-    let storage = noila_storage::Storage::open_in_dir(&app.path().app_data_dir()?)?;
+    let app_data = app.path().app_data_dir()?;
+    let storage = noila_storage::Storage::open_in_dir(&app_data)?;
     tracing::info!("opened the app database {}", storage.path().display());
     app.manage(storage);
+    // Secrets (MASTER.md §7.8): the credential store is opened at its first use; the vault, where there is no store,
+    // sits next to the app database.
+    app.manage(credentials::Credentials::new(
+        app_data.join(credentials::VAULT_FILE_NAME),
+    ));
+    app.manage(files::PendingKeys::default());
     Ok(())
 }
 
@@ -41,6 +51,8 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         // In-app updates (MASTER.md §9.2): configured in tauri.conf.json, used only through updater.rs.
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Native open dialogs (MASTER.md §4.1), used only through files.rs; the webview gets none of its commands.
+        .plugin(tauri_plugin_dialog::init())
         .manage(updater::PendingUpdate::default())
         // The app's commands, from the same list as their TypeScript bindings (ADR-0007).
         .invoke_handler(ipc::invoke_handler())

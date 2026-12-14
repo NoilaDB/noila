@@ -28,18 +28,74 @@ export const commands = {
 	getUpdateSettings: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateSettings>("get_update_settings", undefined, options),
 	/**  Turns the automatic update check on or off. */
 	setUpdateCheckAutomatically: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_update_check_automatically", { enabled }, options),
+	/**  Every group and every saved connection. */
+	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<ConnectionList_Serialize>("list_connections", undefined, options),
+	/**  Saves a new connection and its secrets. */
+	createConnection: (draft: ConnectionDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SavedConnection_Serialize>("create_connection", { draft }, options),
+	/**  Saves the changes to a connection and its secrets. */
+	updateConnection: (id: string, draft: ConnectionDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SavedConnection_Serialize>("update_connection", { id, draft }, options),
+	/**  Saves a copy of a connection under `name`, with copies of its secrets. */
+	cloneConnection: (id: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedConnection_Serialize>("clone_connection", { id, name }, options),
+	/**  Deletes a connection and its secrets. */
+	deleteConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection", { id }, options),
+	/**  Adds a group. */
+	createConnectionGroup: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionGroup>("create_connection_group", { name }, options),
+	/**  Renames a group. */
+	renameConnectionGroup: (id: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionGroup>("rename_connection_group", { id, name }, options),
+	/**  Deletes a group. Its connections stay, outside any group. */
+	deleteConnectionGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection_group", { id }, options),
+	/**
+	 *  Connects with the dialog's settings and reports the server and its TLS, or the structured error. `existing` is
+	 *  the saved connection whose kept secrets the test uses.
+	 */
+	testConnection: (draft: ConnectionDraft_Deserialize, existing: string | null, options?: InvokeOptions) => __TAURI_INVOKE<TestReport_Serialize>("test_connection", { draft, existing }, options),
+	/**
+	 *  Opens the dialog to choose a certificate file (a CA file or a client certificate). Returns its path, or `null` if
+	 *  the dialog was cancelled.
+	 */
+	chooseCertificateFile: (title: string, filterName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_certificate_file", { title, filterName }, options),
+	/**
+	 *  Opens the dialog to choose the client certificate's private key, and reads the key. Returns its token and file
+	 *  name, or `null` if the dialog was cancelled. The key itself never reaches the webview.
+	 */
+	chooseClientKey: (title: string, filterName: string, options?: InvokeOptions) => __TAURI_INVOKE<ChosenClientKey | null>("choose_client_key", { title, filterName }, options),
+	/**  Forgets a client key that was chosen but not saved, for example because the dialog was closed. */
+	discardClientKey: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_client_key", { token }, options),
+	/**  Where this run keeps secrets, and whether the vault is unlocked. */
+	getSecretStoreStatus: (options?: InvokeOptions) => __TAURI_INVOKE<SecretStoreStatus>("get_secret_store_status", undefined, options),
+	/**  Creates the vault with a new master password, on a system without a credential store. */
+	createVault: (masterPassword: Password, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_vault", { masterPassword }, options),
+	/**  Unlocks the vault until Noila exits. */
+	unlockVault: (masterPassword: Password, options?: InvokeOptions) => __TAURI_INVOKE<null>("unlock_vault", { masterPassword }, options),
 };
 
 /* Types */
+/**  A client key that Rust read and keeps: its token and the name of its file. */
+export type ChosenClientKey = {
+	/**  What `create_connection`, `update_connection` and `test_connection` take as the key. */
+	token: string,
+	/**  The file's name, without its folder, for the dialog to show. */
+	fileName: string,
+};
+
+/**  What to do with the stored client key. */
+export type ClientKeyChange = 
+/**  Keep the stored key, or none for a new connection. */
+{ kind: "keep" } | 
+/**  Store the key that `choose_client_key` read; `token` is what it returned. */
+{ kind: "set"; token: string } | 
+/**  Remove the stored key. */
+{ kind: "clear" };
+
 /**
- *  A command error: `{ code, message, detail? }`, never a bare string. `serverCode` and `position` are added
- *  with the first command that runs SQL.
+ *  A command error: `{ code, message, detail?, serverCode? }`, never a bare string. `position` is added with the
+ *  first command that runs SQL.
  */
 export type CommandError = CommandError_Serialize | CommandError_Deserialize;
 
 /**
- *  A command error: `{ code, message, detail? }`, never a bare string. `serverCode` and `position` are added
- *  with the first command that runs SQL.
+ *  A command error: `{ code, message, detail?, serverCode? }`, never a bare string. `position` is added with the
+ *  first command that runs SQL.
  */
 export type CommandError_Deserialize = {
 	/**  A stable code in SCREAMING_SNAKE_CASE. The UI chooses its translated message by this code. */
@@ -48,11 +104,13 @@ export type CommandError_Deserialize = {
 	message: string,
 	/**  Technical detail, such as the operating system's error text. Never a secret (R6). */
 	detail?: string | null,
+	/**  The database server's own error code, such as `1045` on MySQL, when the server returned an error. */
+	serverCode?: string | null,
 };
 
 /**
- *  A command error: `{ code, message, detail? }`, never a bare string. `serverCode` and `position` are added
- *  with the first command that runs SQL.
+ *  A command error: `{ code, message, detail?, serverCode? }`, never a bare string. `position` is added with the
+ *  first command that runs SQL.
  */
 export type CommandError_Serialize = {
 	/**  A stable code in SCREAMING_SNAKE_CASE. The UI chooses its translated message by this code. */
@@ -61,7 +119,211 @@ export type CommandError_Serialize = {
 	message: string,
 	/**  Technical detail, such as the operating system's error text. Never a secret (R6). */
 	detail?: string,
+	/**  The database server's own error code, such as `1045` on MySQL, when the server returned an error. */
+	serverCode?: string,
 };
+
+/**  The colors a connection can be marked with. The UI draws each one in both themes. */
+export type ConnectionColor = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+
+/**  The connection dialog's content: settings, and what to do with each secret. */
+export type ConnectionDraft = ConnectionDraft_Serialize | ConnectionDraft_Deserialize;
+
+/**  The connection dialog's content: settings, and what to do with each secret. */
+export type ConnectionDraft_Deserialize = {
+	settings: ConnectionSettings_Deserialize,
+	password: PasswordChange,
+	clientKey: ClientKeyChange,
+};
+
+/**  The connection dialog's content: settings, and what to do with each secret. */
+export type ConnectionDraft_Serialize = {
+	settings: ConnectionSettings_Serialize,
+	password: PasswordChange,
+	clientKey: ClientKeyChange,
+};
+
+/**  A group of connections. */
+export type ConnectionGroup = {
+	/**  32 lowercase hexadecimal characters. */
+	id: string,
+	/**  Unique among the groups, ignoring the case of ASCII letters. */
+	name: string,
+};
+
+/**  Every group and every saved connection, each sorted by name. */
+export type ConnectionList = ConnectionList_Serialize | ConnectionList_Deserialize;
+
+/**  Every group and every saved connection, each sorted by name. */
+export type ConnectionList_Deserialize = {
+	groups: ConnectionGroup[],
+	connections: SavedConnection_Deserialize[],
+};
+
+/**  Every group and every saved connection, each sorted by name. */
+export type ConnectionList_Serialize = {
+	groups: ConnectionGroup[],
+	connections: SavedConnection_Serialize[],
+};
+
+/**  A connection's settings, without its secrets. Paths are as the native file dialog returned them. */
+export type ConnectionSettings = ConnectionSettings_Serialize | ConnectionSettings_Deserialize;
+
+/**  A connection's settings, without its secrets. Paths are as the native file dialog returned them. */
+export type ConnectionSettings_Deserialize = {
+	/**  The name in the sidebar. */
+	name: string,
+	/**  The group, or `null` outside any group. */
+	groupId?: string | null,
+	/**  The color mark, or `null`. */
+	color?: ConnectionColor | null,
+	/**  Whether the connection is marked as production. */
+	production: boolean,
+	/**  The server's host name or IP address. */
+	host: string,
+	/**  The server's TCP port. */
+	port: number,
+	/**  The user name. */
+	user: string,
+	/**  The database to use after connecting, or `null`. */
+	database?: string | null,
+	/**  How TLS is used. */
+	tlsMode: TlsModeSetting,
+	/**  A PEM file with CA certificates to trust besides the operating system's. */
+	tlsCaFile?: string | null,
+	/**  The client certificate's PEM file, for servers that require one. */
+	tlsClientCertFile?: string | null,
+};
+
+/**  A connection's settings, without its secrets. Paths are as the native file dialog returned them. */
+export type ConnectionSettings_Serialize = {
+	/**  The name in the sidebar. */
+	name: string,
+	/**  The group, or `null` outside any group. */
+	groupId: string | null,
+	/**  The color mark, or `null`. */
+	color: ConnectionColor | null,
+	/**  Whether the connection is marked as production. */
+	production: boolean,
+	/**  The server's host name or IP address. */
+	host: string,
+	/**  The server's TCP port. */
+	port: number,
+	/**  The user name. */
+	user: string,
+	/**  The database to use after connecting, or `null`. */
+	database: string | null,
+	/**  How TLS is used. */
+	tlsMode: TlsModeSetting,
+	/**  A PEM file with CA certificates to trust besides the operating system's. */
+	tlsCaFile: string | null,
+	/**  The client certificate's PEM file, for servers that require one. */
+	tlsClientCertFile: string | null,
+};
+
+/**
+ *  A secret typed in the UI, on its way to the credential store: a password or a master password. Its `Debug` output
+ *  is redacted, it is never serialized, and its memory is wiped when it is dropped.
+ */
+export type Password = string;
+
+/**  What to do with the stored password. */
+export type PasswordChange = 
+/**  Keep the stored password, or none for a new connection. */
+{ kind: "keep" } | 
+/**  Store this password. */
+{ kind: "set"; value: Password } | 
+/**  Remove the stored password. */
+{ kind: "clear" };
+
+/**
+ *  A saved connection, as the sidebar and the connection dialog show it. It says whether secrets are stored, never
+ *  what they are.
+ */
+export type SavedConnection = SavedConnection_Serialize | SavedConnection_Deserialize;
+
+/**
+ *  A saved connection, as the sidebar and the connection dialog show it. It says whether secrets are stored, never
+ *  what they are.
+ */
+export type SavedConnection_Deserialize = {
+	/**  32 lowercase hexadecimal characters. */
+	id: string,
+	/**  Its settings. */
+	settings: ConnectionSettings_Deserialize,
+	/**  Whether a password is stored. */
+	hasPassword: boolean,
+	/**  Whether a client key is stored. */
+	hasClientKey: boolean,
+};
+
+/**
+ *  A saved connection, as the sidebar and the connection dialog show it. It says whether secrets are stored, never
+ *  what they are.
+ */
+export type SavedConnection_Serialize = {
+	/**  32 lowercase hexadecimal characters. */
+	id: string,
+	/**  Its settings. */
+	settings: ConnectionSettings_Serialize,
+	/**  Whether a password is stored. */
+	hasPassword: boolean,
+	/**  Whether a client key is stored. */
+	hasClientKey: boolean,
+};
+
+/**  Where this run keeps secrets. */
+export type SecretStoreStatus = 
+/**  The operating system's credential store. */
+{ kind: "os" } | 
+/**  The encrypted vault. */
+{ kind: "vault"; 
+/**  Whether it exists and is unlocked. */
+state: VaultState };
+
+/**  What a successful connection test found. */
+export type TestReport = TestReport_Serialize | TestReport_Deserialize;
+
+/**  What a successful connection test found. */
+export type TestReport_Deserialize = {
+	/**  "MySQL" or "MariaDB". */
+	server: string,
+	/**  The version as the server reports it, such as "8.4.3". */
+	version: string,
+	/**  The TLS protocol version, or `null` when the connection is not encrypted. */
+	tlsVersion?: string | null,
+	/**  The TLS cipher, or `null` when the connection is not encrypted. */
+	tlsCipher?: string | null,
+	/**  How long connecting and signing in took, in milliseconds. */
+	elapsedMs: number,
+};
+
+/**  What a successful connection test found. */
+export type TestReport_Serialize = {
+	/**  "MySQL" or "MariaDB". */
+	server: string,
+	/**  The version as the server reports it, such as "8.4.3". */
+	version: string,
+	/**  The TLS protocol version, or `null` when the connection is not encrypted. */
+	tlsVersion: string | null,
+	/**  The TLS cipher, or `null` when the connection is not encrypted. */
+	tlsCipher: string | null,
+	/**  How long connecting and signing in took, in milliseconds. */
+	elapsedMs: number,
+};
+
+/**  How a connection uses TLS, as the MySQL client's `--ssl-mode` names it. */
+export type TlsModeSetting = 
+/**  No TLS. */
+"disabled" | 
+/**  TLS if the server offers it; the certificate is not verified. */
+"preferred" | 
+/**  TLS or no connection; the certificate is not verified. */
+"required" | 
+/**  TLS, and the certificate must chain to a trusted root. */
+"verifyCa" | 
+/**  As `verifyCa`, and the certificate must name the host. */
+"verifyIdentity";
 
 /**  An available update, as the update dialog shows it. */
 export type UpdateInfo = UpdateInfo_Serialize | UpdateInfo_Deserialize;
@@ -95,3 +357,12 @@ export type UpdateSettings = {
 	/**  Check shortly after start-up and once a day. */
 	checkAutomatically: boolean,
 };
+
+/**  The state of the vault, when the app uses it. */
+export type VaultState = 
+/**  There is no vault file yet: the first secret needs a new master password. */
+"missing" | 
+/**  The vault exists and is not unlocked in this run. */
+"locked" | 
+/**  The vault is unlocked until Noila exits. */
+"unlocked";

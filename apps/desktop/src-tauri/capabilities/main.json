@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links).",
+  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs).",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-set-theme",
@@ -10,6 +10,21 @@
     "allow-check-for-update",
     "allow-install-update",
     "allow-get-update-settings",
-    "allow-set-update-check-automatically"
+    "allow-set-update-check-automatically",
+    "allow-list-connections",
+    "allow-create-connection",
+    "allow-update-connection",
+    "allow-clone-connection",
+    "allow-delete-connection",
+    "allow-create-connection-group",
+    "allow-rename-connection-group",
+    "allow-delete-connection-group",
+    "allow-test-connection",
+    "allow-choose-certificate-file",
+    "allow-choose-client-key",
+    "allow-discard-client-key",
+    "allow-get-secret-store-status",
+    "allow-create-vault",
+    "allow-unlock-vault"
   ]
 }

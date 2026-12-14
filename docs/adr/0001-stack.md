@@ -184,6 +184,9 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `tempfile` (crate, tests of `crates/secrets` only) | 3.27.0 | T2.4 |
 | `webpki-roots` (crate, through `mysql_async` only, turned off at run time) | 1.0.12 | T2.3 (ADR-0004) |
 | `rcgen` (crate, tests only: in `crates/test-support`, features `crypto`, `pem`, `ring`) | 0.14.12 | T2.3 (ADR-0019) |
+| `tauri-plugin-dialog` (crate, default features: `gtk3`) | 2.9.0 | T2.5 (ADR-0021) |
+| `zeroize` (crate, in the app, feature `alloc` only) | 1.9.2 | T2.5; the version already in the workspace |
+| `@radix-ui/react-context-menu` | 2.4.1 | T2.5 (ADR-0021) |
 
 ## Consequences
 

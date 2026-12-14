@@ -50,7 +50,7 @@ Neither package has been installed on a real system yet (KI-15). There is no App
 
 ### macOS (experimental)
 
-Open `Noila_<version>_universal.dmg`, which runs on Apple silicon and Intel Macs, and drag Noila to Applications. The app is not signed with an Apple Developer ID, so macOS blocks it the first time. To open it:
+Open `Noila_<version>_universal.dmg`, which runs on Apple silicon and Intel Macs with macOS 11 (Big Sur) or later, and drag Noila to Applications. The app is not signed with an Apple Developer ID, so macOS blocks it the first time. To open it:
 1. In the message that Apple could not verify Noila, click "Done".
 2. Open System Settings, Privacy & Security, click "Open Anyway" next to the message about Noila, and confirm.
 
