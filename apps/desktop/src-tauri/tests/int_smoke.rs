@@ -147,11 +147,13 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "the texts table",
     );
     ok(app.double_click(&table).await, "opening the table");
-    let tab = ok(
-        app.find("//*[@role='tab' and @aria-selected='true']").await,
-        "the table's tab",
+    // Tab titles are checked by their text in the DOM, not with Get Element Text: WebKitWebDriver 2.50 returns no
+    // text for an element with `overflow: hidden` that holds only text, such as the title's truncated span (ADR-0025).
+    ok(
+        app.find("//*[@role='tab' and @aria-selected='true' and normalize-space(.) = 'texts']")
+            .await,
+        "the table's tab, selected",
     );
-    assert_eq!(ok(app.text(&tab).await, "the tab's title"), "texts");
     let cell = "//*[@role='tabpanel' and not(@hidden)]//td[normalize-space(.) = 'varchar(40)']";
     ok(app.find(cell).await, "the label column's type");
     let panel = ok(
@@ -170,12 +172,11 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "//*[@role='menuitem' and normalize-space(.) = 'Show DDL']",
     )
     .await;
-    let tab = ok(
+    ok(
         app.find("//*[@role='tab' and @aria-selected='true' and normalize-space(.) = 'texts DDL']")
             .await,
-        "the DDL tab",
+        "the DDL tab, selected",
     );
-    assert_eq!(ok(app.text(&tab).await, "the DDL tab's title"), "texts DDL");
     let ddl = ok(
         app.find("//*[@role='tabpanel' and not(@hidden)]//pre[contains(., 'CREATE TABLE')]")
             .await,

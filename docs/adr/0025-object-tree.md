@@ -122,7 +122,8 @@ The maintainer answered three questions before work started (2026-12-14):
      - empties `target/webdriver/noila-data`, and writes the connection and `updater.check_automatically = false` into a new app database with `noila-storage`, so that the app makes no request to the update server;
      - starts the app, double-clicks the connection, expands `noila_fixture` and Tables, and double-clicks `texts`;
      - checks the structure tab's title and its columns, types and primary key;
-     - opens the table's context menu, chooses Show DDL, and checks the DDL tab's text.
+     - opens the table's context menu, chooses Show DDL, and checks the DDL tab's title and the DDL's text;
+     - checks each tab's title by its text in the DOM, with an XPath that also requires the tab to be selected, and the panel and the DDL with WebDriver's Get Element Text. The first Linux CI run showed why: WebKitWebDriver 2.50.4 returned `""` for the selected tab. Its element-text script counts an element with `overflow: hidden` that holds only text as hidden by overflow, and drops its text; the title is such an element, a truncated `span`. This was checked in an Ubuntu 22.04 container labeled `noila-test`, with `MiniBrowser` and a test page: such an element gave `""`, the same element without `overflow: hidden` gave its text, and `innerText` gave the text in both. The app shows the title; only the driver's check is wrong.
    - The test runs in `pnpm check:int`.
 8. **CI.** The `check:int (ubuntu-22.04)` job:
    - installs `libwebkit2gtk-4.1-dev`, `webkit2gtk-driver` and `xvfb`;
@@ -147,7 +148,7 @@ The maintainer answered three questions before work started (2026-12-14):
 
 - Verified: see `docs/PROGRESS.md`, entry T2.8: the component, unit and smoke tests, `pnpm check` and `pnpm check:int`.
 - Not verified:
-  - the smoke test on Linux, before the pull request's CI run;
+  - the smoke test on Linux, before the pull request's CI runs: the first failed in `pnpm webdriver:setup`, the second at the tab's title, both fixed (see point 5 and point 7);
   - macOS;
   - a screen reader;
   - copy to the clipboard in the running app: copying is tested with a mocked clipboard only;
