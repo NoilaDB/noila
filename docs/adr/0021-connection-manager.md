@@ -48,6 +48,10 @@ The maintainer decided two questions on 2026-12-13, in a question dialog:
 - **tauri-plugin-dialog 2.9.0** (chosen), with its default `gtk3` feature, which uses the GTK that Tauri already links on Linux. It brings `rfd` 0.18.0 and `tauri-plugin-fs` 2.8.0 (a library dependency for its path type; the fs plugin is not registered), and `objc2-uniform-type-identifiers` on macOS. `Cargo.lock` gains these four packages and changes no version.
 - Only Rust calls it (`choose_certificate_file`, `choose_client_key`). The capability grants no `dialog:` permission; a test compares the capability with the command list in `build.rs`, so a plugin permission there fails `cargo test`.
 
+**Minimum macOS version** (found by the release dry run of pull request #26, run 49212608773: the macOS build compiled, and the runtime-dependency gate refused `UniformTypeIdentifiers.framework`, which `rfd` links through `objc2-uniform-type-identifiers` without weak linking, and which exists since macOS 11)
+- Keep Tauri's default of macOS 10.13 and weak-link the framework from `build.rs`: the open dialogs use `setAllowedFileTypes` and would not touch it, but the save dialog would, and nobody can test macOS 10.13 to 10.15.
+- **Require macOS 11 or later** (chosen by the maintainer on 2026-12-14, "macOS 11+ (Recommended)"): `bundle.macOS.minimumSystemVersion` is `11.0` in `tauri.conf.json`, so the bundle and the x86_64 build declare it, and `docs/runtime-deps.md` allows the framework. macOS 10.15 has had no security updates since 2022.
+
 **Test connection**
 - **`test_connection`** opens a session with the dialog's settings (not the saved ones), with a 15-second connect timeout, and closes it. It returns the server, its version, the TLS version and cipher (`MySqlSession::details()`), and the elapsed milliseconds. A kept password or key is read from the store for the saved connection.
 - Errors keep the driver's stable code (`DB_*`), its English message and, when the server sent one, the server's error code (`serverCode`, a new optional field of `CommandError`). The UI translates the code, shows the server's message when it differs, and the server code on its own line.
@@ -68,6 +72,7 @@ A saved password is never sent to the webview: a connection carries `hasPassword
 ## Consequences
 
 - The release binary grows from 16,929,792 to 20,794,368 bytes, the first build with the driver, the secrets crate and the dialog plugin in it.
+- The macOS app requires macOS 11 (Big Sur) or later.
 - The store is chosen per run. If the credential store is available in one run and not in another, the secrets saved in one are not found in the other (KI-24).
 - The connection list has no arrow-key navigation between items yet; Tab moves through them (KI-25).
 - The vault's master password cannot be changed, and a forgotten one cannot be recovered (KI-26).
@@ -97,5 +102,5 @@ Verified on 2026-12-13 and 2026-12-14, on the maintainer's Windows 11 machine:
 Not verified:
 - The dialogs in the running app: the native file dialogs, the master-password prompt, Test connection against a server, and the context menus under the CSP. The agent's shell runs elevated, so the build it starts cannot be controlled; started through File Explorer instead, it would migrate the maintainer's real app database to schema 2, which the installed v0.1.1 refuses (KI-9). Left for the maintainer, or the manual test script of T2.10.
 - `test_connection` end to end against a server: the driver's connect is covered by `int_connect`, the command's mapping by unit tests.
-- Linux and macOS: CI compiles and tests on Linux; the macOS build in the release dry run is the first to compile the Keychain code and the dialog plugin there.
+- Linux and macOS in the running app: CI compiles and tests on Linux; the macOS release dry run compiled the Keychain code and the dialog plugin (run 49212608773), and the app has not been started on macOS.
 - Screen readers and high-contrast themes for the new parts.

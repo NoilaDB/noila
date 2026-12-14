@@ -66,6 +66,9 @@
       "deb": {
         "section": "database"
       }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
     }
   },
   "plugins": {

@@ -29,7 +29,7 @@
 - Notes for the app's use of secrets (T2.5 and later), from ADR-0020:
   - `OsStore::open()`, and `Vault` when it returns `Unavailable`; the methods block, so call them through `spawn_blocking`;
   - the app database stores only the `SecretId`;
-  - done in T2.5 (ADR-0021): the app chooses the store once per run, keeps only `SecretId`s in the database, and asks for the vault's master password when a command needs it; the binary was measured and `node scripts/runtime-deps.mjs` passed; the release dry run of its pull request is the first to compile the macOS Keychain code;
+  - done in T2.5 (ADR-0021): the app chooses the store once per run, keeps only `SecretId`s in the database, and asks for the vault's master password when a command needs it; the binary was measured and `node scripts/runtime-deps.mjs` passed; the macOS release dry run of its pull request compiled the Keychain code for the first time (run 49212608773), and the app now requires macOS 11;
   - the vault cannot yet change its master password or its Argon2id settings (KI-26);
   - a delete on Windows can be undone by another program using Credential Manager at the same moment (KI-23).
 - Notes for IPC commands, from ADR-0007:
@@ -76,15 +76,16 @@
 - `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers: `int_connect` 4 passed in 18.2 s, `int_os_store` 5 in 3.8 s, `int_harness` 5 in 12.2 s.
 - Release binary: `pnpm tauri build --no-bundle`: exit 0, `noila.exe` 20,794,368 bytes (3,864,576 more than in T2.4: the first build with the driver, the secrets crate and the dialog plugin). `node scripts/runtime-deps.mjs`: PASS runtime-deps, 29 direct dependencies, all allowed. Started once from the agent's shell, the build created its tables: its own app database (in the redirected folder) has schema version 2 and no connections.
 - Not verified, the running app (KI-27): the agent's shell runs elevated, so the window it starts cannot be controlled, and starting the build through File Explorer would move the maintainer's real app database to schema 2, which the installed v0.1.1 refuses (KI-9). A MySQL 8.4 container labeled `noila-test` was started for the check and removed. Not seen: the native file dialogs, the master-password prompt, "Test connection" against a server, the context menus under the CSP, the dialog's layout. Also not verified: Linux and macOS in the running app, screen readers.
-- Known issues: KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app. CHANGELOG: four lines under `[Unreleased]`, Added.
+- CI of pull request #26, first push (head `8245422`): the four required checks and the Windows and Linux release dry runs passed. The macOS dry run (run 49212608773) compiled the app, the first macOS build with the Keychain code and the dialog plugin, but the runtime-dependency gate refused `UniformTypeIdentifiers.framework`, which `rfd` links and which exists since macOS 11, while Tauri declared macOS 10.13. The maintainer chose "macOS 11+ (Recommended)" on 2026-12-14, over weak-linking the framework: `tauri.conf.json` sets `minimumSystemVersion` to `11.0`, and `docs/runtime-deps.md` allows the framework (ADR-0021). Checked locally: the gate's allowlist accepts the `otool -L` output of that run, 18 libraries for each architecture.
+- Known issues: KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app. CHANGELOG: four lines under `[Unreleased]`, Added, and one under Changed (macOS 11).
 - Decisions: ADR-0021 is new. ADR-0001 gains the pinned versions, ADR-0002 an update section, ADR-0020 the Linux evidence. `docs/ARCHITECTURE.md` gets the new parts and ADR-0021.
 - Also recorded here: the merge of #25 (T2.4) and its Linux evidence, in the T2.4 entry.
 - Files:
-  - root: `Cargo.lock`, `pnpm-lock.yaml`, `NOTICE`, `CHANGELOG.md`, `KNOWN_ISSUES.md`;
+  - root: `Cargo.lock`, `pnpm-lock.yaml`, `NOTICE`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `README.md`;
   - `crates/storage/`: `migrations/0002_connections.sql`, `schema/v0002.sql`, `src/connections.rs`, `src/connections/tests.rs`, `src/error.rs`, `src/lib.rs`, `src/migrations.rs`, `src/tests.rs`;
-  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/credentials.rs`, `src/credentials/tests.rs`, `src/files.rs`, `src/error.rs`, `src/ipc.rs`, `src/main.rs`, `src/test_support.rs`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `tauri.conf.json`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/credentials.rs`, `src/credentials/tests.rs`, `src/files.rs`, `src/error.rs`, `src/ipc.rs`, `src/main.rs`, `src/test_support.rs`;
   - `apps/desktop/`: `package.json`; in `src/`: `App.tsx`, `test-setup.ts`, `components/ConfirmDialog.tsx`, `components/Modal.tsx`, `components/ui/context-menu.tsx`, `connections/` (`ConnectionDialog.tsx`, `ConnectionList.tsx`, `DeleteDialog.tsx`, `GroupDialog.tsx`, `colors.ts`, `connection-actions.ts`, `connection-store.ts`, `form.ts`, `test-data.ts` and the tests), `i18n/en.ts`, `ipc/FailureMessage.tsx`, `ipc/bindings.ts`, `ipc/command-error.ts`, `ipc/failure.ts`, `lib/chars.ts`, `secrets/` (`VaultDialog.tsx`, `vault-actions.ts`, `vault-store.ts` and the test), `shell/Sidebar.tsx`, `test/ipc.ts`, and the tests `ipc/command-error.test.ts`, `lib/chars.test.ts`, `shell/AppShell.test.tsx`;
-  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0020-secrets.md`, `docs/adr/0021-connection-manager.md`, this file.
+  - docs: `docs/ARCHITECTURE.md`, `docs/runtime-deps.md`, `docs/adr/0001-stack.md`, `docs/adr/0002-licenses.md`, `docs/adr/0020-secrets.md`, `docs/adr/0021-connection-manager.md`, this file.
 
 ### T2.4 — Secrets crate — 2026-12-13
 - Branch `feat/T2.4-secrets`, started by the maintainer on 2026-12-13 ("T2.4 ni boshla"), from `main` at `0b9edfc`.
