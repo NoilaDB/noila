@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -155,3 +155,26 @@ Last reviewed: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 u
 - Since: 2026-12-14 (T2.6b, SSH in the app)
 - Detail: When an SSH server's host key has changed, Noila blocks the connection and names the new fingerprint and the file and line of the old key (ADR-0022, ADR-0023). If the change is expected, for example after the server was reinstalled, the old line must be removed by hand: from `known_hosts` in Noila's app data folder, or from the user's `~/.ssh/known_hosts`. The app cannot list, remove or replace the host keys it has recorded.
 - Closed by: a list of the app's recorded host keys with a way to remove one, and, after a changed-key warning, a replace action that asks for confirmation; with component and unit tests.
+
+### KI-30: MariaDB sequences and packages are not listed
+- Area: metadata
+- Since: 2026-12-14 (T2.7, metadata)
+- Detail: The metadata operations know six kinds of objects: tables, views, procedures, functions, triggers and events (ADR-0024). MariaDB also has sequences, which `information_schema.TABLES` lists as `SEQUENCE`, and packages, which `information_schema.ROUTINES` lists as `PACKAGE` and `PACKAGE BODY`. Noila lists neither, so the object tree will not show them. A table with history (`WITH SYSTEM VERSIONING`) is listed as a table, and the session's own temporary tables, which MariaDB 11.2 and later lists as `TEMPORARY`, are not listed.
+- Closed by: a sequence kind, designed together with PostgreSQL's sequences (Phase 7), and a package kind if a task needs it; with integration tests on MariaDB.
+
+### KI-31: Metadata is not tested with case-insensitive table names
+- Area: metadata, servers
+- Since: 2026-12-14 (T2.7, metadata)
+- Detail: The test servers run on Linux with `lower_case_table_names = 0`, so database and table names are case-sensitive. Servers on Windows and macOS use 1 or 2 by default; there a name asked for in another case may be found by `SHOW CREATE` but not by the `information_schema` queries, or the other way round. Not tested either: servers outside the matrix (MySQL 9.x, MariaDB 10.6 and 11.4), and schemas with thousands of tables, whose listing time was not measured.
+- Closed by: integration tests on a server with `lower_case_table_names = 1`, and a measurement of a large schema in `docs/perf.md`.
+
+### KI-32: Some binary column defaults are reported wrongly by the servers, and break "show DDL" on MariaDB 10.11
+- Area: metadata, servers
+- Since: 2026-12-14 (T2.7, metadata)
+- Detail: Noila reads column defaults from `information_schema.COLUMNS`, and writes the default of a BINARY, VARBINARY or BLOB column in hex, such as `0x7A7B` (ADR-0024). Some servers lose part of such a default before Noila sees it. For the test table `noila_meta.binary_defaults`, with the defaults `x'00ABCD'` and `x'ABCD'`:
+  - MySQL 8.0.46 and 8.4.13 cut the first at its zero byte and report `0x`; the second is right;
+  - MariaDB 10.11.20 reports both as text, with `?` for each byte that is not text: `0x003F3F` and `0x3F3F`;
+  - MariaDB 11.8.10 reports both correctly.
+
+  The DDL keeps these defaults on MySQL 8.0, MySQL 8.4 and MariaDB 11.8. MariaDB 10.11 writes the bytes themselves into its `CREATE TABLE` statement, which is then not UTF-8 text. For such a table Noila returns an error instead of the DDL: it does not replace the bytes, because a changed statement would create a different default. The tests check each of these results as it is (`tests/int_metadata.rs`, `binary_defaults`).
+- Closed by: reading binary defaults from a source that keeps their bytes, and DDL as bytes or with such defaults written in hex; with the same integration tests then expecting the right values.

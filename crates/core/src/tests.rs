@@ -122,6 +122,12 @@ fn every_error() -> Vec<DbError> {
         DbError::NotSupportedYet {
             operation: "transactions",
         },
+        DbError::ObjectNotFound {
+            object: "table `shop`.`orders`".to_owned(),
+        },
+        DbError::DefinitionHidden {
+            object: "procedure `shop`.`refund`".to_owned(),
+        },
         DbError::SessionClosed,
         DbError::ResultDelivery {
             message: "the tab was closed".to_owned(),
@@ -142,6 +148,8 @@ fn every_error() -> Vec<DbError> {
             | DbError::ConnectionLost { .. }
             | DbError::Unsupported { .. }
             | DbError::NotSupportedYet { .. }
+            | DbError::ObjectNotFound { .. }
+            | DbError::DefinitionHidden { .. }
             | DbError::SessionClosed
             | DbError::ResultDelivery { .. }
             | DbError::Driver { .. } => {}
@@ -318,6 +326,7 @@ impl DbSession for FakeSession {
     async fn list_databases(&mut self) -> Result<Vec<DatabaseInfo>, DbError> {
         Ok(vec![DatabaseInfo {
             name: "noila_fixture".to_owned(),
+            system: false,
         }])
     }
 

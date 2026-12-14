@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use mysql_async::Conn;
 use mysql_async::prelude::Queryable;
+use mysql_async::{Conn, Params, Row};
 use noila_core::{
     CancelHandle, CancelQuery, DatabaseInfo, DbError, DbSession, ExecOptions, ExecSummary,
     ObjectInfo, ObjectKind, ObjectRef, ResultSink, Scope, ServerFlavor, ServerInfo, ServerVersion,
@@ -11,6 +11,7 @@ use noila_core::{
 };
 
 use crate::error::session_error;
+use crate::metadata::{self, ColumnRow, ForeignKeyRow, IndexRow};
 
 /// The prefix that older MariaDB servers put before their version, so that old MySQL clients accept them.
 const MARIADB_COMPATIBILITY_PREFIX: &str = "5.5.5-";
@@ -25,6 +26,8 @@ pub struct MySqlSession {
     conn: Option<Conn>,
     /// Set while a command runs. Still set when the next call begins, it means the command's future was dropped.
     in_command: bool,
+    /// The server's flavor and version, read when the session opened. Metadata queries depend on them (ADR-0024).
+    server: Option<ServerInfo>,
 }
 
 /// How a session talks to its server: its connection id, TLS, and character sets. The status bar and the connection
@@ -52,6 +55,7 @@ impl MySqlSession {
         Self {
             conn: Some(conn),
             in_command: false,
+            server: None,
         }
     }
 
@@ -111,6 +115,41 @@ impl MySqlSession {
         })
     }
 
+    /// The server's information, as read when the session opened.
+    async fn server(&mut self) -> Result<ServerInfo, DbError> {
+        match &self.server {
+            Some(server) => Ok(server.clone()),
+            None => self.server_info().await,
+        }
+    }
+
+    /// Runs a prepared statement with `params` and returns its rows.
+    async fn rows(
+        &mut self,
+        sql: &str,
+        params: impl Into<Params> + Send,
+    ) -> Result<Vec<Row>, DbError> {
+        let conn = self.begin_command()?;
+        let result = conn.exec(sql, params).await;
+        self.end_command(result)
+    }
+
+    /// Runs `sql` as text and returns its first row, if any.
+    async fn first_row(&mut self, sql: &str) -> Result<Option<Row>, DbError> {
+        let conn = self.begin_command()?;
+        let result = conn.query_first(sql).await;
+        self.end_command(result)
+    }
+
+    /// Whether the user can see `database`.
+    async fn database_exists(&mut self, database: &str) -> Result<bool, DbError> {
+        let rows = self.rows(metadata::DATABASE_EXISTS, (database,)).await?;
+        let mut counts = rows
+            .into_iter()
+            .map(|row| metadata::convert::<(u64,)>(row, "information_schema.SCHEMATA"));
+        Ok(counts.next().transpose()?.is_some_and(|(count,)| count > 0))
+    }
+
     /// The connection for a new command, after checking that the last one finished.
     fn begin_command(&mut self) -> Result<&mut Conn, DbError> {
         if self.in_command {
@@ -158,27 +197,122 @@ impl DbSession for MySqlSession {
         let (version_text, session_time_zone) = self
             .end_command(result)?
             .ok_or_else(|| no_row("SELECT VERSION()"))?;
-        server_info(version_text, session_time_zone)
+        let info = server_info(version_text, session_time_zone)?;
+        self.server = Some(info.clone());
+        Ok(info)
     }
 
     async fn list_databases(&mut self) -> Result<Vec<DatabaseInfo>, DbError> {
-        Err(not_yet("listing databases"))
+        let conn = self.begin_command()?;
+        let result = conn.query::<Row, _>(metadata::DATABASES).await;
+        let mut databases = self
+            .end_command(result)?
+            .into_iter()
+            .map(|row| {
+                let (name,) = metadata::convert::<(String,)>(row, "information_schema.SCHEMATA")?;
+                Ok(DatabaseInfo {
+                    system: metadata::is_system_database(&name),
+                    name,
+                })
+            })
+            .collect::<Result<Vec<_>, DbError>>()?;
+        metadata::sort_by_name(&mut databases, |database| &database.name);
+        Ok(databases)
     }
 
     async fn list_objects(
         &mut self,
-        _scope: &Scope,
-        _kind: ObjectKind,
+        scope: &Scope,
+        kind: ObjectKind,
     ) -> Result<Vec<ObjectInfo>, DbError> {
-        Err(not_yet("listing objects"))
+        let database = scope.database.as_str();
+        let names = match kind {
+            ObjectKind::Table | ObjectKind::View => {
+                let flavor = self.server().await?.flavor;
+                let rows = self.rows(metadata::TABLES, (database,)).await?;
+                let mut names = Vec::new();
+                for row in rows {
+                    let (name, table_type) =
+                        metadata::convert::<(String, String)>(row, "information_schema.TABLES")?;
+                    if metadata::table_kind(flavor, &table_type) == Some(kind) {
+                        names.push(name);
+                    }
+                }
+                names
+            }
+            ObjectKind::Procedure | ObjectKind::Function => {
+                let routine_type = metadata::routine_type(kind).unwrap_or_default();
+                let rows = self
+                    .rows(metadata::ROUTINES, (database, routine_type))
+                    .await?;
+                names_of(rows, "information_schema.ROUTINES")?
+            }
+            ObjectKind::Trigger => {
+                let rows = self.rows(metadata::TRIGGERS, (database,)).await?;
+                names_of(rows, "information_schema.TRIGGERS")?
+            }
+            ObjectKind::Event => {
+                let rows = self.rows(metadata::EVENTS, (database,)).await?;
+                names_of(rows, "information_schema.EVENTS")?
+            }
+        };
+        // An empty list is either an empty folder or a database that the user cannot see.
+        if names.is_empty() && !self.database_exists(database).await? {
+            return Err(DbError::ObjectNotFound {
+                object: metadata::describe_database(database),
+            });
+        }
+        let mut objects: Vec<ObjectInfo> = names
+            .into_iter()
+            .map(|name| ObjectInfo { name, kind })
+            .collect();
+        metadata::sort_by_name(&mut objects, |object| &object.name);
+        Ok(objects)
     }
 
-    async fn describe_table(&mut self, _table: &TableRef) -> Result<TableDescription, DbError> {
-        Err(not_yet("describing a table"))
+    async fn describe_table(&mut self, table: &TableRef) -> Result<TableDescription, DbError> {
+        let server = self.server().await?;
+        let names = (table.database.as_str(), table.name.as_str());
+        let columns = self
+            .rows(metadata::COLUMNS, names)
+            .await?
+            .into_iter()
+            .map(|row| Ok(ColumnRow::from_row(row)?.describe(server.flavor)))
+            .collect::<Result<Vec<_>, DbError>>()?;
+        if columns.is_empty() {
+            // Every table and view has a column, so it does not exist or the user cannot see it.
+            return Err(DbError::ObjectNotFound {
+                object: metadata::describe_object(ObjectKind::Table, &table.database, &table.name),
+            });
+        }
+        let index_rows = self
+            .rows(metadata::indexes_query(&server), names)
+            .await?
+            .into_iter()
+            .map(IndexRow::from_row)
+            .collect::<Result<Vec<_>, DbError>>()?;
+        let key_rows = self
+            .rows(metadata::FOREIGN_KEYS, names)
+            .await?
+            .into_iter()
+            .map(ForeignKeyRow::from_row)
+            .collect::<Result<Vec<_>, DbError>>()?;
+        Ok(TableDescription {
+            columns,
+            indexes: metadata::indexes(index_rows)?,
+            foreign_keys: metadata::foreign_keys(key_rows),
+        })
     }
 
-    async fn get_ddl(&mut self, _object: &ObjectRef) -> Result<String, DbError> {
-        Err(not_yet("reading DDL"))
+    async fn get_ddl(&mut self, object: &ObjectRef) -> Result<String, DbError> {
+        let describe = || metadata::describe_object(object.kind, &object.database, &object.name);
+        let (sql, column) = metadata::ddl_statement(object);
+        let row = self
+            .first_row(&sql)
+            .await
+            .map_err(|error| metadata::not_found(error, describe))?
+            .ok_or_else(|| DbError::ObjectNotFound { object: describe() })?;
+        metadata::ddl_from_row(row, column, object)
     }
 
     async fn execute_stream(
@@ -249,6 +383,13 @@ pub(crate) fn server_info(
         version_text,
         session_time_zone,
     })
+}
+
+/// The names in the first column of `rows`.
+fn names_of(rows: Vec<Row>, what: &str) -> Result<Vec<String>, DbError> {
+    rows.into_iter()
+        .map(|row| metadata::convert::<(String,)>(row, what).map(|(name,)| name))
+        .collect()
 }
 
 fn not_yet(operation: &'static str) -> DbError {

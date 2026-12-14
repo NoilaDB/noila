@@ -40,8 +40,8 @@ pub use exec::{
     TxMode,
 };
 pub use meta::{
-    ColumnDescription, DatabaseInfo, ForeignKeyDescription, IndexDescription, ObjectInfo,
-    ObjectKind, ObjectRef, Scope, TableDescription, TableRef,
+    ColumnDefault, ColumnDescription, DatabaseInfo, ForeignKeyDescription, IndexDescription,
+    IndexPart, ObjectInfo, ObjectKind, ObjectRef, Scope, TableDescription, TableRef,
 };
 pub use server::{ServerFlavor, ServerInfo, ServerVersion};
 pub use value::{Date, DateTime, DbValue, Time};

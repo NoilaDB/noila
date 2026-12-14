@@ -67,6 +67,19 @@ pub enum DbError {
         /// The operation, such as "transactions".
         operation: &'static str,
     },
+    /// A database object, or the database that holds it, does not exist, or the user cannot see it. Also
+    /// returned for an object asked for as the wrong kind, such as a view as a table.
+    #[error("{object} was not found")]
+    ObjectNotFound {
+        /// The object, such as "table `shop`.`orders`".
+        object: String,
+    },
+    /// The server shows the object to this user but not its definition, which needs more privileges.
+    #[error("the server does not show the definition of {object} to this user")]
+    DefinitionHidden {
+        /// The object, such as "procedure `shop`.`refund`".
+        object: String,
+    },
     /// The session was used after it was closed or after its connection was lost.
     #[error("the session is closed")]
     SessionClosed,
@@ -101,6 +114,8 @@ impl DbError {
             Self::ConnectionLost { .. } => "DB_CONNECTION_LOST",
             Self::Unsupported { .. } => "DB_UNSUPPORTED",
             Self::NotSupportedYet { .. } => "DB_NOT_SUPPORTED_YET",
+            Self::ObjectNotFound { .. } => "DB_OBJECT_NOT_FOUND",
+            Self::DefinitionHidden { .. } => "DB_DEFINITION_HIDDEN",
             Self::SessionClosed => "DB_SESSION_CLOSED",
             Self::ResultDelivery { .. } => "DB_RESULT_DELIVERY_FAILED",
             Self::Driver { .. } => "DB_DRIVER_ERROR",

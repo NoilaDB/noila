@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.6b SSH in the app**, started by the maintainer on 2026-12-14 ("Ha, boshla"), on branch `feat/T2.6b-ssh-in-app`: the SSH section of the connection dialog, the SSH secrets in the credential store, the host key prompt, and "Test connection" through the tunnel; the design is in ADR-0023.
-- Status: implemented and verified locally (entry "T2.6b" under Done); pull request and merge follow.
-- Next action: after T2.6b is merged, **T2.7 Metadata**: list databases and objects, describe tables, get DDL, with integration tests on every server version (MASTER.md §13).
+- Current task: **T2.7 Metadata**, started by the maintainer on 2026-12-14 ("Ha, boshla"), on branch `feat/T2.7-metadata`: databases, objects of each kind, table descriptions and DDL in the MySQL driver, with integration tests on every server version; the design is in ADR-0024.
+- Status: implemented and verified locally (entry "T2.7" under Done); pull request and merge follow.
+- Next action: after T2.7 is merged, **T2.8 Object tree UI**: lazy loading, refresh, filter, and a context menu (open, copy name, show DDL), with component tests and a WebDriver smoke test (MASTER.md §13).
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +58,88 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.7 — Metadata — 2026-12-14
+- Branch `feat/T2.7-metadata`, started by the maintainer on 2026-12-14 ("Ha, boshla"), from `main` at `34587b1`.
+- Scope: MASTER.md §13 T2.7: list databases and objects (tables, views, procedures, functions, triggers, events), describe a table (columns, indexes, foreign keys), get DDL; integration tests on every server version, including MariaDB differences. No IPC command and no UI: those come with T2.8 and T2.9.
+- Before deciding, the agent ran the same `information_schema` and `SHOW CREATE` queries on the four servers, in `noila-test` containers started by the harness, with a throwaway test that was deleted. What differs is in ADR-0024, "Context".
+- The agent's choices are in ADR-0024:
+  - `information_schema` with parameters, and `SHOW CREATE` for DDL, read by its result column's name;
+  - the session keeps its `ServerInfo` and chooses the index query by flavor and version;
+  - column defaults in one form for both flavors (`ColumnDefault`: NULL, a value, or an expression), with `auto_increment` and `generated`;
+  - index parts that say whether they are a column, a prefix or an expression;
+  - `DatabaseInfo.system`;
+  - two error kinds, `DB_OBJECT_NOT_FOUND` and `DB_DEFINITION_HIDDEN`;
+  - `SYSTEM VIEW` listed as views on MySQL and as tables on MariaDB, and MariaDB's sequences not listed yet (KI-30);
+  - every list sorted by the driver.
+- What was built:
+  - `crates/core`: `ColumnDefault`, `IndexPart`, the new fields, and the two error kinds;
+  - `crates/driver-mysql`: `metadata.rs` (the queries and the conversions) and the four operations in `session.rs`;
+  - the fixture `crates/driver-mysql/tests/sql/noila_meta.sql` and `tests/int_metadata.rs`.
+- Evidence:
+  - **every server version:** `crates/driver-mysql/tests/int_metadata.rs`, one test for each of MySQL 8.0.46 and 8.4.13 and MariaDB 10.11.20 and 11.8.10, all four passed in 11.2 s. Each loads `noila_meta`, then the flavor's own objects: a functional index on MySQL, and a table with history and a sequence on MariaDB. It checks:
+    - the database list, with the system databases marked and an empty database listed;
+    - each kind in name order: two tables, two views (one with a space in its name), a procedure and a function with the same name, a trigger and an event. A table name with Uzbek Latin, a backtick and a double quote is listed, described, and its DDL read;
+    - an empty database: empty lists; a missing one: `DB_OBJECT_NOT_FOUND` for each kind;
+    - all 19 columns of `customers` with their defaults, `auto_increment` and `generated`, and its five or four indexes. The index parts cover a primary key, a unique key, a prefix, a descending part, and on MySQL an expression;
+    - foreign keys within the database, with two columns in an order that is not the primary key's, and to another database (`noila_fixture.texts`); and the index the server creates for a foreign key;
+    - views with columns, and no indexes or foreign keys;
+    - the DDL of each kind, and of MariaDB's table with history;
+    - a missing object of each kind, a view asked for as a table, a table asked for as a view or a procedure, and a missing database: each `DB_OBJECT_NOT_FOUND`. The session goes on working;
+    - binary defaults (KI-32), with each server's own result;
+    - a second account with only `SELECT` and `EXECUTE`:
+      - it sees only its databases, and `performance_schema` on MySQL;
+      - the procedures are listed, but their DDL is `DB_DEFINITION_HIDDEN`;
+      - no triggers or events are listed;
+      - reading a trigger's DDL gives the server's own error 1227;
+      - another database is not found;
+    - the operations through `Box<dyn DbSession>`;
+  - **MariaDB differences** checked per flavor in that test:
+    - display widths (`int(11)`, `year(4)`);
+    - expression defaults as each server writes them (`CURRENT_TIMESTAMP` and `current_timestamp()`);
+    - `information_schema.TABLES`, a view on MySQL and a table on MariaDB, with its DDL;
+    - `mysql.user`, a table on MySQL and a view on MariaDB;
+    - the table with history, listed as a table, and the sequence, not listed;
+    - which databases a user with fewer privileges sees;
+    - binary defaults;
+  - **unit tests:** 22 in `crates/driver-mysql/src/metadata/tests.rs`, with the rows that the servers returned:
+    - MySQL's and MariaDB's defaults, and that both describe the same columns alike;
+    - MariaDB's escapes, and its numbers, bits, hex and expressions;
+    - binary defaults in one notation;
+    - table types per flavor;
+    - system databases, and the name order;
+    - grouping and order of indexes and foreign keys;
+    - the index query per version;
+    - quoting in `SHOW CREATE`;
+    - which server errors mean "not found";
+    - reading the DDL column: a hidden definition, a view asked for as a table, and bytes that are not text;
+  - `crates/driver-mysql/tests/int_connect.rs` no longer expects `list_databases` to be unsupported: it lists `noila_fixture`, and `commit` is still unsupported.
+- Mutation checks, 19, each reverted and each caught. They ran against the unit tests and against `int_metadata` on the four servers:
+  - caught by both: `SYSTEM VIEW` with the wrong kind; MySQL's NULL default lost; MariaDB's strings not unescaped; binary defaults not normalized; hex digits not uppercased; the primary key not first; index parts out of order; "not found" errors not mapped; a hidden definition reported as a driver error; index expressions never read; no system databases; lists not sorted; procedures and functions swapped; `auto_increment` not seen; MySQL's empty generation expression taken as generated;
+  - caught by the unit tests only: foreign key columns out of key order. The servers already return them in order;
+  - caught by the integration tests only: a missing database listing nothing; a missing table described as empty; tables listed regardless of their type.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test:
+  - `noila` 84 passed and 1 ignored;
+  - `noila-core` 11;
+  - `noila-driver-mysql` 35 passed and 10 ignored;
+  - `noila-secrets` 29 passed and 5 ignored;
+  - `noila-ssh` 20 passed and 9 ignored;
+  - `noila-storage` 43;
+  - `noila-test-support` 10 passed and 7 ignored;
+  - Vitest: 24 files, 262 tests.
+- `pnpm check:int`: PASS docker, PASS integration tests, PASS leftover containers. `int_connect` 4 passed in 18.5 s, `int_metadata` 4 in 9.7 s, `int_ssh_tunnel` 2 in 12.3 s, `int_os_store` 5 in 4.3 s, `int_tunnel` 9 in 18.5 s, `int_harness` 5 in 13.6 s, `int_ssh_server` 2 in 3.6 s.
+- Not verified:
+  - servers outside the matrix, case-insensitive table names (`lower_case_table_names` 1 or 2), and the listing time of large schemas (KI-31);
+  - the operations from the app: no command uses them yet (T2.8, T2.9);
+  - CI on Linux: this pull request is its first run.
+- Known issues: KI-30, KI-31 and KI-32 added. CHANGELOG: no entry, because nothing is visible to the user yet; the commit has `Changelog: skip`.
+- Decisions: ADR-0024 is new; ADR-0017 gets a T2.7 update. `docs/ARCHITECTURE.md` gets the driver's `metadata.rs` and ADR-0024.
+- Also recorded here: the merge of #28 (T2.6b), in the T2.6b entry.
+- Files:
+  - root: `CLAUDE.md` (the `pnpm check:int` row: the metadata tests, and about 80 s instead of 70 s), `KNOWN_ISSUES.md`;
+  - `crates/core/src/`: `error.rs`, `lib.rs`, `meta.rs`, `tests.rs`;
+  - `crates/driver-mysql/`: `src/lib.rs`, `src/session.rs`, `src/metadata.rs` (new), `src/metadata/tests.rs` (new), `tests/int_connect.rs`, `tests/int_metadata.rs` (new), `tests/sql/noila_meta.sql` (new);
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0017-core-crate-and-driver-traits.md`, `docs/adr/0024-metadata.md` (new), this file.
+
 ### T2.6b — SSH tunnels in the app — 2026-12-14
 - Branch `feat/T2.6b-ssh-in-app`, started by the maintainer on 2026-12-14 ("Ha, boshla"), from `main` at `f7ddb4f`.
 - Scope: the second half of T2.6 in the maintainer's split ("T2.6a + T2.6b (Recommended)", ADR-0022). Host keys are checked against the app's own `known_hosts` and, read-only, the user's `~/.ssh/known_hosts` ("Ikkalasi (Recommended)").
@@ -138,10 +220,14 @@
 - Not verified:
   - the dialog, the key file dialog and the host key prompt in the running app: started from the agent's elevated shell, the app cannot be clicked, and a build started through File Explorer would move the maintainer's app database to schema 3 (KI-9, KI-27);
   - `run_test_input` against a server: its steps run in `int_ssh_tunnel`, and its parts are unit-tested;
-  - CI on Linux: this pull request is its first run.
+  - CI on Linux was verified on the pull request (see "Merged").
 - Known issues: KI-29 added; KI-27 and KI-28 updated. CHANGELOG: SSH tunnels under Added.
 - Decisions: ADR-0023 is new. ADR-0018 gets a T2.6b update, and ADR-0022 the Linux CI result of T2.6a. `docs/ARCHITECTURE.md` gets the app crate's `tunnel.rs` and ADR-0023. `docs/runtime-deps.md` gets `userenv.dll`.
 - Also recorded here: the merge of #27 (T2.6a), in the T2.6a entry.
+- Merged:
+  - pull request #28, head `a4b0807`. All 7 checks passed: the 4 required ones (`check (windows-latest)`, `check (ubuntu-22.04)`, `check:int (ubuntu-22.04)`, `changelog`), and the Windows, Linux and macOS release dry runs, in runs 49260510782, 49260510802 and 49260510732;
+  - the first macOS dry run was cancelled after 15 minutes, because GitHub found no hosted runner for it ("The job was not acquired by Runner of type hosted even after multiple attempts"). While checking at the maintainer's first "Tekshir va birlashtir", the agent re-ran only that job, and the maintainer chose to wait for it ("Kutamiz"). Attempt 2 passed from 12:57 to 13:02 UTC, with `PASS runtime-deps`: 18 direct dependencies, all allowed for macOS, so `russh` added none;
+  - squash-merged by the agent at the maintainer's second "Tekshir va birlashtir" on 2026-12-14 at 13:19 UTC, as `34587b1`. GitHub shows the merge as by Erkinbek, because `gh` uses the maintainer's token. The branch was deleted on GitHub and locally. Recorded in T2.7's change.
 - Files:
   - root: `Cargo.lock`, `CHANGELOG.md`, `CLAUDE.md` (the `pnpm check:int` row: the tunnel test, and about 70 s instead of 35 s), `KNOWN_ISSUES.md`;
   - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/files.rs`, `src/ipc.rs`, `src/main.rs`, `src/tunnel.rs` (new), `src/tunnel/tests.rs` (new);
