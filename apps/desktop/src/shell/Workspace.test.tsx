@@ -238,6 +238,49 @@ describe("the workspace tabs", () => {
     ).toBe("CREATE PROCEDURE `customer_count`() SELECT 1");
   });
 
+  it("offers to reconnect a lost connection, and loads the tab again only after the user's click", async () => {
+    let lost = true;
+    respond(
+      invoke,
+      handlers({
+        get_ddl: () => {
+          if (lost) {
+            throw commandError("CONNECTION_LOST", "The server did not answer within 60 seconds.");
+          }
+          return "CREATE PROCEDURE `customer_count`() SELECT 1";
+        },
+        reconnect_connection: () => {
+          lost = false;
+          return { kind: "opened", server: { server: "MySQL", version: "8.4.3" } };
+        },
+        list_databases: () => [],
+      }),
+    );
+    act(() => {
+      openTab("ddl", COUNT);
+    });
+    render(<Workspace />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "The connection to the server was lost. Reconnect to go on.",
+    );
+    expect(alert.textContent).toContain("The server did not answer within 60 seconds.");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(argsOf(invoke, "get_ddl")).toHaveLength(1);
+    expect(argsOf(invoke, "open_connection")).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+      await Promise.resolve();
+    });
+    expect(
+      (await screen.findByLabelText("The CREATE statement of customer_count")).textContent,
+    ).toBe("CREATE PROCEDURE `customer_count`() SELECT 1");
+    expect(argsOf(invoke, "reconnect_connection")).toEqual([{ id: LOCAL.id }]);
+    expect(argsOf(invoke, "get_ddl")).toHaveLength(2);
+  });
+
   it("moves between tabs with the arrow keys and closes them with Delete, a middle click or their button", () => {
     respond(invoke, handlers());
     act(() => {

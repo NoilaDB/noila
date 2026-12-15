@@ -55,7 +55,7 @@ export type Row = RowBase &
       }
     | {
         kind: "status";
-        status: "connecting" | "loading" | "empty" | "noMatches" | "failed";
+        status: "connecting" | "loading" | "empty" | "noMatches" | "failed" | "lost";
         failure: Failure | null;
       }
   );
@@ -187,8 +187,8 @@ export function visibleRows({ groups, connections, collapsedGroups, tree }: Inpu
       status(key, level + 1, "connecting");
       return;
     }
-    if (state.kind === "failed") {
-      status(key, level + 1, "failed", state.failure);
+    if (state.kind === "failed" || state.kind === "lost") {
+      status(key, level + 1, state.kind, state.failure);
       return;
     }
     const load = tree.databases[connection.id];

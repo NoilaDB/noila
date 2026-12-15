@@ -1,121 +1,19 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
-
-use async_trait::async_trait;
 use noila_core::{
-    CancelHandle, CancelQuery, ColumnDefault, ColumnDescription, DatabaseInfo, DbError, DbSession,
-    ExecOptions, ExecSummary, ForeignKeyDescription, IndexDescription, IndexPart, ObjectInfo,
-    ObjectKind, ObjectRef, ResultSink, Scope, ServerFlavor, ServerInfo, ServerVersion,
-    TableDescription, TableRef, TxMode,
+    ColumnDefault, ColumnDescription, ForeignKeyDescription, IndexDescription, IndexPart,
+    ObjectKind, TableDescription, TableRef,
 };
 use serde_json::json;
 
-use super::{ObjectKindName, OpenOutcome, OpenSession, ServerSummary, Sessions, TableStructure};
-use crate::error::CommandError;
+use super::{
+    ObjectKindName, OpenOutcome, ServerSummary, TabSession, TabSessionOutcome, TableStructure,
+};
 use crate::tunnel::HostKeyPrompt;
-
-struct NoCancel;
-
-#[async_trait]
-impl CancelQuery for NoCancel {
-    async fn cancel(&self) -> Result<(), DbError> {
-        unsupported()
-    }
-}
-
-/// A session that answers `list_databases` and records that it was closed.
-struct FakeSession {
-    closed: Arc<AtomicBool>,
-}
-
-fn unsupported<T>() -> Result<T, DbError> {
-    Err(DbError::NotSupportedYet {
-        operation: "this fake",
-    })
-}
-
-#[async_trait]
-impl DbSession for FakeSession {
-    async fn server_info(&mut self) -> Result<ServerInfo, DbError> {
-        Ok(ServerInfo {
-            flavor: ServerFlavor::MySql,
-            version: ServerVersion::new(8, 4, 3),
-            version_text: "8.4.3".to_owned(),
-            session_time_zone: "+00:00".to_owned(),
-        })
-    }
-
-    async fn list_databases(&mut self) -> Result<Vec<DatabaseInfo>, DbError> {
-        Ok(vec![DatabaseInfo {
-            name: "noila_fixture".to_owned(),
-            system: false,
-        }])
-    }
-
-    async fn list_objects(
-        &mut self,
-        _scope: &Scope,
-        _kind: ObjectKind,
-    ) -> Result<Vec<ObjectInfo>, DbError> {
-        unsupported()
-    }
-
-    async fn describe_table(&mut self, _table: &TableRef) -> Result<TableDescription, DbError> {
-        unsupported()
-    }
-
-    async fn get_ddl(&mut self, _object: &ObjectRef) -> Result<String, DbError> {
-        unsupported()
-    }
-
-    async fn execute_stream(
-        &mut self,
-        _sql: &str,
-        _options: ExecOptions,
-        _sink: &mut dyn ResultSink,
-    ) -> Result<ExecSummary, DbError> {
-        unsupported()
-    }
-
-    async fn begin(&mut self, _mode: TxMode) -> Result<(), DbError> {
-        unsupported()
-    }
-
-    async fn commit(&mut self) -> Result<(), DbError> {
-        unsupported()
-    }
-
-    async fn rollback(&mut self) -> Result<(), DbError> {
-        unsupported()
-    }
-
-    fn cancel_handle(&self) -> CancelHandle {
-        CancelHandle::new(NoCancel)
-    }
-
-    async fn close(self: Box<Self>) -> Result<(), DbError> {
-        self.closed.store(true, Ordering::SeqCst);
-        Ok(())
-    }
-}
 
 fn server() -> ServerSummary {
     ServerSummary {
-        server: "MySQL".to_owned(),
-        version: "8.4.3".to_owned(),
+        server: "MariaDB".to_owned(),
+        version: "11.8.10".to_owned(),
     }
-}
-
-/// An open session whose closing sets `closed`.
-fn open_session(closed: &Arc<AtomicBool>) -> OpenSession {
-    OpenSession::new(
-        Box::new(FakeSession {
-            closed: closed.clone(),
-        }),
-        None,
-        server(),
-    )
 }
 
 fn prompt() -> HostKeyPrompt {
@@ -128,135 +26,28 @@ fn prompt() -> HostKeyPrompt {
     }
 }
 
-async fn databases(sessions: &Sessions, id: &str) -> Result<Vec<String>, CommandError> {
-    let mut locked = sessions.lock(id).await?;
-    let databases = locked.session().list_databases().await.unwrap();
-    Ok(databases
-        .into_iter()
-        .map(|database| database.name)
-        .collect())
-}
-
-#[tokio::test]
-async fn a_connection_that_was_never_opened_is_not_open() {
-    let sessions = Sessions::default();
-    let error = databases(&sessions, "c1").await.unwrap_err();
-    assert_eq!(error.code, "CONNECTION_NOT_OPEN");
-    assert!(!sessions.is_open("c1").await);
-    // Closing it does nothing.
-    sessions.close("c1").await;
-}
-
-#[tokio::test]
-async fn opening_connects_once_and_later_opens_return_the_same_server() {
-    let sessions = Sessions::default();
-    let closed = Arc::new(AtomicBool::new(false));
-    let connects = AtomicUsize::new(0);
-    for _ in 0..2 {
-        let outcome = sessions
-            .open("c1", || async {
-                connects.fetch_add(1, Ordering::SeqCst);
-                Ok(Ok(open_session(&closed)))
-            })
-            .await
-            .unwrap();
-        assert_eq!(outcome, OpenOutcome::Opened { server: server() });
-    }
-    assert_eq!(connects.load(Ordering::SeqCst), 1);
-    assert_eq!(databases(&sessions, "c1").await.unwrap(), ["noila_fixture"]);
-    // Another connection is still not open.
+#[test]
+fn outcomes_reach_the_webview_tagged_by_kind() {
     assert_eq!(
-        databases(&sessions, "c2").await.unwrap_err().code,
-        "CONNECTION_NOT_OPEN"
+        serde_json::to_value(OpenOutcome::Opened { server: server() }).unwrap(),
+        json!({"kind": "opened", "server": {"server": "MariaDB", "version": "11.8.10"}})
     );
-}
-
-#[tokio::test]
-async fn an_unknown_host_key_or_a_failure_leaves_the_connection_closed() {
-    let sessions = Sessions::default();
-    let outcome = sessions
-        .open("c1", || async { Ok(Err(prompt())) })
-        .await
-        .unwrap();
-    assert_eq!(outcome, OpenOutcome::UnknownHostKey { prompt: prompt() });
-    assert!(!sessions.is_open("c1").await);
-
-    let error = sessions
-        .open("c1", || async {
-            Err(CommandError::new("DB_AUTH_FAILED", "access denied"))
-        })
-        .await
-        .unwrap_err();
-    assert_eq!(error.code, "DB_AUTH_FAILED");
-    assert!(!sessions.is_open("c1").await);
-
-    // Once the key is trusted, opening again connects.
-    let closed = Arc::new(AtomicBool::new(false));
-    sessions
-        .open("c1", || async { Ok(Ok(open_session(&closed))) })
-        .await
-        .unwrap();
-    assert!(sessions.is_open("c1").await);
-}
-
-#[tokio::test]
-async fn closing_closes_the_session_and_the_next_open_connects_again() {
-    let sessions = Sessions::default();
-    let first = Arc::new(AtomicBool::new(false));
-    sessions
-        .open("c1", || async { Ok(Ok(open_session(&first))) })
-        .await
-        .unwrap();
-    sessions.close("c1").await;
-    assert!(first.load(Ordering::SeqCst));
-    assert!(!sessions.is_open("c1").await);
     assert_eq!(
-        databases(&sessions, "c1").await.unwrap_err().code,
-        "CONNECTION_NOT_OPEN"
-    );
-
-    let second = Arc::new(AtomicBool::new(false));
-    sessions
-        .open("c1", || async { Ok(Ok(open_session(&second))) })
-        .await
-        .unwrap();
-    assert_eq!(databases(&sessions, "c1").await.unwrap(), ["noila_fixture"]);
-    assert!(!second.load(Ordering::SeqCst));
-}
-
-#[tokio::test]
-async fn closing_waits_for_the_command_that_runs_on_the_session() {
-    let sessions = Sessions::default();
-    let closed = Arc::new(AtomicBool::new(false));
-    sessions
-        .open("c1", || async { Ok(Ok(open_session(&closed))) })
-        .await
-        .unwrap();
-    let locked = sessions.lock("c1").await.unwrap();
-    let waited = tokio::time::timeout(Duration::from_millis(50), sessions.close("c1")).await;
-    assert!(waited.is_err(), "closing did not wait for the command");
-    assert!(!closed.load(Ordering::SeqCst));
-    drop(locked);
-    sessions.close("c1").await;
-    assert!(closed.load(Ordering::SeqCst));
-}
-
-#[tokio::test]
-async fn a_second_open_waits_for_the_first_and_does_not_connect_again() {
-    let sessions = Sessions::default();
-    let closed = Arc::new(AtomicBool::new(false));
-    let connects = AtomicUsize::new(0);
-    let open = || {
-        sessions.open("c1", || async {
-            connects.fetch_add(1, Ordering::SeqCst);
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            Ok(Ok(open_session(&closed)))
+        serde_json::to_value(TabSessionOutcome::Opened(TabSession {
+            session_id: "tab-1".to_owned(),
+            server: server(),
+        }))
+        .unwrap(),
+        json!({
+            "kind": "opened",
+            "sessionId": "tab-1",
+            "server": {"server": "MariaDB", "version": "11.8.10"},
         })
-    };
-    let (first, second) = tokio::join!(open(), open());
-    assert_eq!(first.unwrap(), OpenOutcome::Opened { server: server() });
-    assert_eq!(second.unwrap(), OpenOutcome::Opened { server: server() });
-    assert_eq!(connects.load(Ordering::SeqCst), 1);
+    );
+    let unknown =
+        serde_json::to_value(TabSessionOutcome::UnknownHostKey { prompt: prompt() }).unwrap();
+    assert_eq!(unknown["kind"], json!("unknownHostKey"));
+    assert_eq!(unknown["prompt"]["fingerprint"], json!("SHA256:abc"));
 }
 
 #[test]

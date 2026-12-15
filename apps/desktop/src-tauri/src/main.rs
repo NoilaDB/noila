@@ -17,7 +17,9 @@ mod tls;
 mod tunnel;
 mod updater;
 
-use tauri::Manager;
+use std::time::Duration;
+
+use tauri::{Manager, RunEvent};
 
 /// The application configuration from `tauri.conf.json`, compiled into the binary.
 fn context() -> tauri::Context<tauri::Wry> {
@@ -43,7 +45,8 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(tunnel::Tunnels::new(
         app_data.join(tunnel::KNOWN_HOSTS_FILE_NAME),
     ));
-    // The metadata session of each open connection, for the object tree (MASTER.md §7.2, ADR-0025).
+    // The session manager: each open connection's tunnel, metadata session and tab sessions (MASTER.md §7.2,
+    // ADR-0025, ADR-0026).
     app.manage(sessions::Sessions::default());
     Ok(())
 }
@@ -73,8 +76,35 @@ fn main() {
                 tracing::error!("start-up failed: {}", error::chain(error.as_ref()));
             })
         })
-        .run(context())
-        .expect("the Tauri application failed to start");
+        .build(context())
+        .expect("the Tauri application failed to start")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                close_sessions(app);
+            }
+        });
+}
+
+/// How long quitting waits for the open connections to close (ADR-0026).
+const CLOSE_SESSIONS_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Closes every session and SSH tunnel when the app quits, so that servers see the connections end; a server that
+/// does not answer in time is left to the operating system, which closes the sockets (MASTER.md §7.2, ADR-0026).
+fn close_sessions(app: &tauri::AppHandle) {
+    let Some(sessions) = app.try_state::<sessions::Sessions>() else {
+        return;
+    };
+    // The time limit is made inside the runtime: a tokio timer needs one when it is created.
+    let closed = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(CLOSE_SESSIONS_TIMEOUT, sessions.close_all()).await
+    });
+    match closed {
+        Ok(()) => tracing::info!("closed every connection"),
+        Err(_) => tracing::warn!(
+            "closing the connections took longer than {} seconds; quitting anyway",
+            CLOSE_SESSIONS_TIMEOUT.as_secs()
+        ),
+    }
 }
 
 #[cfg(test)]

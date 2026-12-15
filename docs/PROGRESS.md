@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.8 Object tree UI**, started by the maintainer on 2026-12-14 ("Ha, boshla"), on branch `feat/T2.8-object-tree`: the object tree with lazy loading, refresh, filter and a context menu, structure and DDL tabs, and a WebDriver smoke test; the design is in ADR-0025.
-- Status: implemented and verified locally (entry "T2.8" under Done); pull request and merge follow.
-- Next action: after T2.8 is merged, **T2.9 Session manager**: §7.2's metadata session and per-tab sessions, reconnect, and clean shutdown, with tests for dropped connections and for shutdown with open sessions (MASTER.md §13). It replaces `sessions.rs` of T2.8 (ADR-0025) and closes KI-33.
+- Current task: **T2.9 Session manager**, started at the maintainer's "Pr ni birlashtirib davom et" on 2026-12-14, on branch `feat/T2.9-session-manager`: §7.2's metadata session and per-tab sessions, lost connections and reconnect, and closing everything at exit; the design is in ADR-0026.
+- Status: implemented and verified locally (entry "T2.9" under Done); pull request and merge follow.
+- Next action: after T2.9 is merged, **T2.10 Phase close** (MASTER.md §13): the manual test script, docs and known issues of Phase 2, then **Checkpoint D** with the maintainer.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +58,63 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T2.9 — Session manager — 2026-12-15
+- Branch `feat/T2.9-session-manager`, started at the maintainer's "Pr ni birlashtirib davom et" on 2026-12-14, from `main` at `46683f3`.
+- Scope: MASTER.md §13 T2.9 and §7.2: a metadata session and per-tab sessions, reconnect, clean shutdown. AC: tests for dropped connections and for shutdown with open sessions.
+- The maintainer's answers before work started (2026-12-15), all three the recommended options:
+  - tab sessions: "Rust'da tayyorlash (Recommended)": built and tested in Rust, with commands but no UI; the structure and DDL tabs stay on the metadata session, and Phase 3's data and query tabs are the first to use tab sessions;
+  - drop detection: "Ishlatganda (Recommended)": found when the session is next used, nothing sent in the background, with a time limit for each command; then the connection is marked lost and Reconnect is offered;
+  - shutdown: "Jim yopish (Recommended)": every session and tunnel closes at exit, waiting a few seconds at most, without asking.
+- The agent's choices are in ADR-0026:
+  - a slot per session (open, lost or closed), each with its own lock; a connection's sessions share its SSH tunnel;
+  - `CONNECTION_LOST` for every command on a lost session, without calling the driver; 60 seconds for each command; reconnecting only at the user's request;
+  - closing at `RunEvent::Exit`, within 3 seconds, 2 for each session;
+  - the shutdown test closes the window from the page; only the smoke build has the capability for that (`webdriver-close`).
+- Found on the way:
+  - the smoke test's first run on Windows failed at the quit step: `Aborted_clients` was 2, not 1. The app's log had "there is no reactor running, must be called from the context of a Tokio 1.x runtime" at `main.rs`: the exit handler made its `tokio::time::timeout` before entering the async runtime, so the app panicked at exit and its connection was closed by the operating system. The time limit is now made inside `block_on`, and the test passes. The lost-connection and reconnect steps had passed in that run;
+  - `KILL` on an idle connection gives `ConnectionLost` on the next command, on all four servers; no server error comes first, so the driver needed no change;
+  - `mysql_async`'s `Conn` has no `Drop` that says goodbye to the server: a session dropped without `close()` is counted in `Aborted_clients`, which is what the clean-close tests measure.
+- What was built:
+  - `apps/desktop/src-tauri/src/sessions/manager.rs` (new) with `sessions/manager/tests.rs` (new): `Sessions`, `Target`, `run` with the time limit and the lost state, `open`, `reconnect`, `open_tab`, `reconnect_tab`, `close_tab`, `close` and `close_all`;
+  - `sessions.rs`: the commands go through the manager; new commands `reconnect_connection`, `open_tab_session`, `reconnect_tab_session` and `close_tab_session`, with `TabSession` and `TabSessionOutcome`; in `ipc.rs`, `build.rs`, `capabilities/main.json` (33 permissions) and `bindings.ts`;
+  - `main.rs`: the app is built, then run with an exit handler that closes every connection;
+  - `Cargo.toml`: `tokio` gets `rt` and `time`, and `test-util` as a development dependency;
+  - the UI: the `lost` state in `tree-store.ts` and `tree-model.ts`; `reconnectConnection` and the shared connect loop in `tree-actions.ts`; the "Connection lost" row, the connection's lost mark and Reconnect in `ObjectTree.tsx`; Reconnect in a failed tab in `ObjectTabs.tsx`; new messages in `i18n/en.ts`;
+  - tests: `killed_connection` and `clean_close` in `crates/driver-mysql/tests/int_connect.rs`; the KILL, Reconnect and quit steps in `tests/int_smoke.rs`; `AppSession::execute` in `crates/test-support/src/webdriver.rs`; `APP_CAPABILITIES` and `SMOKE_CAPABILITY` in `scripts/lib/webdriver.mjs`.
+- Evidence:
+  - **WebDriver smoke test** (`int_smoke`), on Windows 11 with WebView2 158.0.4370.61 and MySQL 8.4.13 in a `noila-test` container: passed in 10.18 s in `pnpm check:int`. After T2.8's steps, the test found the app's one connection in the server's process list and `KILL`ed it. Refresh from the connection's menu showed "Connection lost", and no other connection appeared. Reconnect from the menu listed `texts` again under the expanded Tables folder, on one new connection. Closing the window quit the app: its connection left the process list, and `Aborted_clients` stayed the same;
+  - **driver integration tests** (`int_connect`, 4 passed in 18.66 s, and again in 18.64 s after a clippy fix): on MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, three times each, `KILL` made the next `list_databases` fail with `ConnectionLost` and the one after with `SessionClosed`; three sessions closed with `close()` left `Aborted_clients` unchanged, and one dropped session raised it by one. With `close()` replaced by `drop`, the test failed on MySQL 8.4 ("left: 8, right: 5"); the file was restored;
+  - **Rust unit tests**: 16 in `sessions/manager/tests.rs`, with a fake session that answers, fails with a server error, loses its connection or never answers: not open; one connect for later opens; an unknown host key or a failure leaves it closed; two opens at once connect once; a server error keeps the session; a lost connection is marked lost, and no command reaches the driver again; a command without an answer loses the session after exactly 60 s (paused clock); reconnecting replaces a lost session and leaves an open one; a failed or refused reconnect keeps it lost; reconnecting a closed connection opens it; tab sessions need an open connection, are lost and reconnected on their own, and close; closing a connection closes its sessions, and one with a lost session closes the rest; closing waits for a running command; quitting closes every session of every connection; quitting waits at most 2 s for a session that does not close. 1 new in `sessions/tests.rs`: the outcomes' wire format;
+  - **component tests**, with a mocked IPC layer, 3 new: the tree marks a lost connection, runs nothing again, does not open it when expanded, and reconnects with Enter on its row, then loads the databases and the expanded folder; a failed reconnect (F5) and a refused host key (the menu) keep it lost, and the menu's Reconnect then works; a lost structure or DDL tab shows the message and its reason, offers Reconnect instead of Try again, and loads again after it;
+  - **script tests**: `smokeConfig` keeps the app's capabilities, adds `webdriver-close`, and names every capability file; the app's own configuration has no `allow-close`.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test:
+  - `noila` 103 passed and 1 ignored, and `int_smoke` 1 ignored;
+  - `noila-core` 11;
+  - `noila-driver-mysql` 35 passed and 10 ignored;
+  - `noila-secrets` 29 passed and 5 ignored;
+  - `noila-ssh` 20 passed and 9 ignored;
+  - `noila-storage` 43;
+  - `noila-test-support` 14 passed and 7 ignored;
+  - Vitest: 28 files, 304 tests.
+- `pnpm check:int`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 158.0.4370.61"), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 10.18 s, `int_connect` 4 in 18.66 s, `int_metadata` 4 in 9.30 s, `int_ssh_tunnel` 2 in 10.53 s, `int_os_store` 5 in 4.06 s, `int_tunnel` 9 in 20.40 s, `int_harness` 5 in 14.14 s, `int_ssh_server` 2 in 3.36 s.
+- Release binary: `pnpm tauri build --no-bundle` built `target/release/noila.exe` (26.4 MB) in 37 s; `node scripts/runtime-deps.mjs`: PASS, 30 direct dependencies, all on the Windows list of `docs/runtime-deps.md`.
+- Not verified:
+  - the new tests on Linux, before the pull request's CI;
+  - macOS;
+  - an SSH tunnel that drops in the running app: the manager takes the tunnel's reason when it has one, which only the unit tests' fake sessions reach;
+  - a silent network drop, which the unit tests cover with a session that never answers;
+  - tab sessions in a running app, because no tab uses them before Phase 3.
+- Known issues: KI-33 closed; KI-37 added; KI-36 updated. CHANGELOG: lost connections with Reconnect, and closing at exit, under Added.
+- Decisions: ADR-0026 is new. ADR-0025 gets a T2.9 update, and its Not-verified Linux bullet is now verified. `docs/ARCHITECTURE.md` gets `sessions/manager.rs`, the lost and reconnect flow, and ADR-0026. `CLAUDE.md`: the `pnpm check:int` row.
+- Also recorded here: the merge of #30 (T2.8), in the T2.8 entry.
+- Files:
+  - root: `CHANGELOG.md`, `CLAUDE.md`, `KNOWN_ISSUES.md`;
+  - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/ipc.rs`, `src/main.rs`, `src/sessions.rs`, `src/sessions/tests.rs`, `src/sessions/manager.rs` (new), `src/sessions/manager/tests.rs` (new), `tests/int_smoke.rs`;
+  - `apps/desktop/src/`: `i18n/en.ts`, `ipc/bindings.ts`, `shell/Workspace.test.tsx`, `tree/ObjectTree.tsx`, `tree/ObjectTree.objects.test.tsx`, `tree/tree-actions.ts`, `tree/tree-model.ts`, `tree/tree-store.ts`, `workspace/ObjectTabs.tsx`;
+  - `crates/driver-mysql/tests/int_connect.rs`, `crates/test-support/src/webdriver.rs`;
+  - `scripts/lib/`: `check-int.test.mjs`, `webdriver.mjs`, `webdriver.test.mjs`;
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0025-object-tree.md`, `docs/adr/0026-session-manager.md` (new), this file.
+
 ### T2.8 — Object tree UI — 2026-12-14
 - Branch `feat/T2.8-object-tree`, started by the maintainer on 2026-12-14 ("Ha, boshla"), from `main` at `5ca242e`.
 - Scope: MASTER.md §13 T2.8: lazy loading, refresh, filter, and a context menu with open, copy name and show DDL. AC: component tests with a mocked IPC layer, and a WebDriver smoke test that opens a table from the tree.
@@ -107,7 +164,7 @@
 - `pnpm check:int`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 158.0.4370.61"; the debug build took about 30 s), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 9.56 s, `int_connect` 4 in 17.7 s, `int_metadata` 4 in 9.6 s, `int_ssh_tunnel` 2 in 10.9 s, `int_os_store` 5 in 4.6 s, `int_tunnel` 9 in 18.6 s, `int_harness` 5 in 13.5 s, `int_ssh_server` 2 in 3.1 s.
 - Release binary: `pnpm tauri build --no-bundle` built `target/release/noila.exe` (25.9 MB) in 38 s; `node scripts/runtime-deps.mjs`: PASS, 30 direct dependencies, all on the Windows list of `docs/runtime-deps.md`. The release dry runs run on this pull request, because it changes `apps/desktop/src-tauri/**` and `Cargo.lock`.
 - Not verified:
-  - the smoke test on Linux: this pull request's `check:int (ubuntu-22.04)` is its first run;
+  - the smoke test on Linux, before the pull request's CI: it passed there on the third run (see "Merged");
   - macOS, which has no WebDriver for its webview (KI-36);
   - a screen reader on the tree and the tabs;
   - copying to the clipboard in the running app, which is tested with a mocked clipboard only, and the context menu opened with Shift+F10 or the menu key;
@@ -116,6 +173,11 @@
 - Known issues: KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys; KI-2 and KI-27 updated. CHANGELOG: the object tree, the structure and DDL tabs, and Disconnect under Added.
 - Decisions: ADR-0025 is new. ADR-0013, ADR-0018 and ADR-0021 get T2.8 updates. `docs/ARCHITECTURE.md` gets `sessions.rs`, `tree/`, `workspace/`, the test harness's `webdriver.rs`, the connect flow of the tree, and ADR-0025.
 - Also recorded here: the merge of #29 (T2.7), in the T2.7 entry.
+- Merged:
+  - pull request #30, head `9498aa1` (commits `af9c408`, `174d24b`, `9498aa1`). The 4 required checks passed on the last head: `check (windows-latest)`, `check (ubuntu-22.04)`, `check:int (ubuntu-22.04)` (6 min 49 s) and `changelog`;
+  - run 49348347833, `check:int (ubuntu-22.04)`, was the first Linux pass of `int_smoke`: 1 passed in 29.16 s, under Xvfb with WebKitWebDriver 2.50.4. `pnpm webdriver:setup` passed for tauri-driver 2.2.0 and WebKitWebDriver, and `pnpm check:int` passed docker, smoke app, integration tests and leftover containers;
+  - release dry runs: Windows and Ubuntu passed on every head. macOS passed on `af9c408` (run 49326460554), and was cancelled on `174d24b` and `9498aa1` because GitHub found no runner ("The job was not acquired by Runner of type hosted even after multiple attempts"); the later commits changed only scripts, the smoke test and docs. It is not a required check;
+  - squash-merged by the agent at the maintainer's "Pr ni birlashtirib davom et" on 2026-12-14 at 18:05 UTC, as `46683f3`. GitHub shows the merge as by Erkinbek, because `gh` uses the maintainer's token. The branch was deleted on GitHub and locally. Recorded in T2.9's change.
 - Files:
   - root: `.github/workflows/ci.yml`, `Cargo.lock`, `CHANGELOG.md`, `CLAUDE.md` (the `pnpm check:int` row, and the new `pnpm webdriver:setup` row), `KNOWN_ISSUES.md`, `package.json`;
   - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/connections.rs`, `src/connections/tests.rs`, `src/ipc.rs`, `src/main.rs`, `src/sessions.rs` (new), `src/sessions/tests.rs` (new), `src/tunnel.rs`, `tests/int_smoke.rs` (new);

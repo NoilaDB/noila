@@ -25,14 +25,17 @@ export const en = {
     filterPlaceholder: "Filter",
     clearFilter: "Clear the filter",
     connected: "connected",
+    lost: "connection lost",
     system: "system database",
     retryHint: "Press Enter to try again.",
+    reconnectHint: "Press Enter to reconnect.",
     status: {
       connecting: "Connecting…",
       loading: "Loading…",
       empty: "None",
       noMatches: "Nothing matches the filter",
       failed: "Could not load",
+      lost: "Connection lost",
     },
     kinds: {
       table: "Tables",
@@ -52,6 +55,7 @@ export const en = {
     },
     menu: {
       connect: "Connect",
+      reconnect: "Reconnect",
       disconnect: "Disconnect",
       refresh: "Refresh",
       open: "Open",
@@ -304,6 +308,8 @@ export const en = {
     DB_DEFINITION_HIDDEN: "The server does not show this object's definition to this user.",
     DB_SESSION_CLOSED: "The connection was closed. Open it again.",
     CONNECTION_NOT_OPEN: "The connection is not open.",
+    CONNECTION_LOST: "The connection to the server was lost. Reconnect to go on.",
+    SESSION_NOT_OPEN: "The session is not open.",
     UNKNOWN: "Something went wrong.",
   },
   workspace: {

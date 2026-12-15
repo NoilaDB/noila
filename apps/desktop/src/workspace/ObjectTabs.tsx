@@ -19,7 +19,7 @@ type IndexPartItem = IndexPartItem_Serialize;
 type TableStructure = TableStructure_Serialize;
 import { FailureMessage } from "../ipc/FailureMessage";
 import { type Failure, failureOf } from "../ipc/failure";
-import { withOpen } from "../tree/tree-actions";
+import { reconnectConnection, withOpen } from "../tree/tree-actions";
 import type { Tab, TabTarget } from "./tabs-store";
 
 type Load<T> =
@@ -108,13 +108,39 @@ function Loading() {
   );
 }
 
-function Failed({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
+/** A failed load, with a button that tries again. If the connection was lost, the button reconnects it first: only
+ * this click does, and nothing else runs again (MASTER.md §7.2, ADR-0026). */
+function Failed({
+  failure,
+  connectionId,
+  onRetry,
+}: {
+  failure: Failure;
+  connectionId: string;
+  onRetry: () => void;
+}) {
   const { t } = useTranslation();
+  const lost = failure.code === "CONNECTION_LOST";
   return (
     <div className="flex flex-col gap-2 p-3 text-sm">
       <FailureMessage failure={failure} />
-      <Button variant="outline" size="xs" className="self-start" onClick={onRetry}>
-        {t("common.tryAgain")}
+      <Button
+        variant="outline"
+        size="xs"
+        className="self-start"
+        onClick={() => {
+          if (lost) {
+            void reconnectConnection(connectionId).then((reconnected) => {
+              if (reconnected) {
+                onRetry();
+              }
+            });
+          } else {
+            onRetry();
+          }
+        }}
+      >
+        {lost ? t("tree.menu.reconnect") : t("common.tryAgain")}
       </Button>
     </div>
   );
@@ -281,7 +307,9 @@ export function StructureView({ target }: { target: TabTarget }) {
       </Heading>
       <div className="min-h-0 flex-1 overflow-auto">
         {load.kind === "loading" ? <Loading /> : null}
-        {load.kind === "failed" ? <Failed failure={load.failure} onRetry={reload} /> : null}
+        {load.kind === "failed" ? (
+          <Failed failure={load.failure} connectionId={target.connectionId} onRetry={reload} />
+        ) : null}
         {load.kind === "ready" ? (
           <div className="flex flex-col gap-5 p-3">
             <Section title={t("structure.columnsTitle")} empty={load.value.columns.length === 0}>
@@ -353,7 +381,9 @@ export function DdlView({ target }: { target: TabTarget }) {
           </div>
         )}
         {load.kind === "loading" ? <Loading /> : null}
-        {load.kind === "failed" ? <Failed failure={load.failure} onRetry={reload} /> : null}
+        {load.kind === "failed" ? (
+          <Failed failure={load.failure} connectionId={target.connectionId} onRetry={reload} />
+        ) : null}
         {load.kind === "ready" ? (
           <pre
             aria-label={t("ddl.label", { name: target.name })}

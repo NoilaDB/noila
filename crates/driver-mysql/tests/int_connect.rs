@@ -1,10 +1,12 @@
 //! Integration tests of connecting (T2.3): on every server of the matrix, each TLS mode with and without a CA
 //! file and a client certificate, a server without TLS, sign-in errors, `utf8mb4`, `server_info`, and a session
-//! whose command was interrupted.
+//! whose command was interrupted. Since T2.9 also a connection that the server ends, and closing without leaving
+//! an aborted client on the server (ADR-0026).
 //!
 //! They need Docker and the four images, so `pnpm check` compiles and ignores them; `pnpm check:int` runs them.
 
 use std::task::Poll;
+use std::time::{Duration, Instant};
 
 use noila_core::{
     ConnectionConfig, DbDriver, DbError, DbSession, Secret, SecretBundle, ServerFlavor, TlsMode,
@@ -68,6 +70,8 @@ async fn every_tls_mode(image: ServerImage) {
     sign_in_errors(&driver, &server).await;
     utf8mb4_after_init_connect(&driver, &server, &accounts).await;
     interrupted_command(&driver, &server).await;
+    killed_connection(&driver, &server).await;
+    clean_close(&driver, &server).await;
     trait_object(&driver, &server, image).await;
     ok(
         server.stop().await,
@@ -387,6 +391,70 @@ async fn interrupted_command(driver: &MySqlDriver, server: &TestServer) {
     assert_eq!(session.details().await, Err(DbError::SessionClosed));
     assert_eq!(session.connection_id(), None);
     ok(Box::new(session).close().await, "closing a dead session");
+}
+
+/// A connection that the server ends, as `KILL` does: the next command fails with `ConnectionLost`, which ends the
+/// session, and nothing runs on it again (MASTER.md §7.2, ADR-0026).
+async fn killed_connection(driver: &MySqlDriver, server: &TestServer) {
+    let config = config(server, TlsMode::Required).await;
+    for _ in 0..3 {
+        let mut session = ok(open(driver, &config, &server.secrets()).await, "required");
+        let Some(id) = session.connection_id() else {
+            panic!("an open session has no connection ID");
+        };
+        ok(server.query(&format!("KILL {id}")).await, "KILL");
+        let Err(error) = session.list_databases().await else {
+            panic!("a command on a killed connection succeeded");
+        };
+        assert!(
+            matches!(error, DbError::ConnectionLost { .. }),
+            "{}: {error:?}",
+            server.image()
+        );
+        assert!(error.ends_session());
+        assert!(!session.is_open());
+        assert_eq!(session.list_databases().await, Err(DbError::SessionClosed));
+        ok(Box::new(session).close().await, "closing a lost session");
+    }
+}
+
+/// The server's count of clients that went away without saying so.
+async fn aborted_clients(server: &TestServer) -> u64 {
+    let output = ok(
+        server
+            .query("SHOW GLOBAL STATUS LIKE 'Aborted_clients'")
+            .await,
+        "Aborted_clients",
+    );
+    let value = output.trim().split('\t').nth(1).unwrap_or_default();
+    ok(value.parse(), &format!("Aborted_clients in {output:?}"))
+}
+
+/// Closing a session says goodbye to the server, so the server does not count an aborted client; dropping one
+/// without closing it does, which shows that the count would see a session that the app did not close (the app
+/// closes every session when it quits, ADR-0026).
+async fn clean_close(driver: &MySqlDriver, server: &TestServer) {
+    let config = config(server, TlsMode::Required).await;
+    let before = aborted_clients(server).await;
+    for _ in 0..3 {
+        let mut session = ok(open(driver, &config, &server.secrets()).await, "required");
+        ok(session.list_databases().await, "databases");
+        ok(Box::new(session).close().await, "closing");
+    }
+    let dropped = ok(open(driver, &config, &server.secrets()).await, "required");
+    drop(dropped);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut after = aborted_clients(server).await;
+    while after == before && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        after = aborted_clients(server).await;
+    }
+    assert_eq!(
+        after,
+        before + 1,
+        "{}: only the dropped session is an aborted client",
+        server.image()
+    );
 }
 
 /// The same through the `DbDriver` trait, as the app uses it; operations of later tasks say so.

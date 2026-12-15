@@ -18,6 +18,8 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 - The object tree: a connection in the sidebar expands into its databases, with folders for tables, views, procedures, functions, triggers and events. Expanding a connection connects to it, and each folder is loaded when it is first opened; the server's own databases are listed last. A filter above the tree finds databases and objects among those already loaded, and Refresh (F5, or the right-click menu) loads a node again. The tree works with the keyboard: the arrow keys, Home and End move, Enter connects, expands or opens, and Ctrl+C copies a name.
 - Right-click a table or view to open its structure in a tab: its columns with their types, defaults and nullability, its indexes and its foreign keys. "Show DDL" opens the `CREATE` statement of any object in a tab, with a button that copies it; "Copy name" copies the object's name. A double click or Enter opens a table's structure, or a routine's, trigger's or event's DDL. Tabs close with their button, a middle click or Delete.
 - Disconnect closes a connection from its right-click menu.
+- A lost connection shows "Connection lost" in the tree, with the reason, and nothing runs on it until you choose Reconnect from its right-click menu or press Enter or F5 on it; the tree then loads what it showed again. A structure or DDL tab whose connection was lost offers Reconnect too. A server that does not answer for 60 seconds counts as lost.
+- Noila closes its connections and SSH tunnels when it quits, waiting up to 3 seconds, so servers no longer see an aborted connection.
 
 ### Changed
 

@@ -400,6 +400,20 @@ impl AppSession<'_> {
             .await
     }
 
+    /// Runs `script` in the page as the body of a function, with `args` as its arguments, and returns its result.
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::WebDriver`] with the driver's error, or the script's.
+    pub async fn execute(&self, script: &str, args: Value) -> Result<Value, HarnessError> {
+        self.send(
+            reqwest::Method::POST,
+            "/execute/sync",
+            Some(json!({ "script": script, "args": args })),
+        )
+        .await
+    }
+
     /// The rendered text of `element`.
     ///
     /// # Errors

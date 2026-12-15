@@ -59,9 +59,9 @@ url = "=2.5.9"
 # Native open dialogs for certificate and key files (MASTER.md §4.1, ADR-0021). The default `gtk3` feature uses the GTK
 # that the Linux webview already links; the webview gets none of the plugin's commands.
 tauri-plugin-dialog = "=2.9.0"
-# The lock of each open connection's metadata session (sessions.rs). Already in the tree through Tauri, whose
-# runtime it is.
-tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+# The session manager (sessions/manager.rs): the locks of the sessions, the command timeout, and closing every
+# connection side by side when the app quits. Already in the tree through Tauri, whose runtime it is.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync", "time"] }
 # Wipes a client key file's bytes after reading (files.rs). Already in the tree through the core crate.
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
@@ -79,7 +79,7 @@ tauri = { version = "=2.13.0", default-features = false, features = ["test"] }
 # The MySQL test container and tauri-driver for the WebDriver smoke test (tests/int_smoke.rs, ADR-0025).
 noila-test-support = { path = "../../../crates/test-support" }
 tempfile = "=3.27.0"
-tokio = { version = "=1.54.1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.54.1", features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

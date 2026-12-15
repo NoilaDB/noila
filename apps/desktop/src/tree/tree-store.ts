@@ -22,11 +22,13 @@ export const OBJECT_KINDS: readonly ObjectKindName[] = [
 export type Load<T> =
   { kind: "loading" } | { kind: "ready"; value: T } | { kind: "failed"; failure: Failure };
 
-/** A saved connection's metadata session, as the tree knows it. A connection without an entry is closed. */
+/** A saved connection's metadata session, as the tree knows it. A connection without an entry is closed. A lost one
+ * stays lost, with nothing run again, until the user reconnects it (MASTER.md §7.2, ADR-0026). */
 export type ConnectionState =
   | { kind: "opening" }
   | { kind: "open"; server: ServerSummary }
-  | { kind: "failed"; failure: Failure };
+  | { kind: "failed"; failure: Failure }
+  | { kind: "lost"; failure: Failure };
 
 export interface TreeState {
   /** By connection ID. */

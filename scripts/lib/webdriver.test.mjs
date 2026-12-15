@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  APP_CAPABILITIES,
   edgeDriverUrl,
   isSignedByMicrosoft,
   parseEdgeDriverVersion,
@@ -7,6 +8,7 @@ import {
   signatureCommand,
   SMOKE_BROWSER_ARGS,
   smokeConfig,
+  SMOKE_CAPABILITY,
   TAURI_DRIVER_VERSION,
   webdriverPaths,
   webdriverSetup,
@@ -213,6 +215,23 @@ describe("smokeConfig", () => {
     // The app's own configuration never opens the port.
     expect(JSON.stringify(app)).not.toContain("remote-debugging");
     expect(SMOKE_BROWSER_ARGS).toContain("--remote-debugging-port=0");
+    // The app's capabilities stay, with one that lets the test close the window; the app's own never allows it.
+    expect(smoke.app.security.capabilities).toEqual([...APP_CAPABILITIES, SMOKE_CAPABILITY]);
+    expect(SMOKE_CAPABILITY.permissions).toEqual(["core:window:allow-close"]);
+    expect(JSON.stringify(app)).not.toContain("allow-close");
+    expect(JSON.stringify(smoke)).not.toContain("csp");
+    // Every capability file of the app is named, so that the smoke build has the same permissions.
+    const { readdirSync } = await import("node:fs");
+    const directory = new URL("../../apps/desktop/src-tauri/capabilities/", import.meta.url);
+    const identifiers = readdirSync(directory)
+      .filter((name) => name.endsWith(".json"))
+      .map(
+        (name) =>
+          /** @type {{ identifier: string }} */ (
+            JSON.parse(readFileSync(new URL(name, directory), "utf8"))
+          ).identifier,
+      );
+    expect(identifiers.sort()).toEqual([...APP_CAPABILITIES].sort());
     expect(SMOKE_BROWSER_ARGS).toContain(
       "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
     );
