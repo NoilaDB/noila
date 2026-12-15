@@ -226,11 +226,13 @@ async fn aborted_clients(server: &TestServer) -> u64 {
     ok(value.parse(), &format!("Aborted_clients in {output:?}"))
 }
 
-/// Opens the connection's context menu and chooses `item`.
-async fn connection_menu(app: &AppSession<'_>, item: &str) {
+/// Opens the connection's context menu with a right-click `x` pixels right of the row's center, and chooses `item`.
+/// Two menus in a row are opened at points far apart: on Linux, WebKitWebDriver makes two right-clicks at one point a
+/// double click of the main button, which collapses the connection (KI-39).
+async fn connection_menu(app: &AppSession<'_>, item: &str, x: i32) {
     let connection = find(app, &tree_row(1, CONNECTION, false), "the connection").await;
     ok(
-        app.context_click(&connection).await,
+        app.context_click(&connection, x).await,
         "the connection's context menu",
     );
     click(
@@ -329,7 +331,10 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     }
 
     // The context menu, under the app's Content Security Policy, opens the DDL in a second tab.
-    ok(app.context_click(&table).await, "the table's context menu");
+    ok(
+        app.context_click(&table, 0).await,
+        "the table's context menu",
+    );
     click(
         &app,
         "//*[@role='menuitem' and normalize-space(.) = 'Show DDL']",
@@ -360,7 +365,7 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     })
     .await;
     ok(server.query(&format!("KILL {}", killed[0])).await, "KILL");
-    connection_menu(&app, "Refresh").await;
+    connection_menu(&app, "Refresh", 0).await;
     find(
         &app,
         &tree_row(2, "Connection lost", false),
@@ -372,7 +377,7 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         found.iter().all(|id| *id == killed[0]),
         "the app connected again by itself: {found:?}"
     );
-    connection_menu(&app, "Reconnect").await;
+    connection_menu(&app, "Reconnect", 40).await;
     find(
         &app,
         &tree_row(4, "texts", true),

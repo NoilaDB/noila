@@ -115,14 +115,14 @@ pub enum Button {
     Secondary = 2,
 }
 
-/// The pointer actions of `count` clicks of `button` on `element`, at its center.
-pub fn click_actions(element: &str, button: Button, count: usize) -> Value {
+/// The pointer actions of `count` clicks of `button` on `element`, `x` pixels right of its center.
+pub fn click_actions(element: &str, button: Button, count: usize, x: i32) -> Value {
     let button = button as u8;
     let mut actions = vec![json!({
         "type": "pointerMove",
         "duration": 0,
         "origin": { ELEMENT_KEY: element },
-        "x": 0,
+        "x": x,
         "y": 0,
     })];
     for _ in 0..count {
@@ -386,17 +386,21 @@ impl AppSession<'_> {
     ///
     /// [`HarnessError::WebDriver`] with the driver's error.
     pub async fn double_click(&self, element: &Element) -> Result<(), HarnessError> {
-        self.perform(click_actions(&element.0, Button::Main, 2))
+        self.perform(click_actions(&element.0, Button::Main, 2, 0))
             .await
     }
 
-    /// Right-clicks the center of `element`, which opens its context menu.
+    /// Right-clicks `element`, `x` pixels right of its center, which opens its context menu.
+    ///
+    /// WebKitWebDriver 2.50 sends the release of the right button as a release of the main one, so the page also sees
+    /// a click of the main button there. Two right-clicks at one point within the double-click time are then a double
+    /// click of the main button (KI-39): a test that right-clicks one element twice in a row moves the second by `x`.
     ///
     /// # Errors
     ///
     /// [`HarnessError::WebDriver`] with the driver's error.
-    pub async fn context_click(&self, element: &Element) -> Result<(), HarnessError> {
-        self.perform(click_actions(&element.0, Button::Secondary, 1))
+    pub async fn context_click(&self, element: &Element, x: i32) -> Result<(), HarnessError> {
+        self.perform(click_actions(&element.0, Button::Secondary, 1, x))
             .await
     }
 
