@@ -168,6 +168,19 @@ Last reviewed: 2027-01-01.
   that continues on the next line.
 - Closed by: a test.
 
+### KI-5: A list and a paragraph after it
+- Detail: It cannot:
+  - do one thing;
+  - do another.
+
+  A paragraph that belongs to the detail.
+- Closed by: both.
+
+### KI-6: Text after a blank line that is not indented
+- Detail: The detail.
+
+Not part of it.
+
 ### KI-7: No detail here
 - Area: tooling
 
@@ -190,6 +203,16 @@ describe("openKnownIssues", () => {
         title: "Something ends with a question?",
         detail: "A detail that continues on the next line.",
       },
+      {
+        id: "KI-5",
+        title: "A list and a paragraph after it",
+        detail: "It cannot: - do one thing; - do another. A paragraph that belongs to the detail.",
+      },
+      {
+        id: "KI-6",
+        title: "Text after a blank line that is not indented",
+        detail: "The detail.",
+      },
       { id: "KI-7", title: "No detail here", detail: null },
     ]);
   });
@@ -211,6 +234,8 @@ describe("knownIssuesSection", () => {
         "",
         "- **KI-1: The application has no features yet.** Only the window exists.",
         "- **KI-4: Something ends with a question?** A detail that continues on the next line.",
+        "- **KI-5: A list and a paragraph after it.** It cannot: - do one thing; - do another. A paragraph that belongs to the detail.",
+        "- **KI-6: Text after a blank line that is not indented.** The detail.",
         "- **KI-7: No detail here.**",
       ].join("\n"),
     );

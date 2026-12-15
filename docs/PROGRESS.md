@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.10 Phase close**, started at the maintainer's "Start T2.10" on 2026-12-15, on branch `docs/T2.10-phase-close`: the manual test script `docs/manual-tests/v0.2.md`, `pnpm manual:servers` for its servers, the docs and the known issues of Phase 2; the decisions are in ADR-0027.
-- Status: implemented and verified locally (entry "T2.10" under Done); pull request and merge follow.
-- Next action: after T2.10 is merged, **Checkpoint D** with the maintainer: part 1 of the script (the agent prepares v0.2.0 with `pnpm release:prepare 0.2.0`), then parts 2 to 12 by the maintainer.
+- Current task: **Checkpoint D**, part 1 of `docs/manual-tests/v0.2.md`, started at the maintainer's "Start part 1" on 2026-12-15, on branch `chore/release-v0.2.0`: the agent prepares v0.2.0 with `pnpm release:prepare 0.2.0` (entry "Checkpoint D, part 1" under Done). T2.10 is merged (#32).
+- Status: in progress; the pull request `chore(release): v0.2.0` and its merge follow.
+- Next action: after the merge, parts 2 to 12 of the script by the maintainer: tag `v0.2.0`, approve the release run, check that v0.1.1 does not offer the draft, install the draft over v0.1.1, test it with `pnpm manual:servers`, and publish.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -53,11 +53,16 @@
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
 | C | passed | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, passed ("7.1 ham o'tdi"). Details in "Checkpoint C, part 1" and "part 2" under Done. |
-| D | pending | | The script, `docs/manual-tests/v0.2.md`, is written in T2.10. |
+| D | in progress | | The script, `docs/manual-tests/v0.2.md`, is written in T2.10. Part 1 (the agent prepares v0.2.0) started on 2026-12-15. |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+### Checkpoint D, part 1 — v0.2.0 prepared — 2026-12-15
+- Started at the maintainer's "Start part 1" on 2026-12-15, after #32 was merged; branch `chore/release-v0.2.0` from `main` at `32954bc`. Script: `docs/manual-tests/v0.2.md`, step 1.1.
+- `KNOWN_ISSUES.md` and the status line of `README.md` reviewed once more: no change needed after T2.10.
+- Found and fixed: the first run of `pnpm release:prepare 0.2.0` cut two entries of the release notes' "Known issues" short. `openKnownIssues` in `scripts/lib/release-prepare.mjs` ended an entry's detail at the first blank line, so the paragraph after the bullet list of KI-28 (only OpenSSH 10 is tested, the passphrase must be saved) and of KI-32 (MariaDB 10.11 cannot show such a table's DDL) was dropped. Now a blank line ends the detail only when the next line is not indented. Two new fixture entries test it: a list with an indented paragraph after it, and text after a blank line that is not indented. Without the fix the two tests of `openKnownIssues` and `knownIssuesSection` fail; with it the 17 tests of the file pass. The generated files of the first run were restored, and `pnpm release:prepare 0.2.0` ran again after the fix was committed.
+
 ### T2.10 — Phase close — 2026-12-15
 - Branch `docs/T2.10-phase-close`, started at the maintainer's "Start T2.10" on 2026-12-15, from `main` at `d513dfc`.
 - Scope: MASTER.md §13 T2.10: "Phase close. Manual test script, docs, Known issues. Checkpoint D." §12: at Checkpoint D the maintainer runs the script on Windows 11, reviews the known issues, and tags and publishes the release.
@@ -89,6 +94,9 @@
 - Known issues: KI-38 and KI-39 added; KI-2, KI-18, KI-27 and KI-36 updated. CHANGELOG: the README's saved-connections and uninstall notes, under Added.
 - Decisions: ADR-0027 is new. `docs/ARCHITECTURE.md` gets `manual.rs` and ADR-0027. `CLAUDE.md` and `CONTRIBUTING.md`: the `pnpm manual:servers` row.
 - Also recorded here: the merge of #31 (T2.9), in the T2.9 entry.
+- Merged:
+  - pull request #32, head `762a00b` (commits `878d2c4`, `762a00b`). On `878d2c4`, `check:int (ubuntu-22.04)` failed in `int_smoke` (CI run 49483131088), the third Linux failure, and printed the events that showed the cause; `762a00b` fixed the test, at the maintainer's "Fix it here". On `762a00b` the 4 required checks passed: `check (windows-latest)`, `check (ubuntu-22.04)` and `check:int (ubuntu-22.04)`, whose `int_smoke` passed in 26.20 s (CI run 49486711273), and `changelog` (run 49486711215); the release dry runs on Windows, Ubuntu and macOS passed too (run 49486711253);
+  - squash-merged by the agent at the maintainer's "Check and merge" on 2026-12-15 at 08:12:21 UTC, as `32954bc`; the branch was deleted on GitHub and locally. CI on `main` for `32954bc` passed (run 49495073173). Recorded in Checkpoint D's change.
 - Files:
   - root: `CHANGELOG.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`, `README.md`, `package.json`;
   - `apps/desktop/src-tauri/tests/int_smoke.rs`;
