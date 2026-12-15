@@ -60,24 +60,78 @@ impl Drop for AppLogOnFailure {
     }
 }
 
-/// Finds `xpath`, or fails with what the tree shows instead.
+/// Records, in the page, the pointer, mouse and key events that reach it and each change of a row's `aria-expanded`,
+/// with their times, the last 200 of them. A failed step prints them (KI-39: on Linux, the connection was once found
+/// collapsed after Reconnect, without anything in the test that collapses it).
+const EVENT_LOG_SCRIPT: &str = r#"
+const log = [];
+window.__smokeEvents = log;
+const start = performance.now();
+const describe = (node) => {
+  const element = node instanceof Element ? node : node && node.parentElement;
+  if (!element) {
+    return String(node);
+  }
+  const item = element.closest('[role]') || element;
+  const role = item.getAttribute('role') || item.tagName.toLowerCase();
+  const level = item.getAttribute('aria-level');
+  const text = (item.textContent || '').trim().slice(0, 40);
+  return role + (level ? ' level ' + level : '') + ' "' + text + '"';
+};
+const record = (line) => {
+  log.push((performance.now() - start).toFixed(0) + ' ms ' + line);
+  if (log.length > 200) {
+    log.shift();
+  }
+};
+for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu', 'keydown']) {
+  window.addEventListener(type, (event) => {
+    const what = type === 'keydown'
+      ? ' key ' + event.key
+      : ' button ' + event.button + ' detail ' + event.detail + ' at ' + event.clientX + ',' + event.clientY;
+    record(type + what + ' on ' + describe(event.target));
+  }, true);
+}
+new MutationObserver((mutations) => {
+  for (const mutation of mutations) {
+    record('aria-expanded ' + mutation.oldValue + ' -> ' + mutation.target.getAttribute('aria-expanded') + ' on ' + describe(mutation.target));
+  }
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-expanded'], attributeOldValue: true });
+return null;
+"#;
+
+/// Runs `script` in the page, and gives its result as text, or why there is none.
+async fn page_text(app: &AppSession<'_>, script: &str) -> String {
+    match app.execute(script, serde_json::json!([])).await {
+        Ok(serde_json::Value::String(text)) => text,
+        Ok(other) => other.to_string(),
+        Err(error) => format!("unknown: {error}"),
+    }
+}
+
+/// Fails the test with `message`, the tree's rows and the events that the page recorded.
+async fn fail(app: &AppSession<'_>, message: &str) -> ! {
+    let shown = page_text(
+        app,
+        "const tree = document.querySelector('[role=tree]'); \
+         return tree ? tree.innerText + '\\n(' + tree.querySelectorAll('[role=treeitem]').length + ' rows: ' \
+         + [...tree.querySelectorAll('[role=treeitem]')].map((row) => row.getAttribute('aria-level') + ' ' \
+         + row.textContent.trim()).join(' | ') + ')' : 'no tree';",
+    )
+    .await;
+    let events = page_text(
+        app,
+        "return window.__smokeEvents ? window.__smokeEvents.join('\\n') : 'no event log';",
+    )
+    .await;
+    panic!("{message}\nThe tree shows:\n{shown}\nThe page's events:\n{events}")
+}
+
+/// Finds `xpath`, or fails with what the page shows instead.
 async fn find(app: &AppSession<'_>, xpath: &str, what: &str) -> Element {
     match app.find(xpath).await {
         Ok(element) => element,
-        Err(error) => {
-            let tree = app
-                .execute(
-                    "const tree = document.querySelector('[role=tree]'); return tree ? tree.innerText : 'no tree';",
-                    serde_json::json!([]),
-                )
-                .await;
-            let shown = match tree {
-                Ok(serde_json::Value::String(text)) => text,
-                Ok(other) => other.to_string(),
-                Err(error) => format!("unknown: {error}"),
-            };
-            panic!("{what}: {error}\nThe tree shows:\n{shown}")
-        }
+        Err(error) => fail(app, &format!("{what}: {error}")).await,
     }
 }
 
@@ -172,11 +226,13 @@ async fn aborted_clients(server: &TestServer) -> u64 {
     ok(value.parse(), &format!("Aborted_clients in {output:?}"))
 }
 
-/// Opens the connection's context menu and chooses `item`.
-async fn connection_menu(app: &AppSession<'_>, item: &str) {
+/// Opens the connection's context menu with a right-click `x` pixels right of the row's center, and chooses `item`.
+/// Two menus in a row are opened at points far apart: on Linux, WebKitWebDriver makes two right-clicks at one point a
+/// double click of the main button, which collapses the connection (KI-39).
+async fn connection_menu(app: &AppSession<'_>, item: &str, x: i32) {
     let connection = find(app, &tree_row(1, CONNECTION, false), "the connection").await;
     ok(
-        app.context_click(&connection).await,
+        app.context_click(&connection, x).await,
         "the connection's context menu",
     );
     click(
@@ -192,7 +248,9 @@ async fn connection_menu(app: &AppSession<'_>, item: &str) {
 /// Finds a row and clicks it.
 async fn click(app: &AppSession<'_>, xpath: &str) -> Element {
     let element = find(app, xpath, xpath).await;
-    ok(app.click(&element).await, &format!("clicking {xpath}"));
+    if let Err(error) = app.click(&element).await {
+        fail(app, &format!("clicking {xpath}: {error}")).await;
+    }
     element
 }
 
@@ -234,6 +292,10 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     let _log = AppLogOnFailure(directory.join("noila-data").join("logs").join("noila.log"));
     let driver = ok(TauriDriver::start(&tools).await, "starting tauri-driver");
     let app = ok(driver.launch(&application).await, "starting the app");
+    ok(
+        app.execute(EVENT_LOG_SCRIPT, serde_json::json!([])).await,
+        "recording the page's events",
+    );
 
     // A double click on the connection opens it and lists its databases; the server's own come last.
     let connection = find(&app, &tree_row(1, CONNECTION, false), "the connection").await;
@@ -269,7 +331,10 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     }
 
     // The context menu, under the app's Content Security Policy, opens the DDL in a second tab.
-    ok(app.context_click(&table).await, "the table's context menu");
+    ok(
+        app.context_click(&table, 0).await,
+        "the table's context menu",
+    );
     click(
         &app,
         "//*[@role='menuitem' and normalize-space(.) = 'Show DDL']",
@@ -300,7 +365,7 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     })
     .await;
     ok(server.query(&format!("KILL {}", killed[0])).await, "KILL");
-    connection_menu(&app, "Refresh").await;
+    connection_menu(&app, "Refresh", 0).await;
     find(
         &app,
         &tree_row(2, "Connection lost", false),
@@ -312,7 +377,7 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         found.iter().all(|id| *id == killed[0]),
         "the app connected again by itself: {found:?}"
     );
-    connection_menu(&app, "Reconnect").await;
+    connection_menu(&app, "Reconnect", 40).await;
     find(
         &app,
         &tree_row(4, "texts", true),

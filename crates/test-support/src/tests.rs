@@ -248,11 +248,12 @@ fn clicks_move_to_the_element_and_press_its_button_as_often_as_asked() {
             })
             .unwrap_or_default()
     };
-    let double = crate::click_actions("e1", crate::Button::Main, 2);
+    let double = crate::click_actions("e1", crate::Button::Main, 2, 0);
     assert_eq!(
         double["actions"][0]["actions"][0]["origin"][crate::ELEMENT_KEY],
         "e1"
     );
+    assert_eq!(double["actions"][0]["actions"][0]["x"], 0);
     assert_eq!(
         steps(&double),
         [
@@ -263,11 +264,13 @@ fn clicks_move_to_the_element_and_press_its_button_as_often_as_asked() {
             "pointerUp 0"
         ]
     );
-    let context = crate::click_actions("e2", crate::Button::Secondary, 1);
+    let context = crate::click_actions("e2", crate::Button::Secondary, 1, 40);
     assert_eq!(
         steps(&context),
         ["pointerMove", "pointerDown 2", "pointerUp 2"]
     );
+    assert_eq!(context["actions"][0]["actions"][0]["x"], 40);
+    assert_eq!(context["actions"][0]["actions"][0]["y"], 0);
 }
 
 #[test]

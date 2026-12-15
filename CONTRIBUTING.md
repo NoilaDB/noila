@@ -51,6 +51,7 @@ Run `pnpm install` once in the repository root. Then these commands are availabl
 | `pnpm tauri build --no-bundle` | Builds only the release binary |
 | `node scripts/runtime-deps.mjs` | Checks the release binary's dynamic libraries against [docs/runtime-deps.md](docs/runtime-deps.md) |
 | `pnpm release:prepare <version>` | For maintainers: prepares a release on a clean branch (versions, `CHANGELOG.md`, known issues). It does not commit; see [ADR-0016](docs/adr/0016-phase-close.md). |
+| `pnpm manual:servers` | Starts MySQL 8.0 and 8.4, MariaDB 10.11 and 11.8 and an SSH server in Docker for the manual test scripts in [docs/manual-tests](docs/manual-tests), prints how to connect to them, and removes them when you type `quit`. Requires Docker with Linux containers; see [ADR-0027](docs/adr/0027-phase-2-close.md). |
 
 The app turns off the webview's browser shortcuts, including F12 (ADR-0010). In `pnpm tauri dev`, open the developer tools with Shift + right-click and "Inspect".
 

@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "ipc:bindings": "cargo test -p noila --locked -- --ignored --exact ipc::tests::export_bindings",
     "lint": "eslint --max-warnings 0 .",
+    "manual:servers": "cargo run --quiet --locked -p noila-test-support --bin manual-servers",
     "release:prepare": "node scripts/release-prepare.mjs",
     "test": "vitest run",
     "tauri": "pnpm --filter @noila/desktop tauri",

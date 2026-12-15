@@ -56,7 +56,7 @@ The repository layout is MASTER.md §6.
 | `crates/storage` | App SQLite: connections (secret IDs only), settings, query history, AI threads, audit log; forward-only migrations (§7.7). Since T2.5: migration 2, the tables `connection_groups` and `connections` (ADR-0021) | `rusqlite` (`bundled`) |
 | `crates/ai` | `LlmProvider` and its adapters; tools (§8.4); the policy engine (`crates/ai/policy`); versioned system prompts (`crates/ai/prompts`); masking; the audit writer | `reqwest` (rustls), `sqlparser` |
 | `crates/transfer` | MySQL to PostgreSQL transfer (v0.9) | both drivers |
-| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), servers with test certificates or without TLS (ADR-0019), `tauri-driver` and a minimal W3C WebDriver client for the app's smoke test (`webdriver.rs`, ADR-0025), later `MockProvider`; a development dependency only | `testcontainers`, `rcgen`, `reqwest` (plain HTTP) |
+| `crates/test-support` | Test containers labeled `noila-test` for MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, the `noila_fixture` seed, the 1,000,000-row generator, the R3 endpoint check (ADR-0018), servers with test certificates or without TLS (ADR-0019), `tauri-driver` and a minimal W3C WebDriver client for the app's smoke test (`webdriver.rs`, ADR-0025), the servers of the manual test scripts for `pnpm manual:servers` (`manual.rs`, ADR-0027), later `MockProvider`; a development dependency only | `testcontainers`, `rcgen`, `reqwest` (plain HTTP) |
 
 Dependency rules, from MASTER.md:
 
@@ -246,5 +246,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0024](adr/0024-metadata.md) | Metadata: databases, objects, table descriptions and DDL on MySQL and MariaDB | accepted |
 | [0025](adr/0025-object-tree.md) | Object tree: metadata sessions, the tree, structure and DDL tabs, and the WebDriver smoke test | accepted |
 | [0026](adr/0026-session-manager.md) | Session manager: metadata and tab sessions, lost connections, reconnect, and closing at exit | accepted |
+| [0027](adr/0027-phase-2-close.md) | Phase 2 close: the manual test servers and the v0.2 test script | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

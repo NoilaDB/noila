@@ -10,6 +10,8 @@
 //! [`TestSshServer::start`] starts an OpenSSH server in a container for the SSH tunnel tests: the test user, keys
 //! in several formats, and an echo service that only a tunnel reaches (ADR-0022).
 //!
+//! [`ManualServers`] starts the servers of the manual test scripts, for `pnpm manual:servers` (ADR-0027).
+//!
 //! [`TauriDriver`] runs `tauri-driver` for the app's WebDriver smoke tests, with a minimal W3C WebDriver client
 //! ([`AppSession`]); the drivers come from `pnpm webdriver:setup` (ADR-0025).
 //!
@@ -29,6 +31,7 @@ mod generator;
 mod guard;
 mod handshake;
 mod image;
+mod manual;
 mod server;
 mod ssh;
 #[cfg(test)]
@@ -39,6 +42,7 @@ mod webdriver;
 pub use error::{HarnessError, Refusal};
 pub use guard::ensure_harness_endpoint;
 pub use image::ServerImage;
+pub use manual::{ManualServer, ManualServers, X509_USER, files, manual_dir};
 pub use server::{LABEL, TestServer, random_password};
 pub use ssh::{TestKey, TestSshServer, TestTarget, ensure_harness_ssh_endpoint};
 pub use tls::{ServerTls, TestCertificates};
