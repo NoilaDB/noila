@@ -2,9 +2,9 @@
 
 ## Now
 - Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **T2.9 Session manager**, started at the maintainer's "Pr ni birlashtirib davom et" on 2026-12-14, on branch `feat/T2.9-session-manager`: §7.2's metadata session and per-tab sessions, lost connections and reconnect, and closing everything at exit; the design is in ADR-0026.
-- Status: implemented and verified locally (entry "T2.9" under Done); pull request and merge follow.
-- Next action: after T2.9 is merged, **T2.10 Phase close** (MASTER.md §13): the manual test script, docs and known issues of Phase 2, then **Checkpoint D** with the maintainer.
+- Current task: **T2.10 Phase close**, started at the maintainer's "Start T2.10" on 2026-12-15, on branch `docs/T2.10-phase-close`: the manual test script `docs/manual-tests/v0.2.md`, `pnpm manual:servers` for its servers, the docs and the known issues of Phase 2; the decisions are in ADR-0027.
+- Status: implemented and verified locally (entry "T2.10" under Done); pull request and merge follow.
+- Next action: after T2.10 is merged, **Checkpoint D** with the maintainer: part 1 of the script (the agent prepares v0.2.0 with `pnpm release:prepare 0.2.0`), then parts 2 to 12 by the maintainer.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -53,11 +53,47 @@
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
 | C | passed | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, passed ("7.1 ham o'tdi"). Details in "Checkpoint C, part 1" and "part 2" under Done. |
-| D | pending | | |
+| D | pending | | The script, `docs/manual-tests/v0.2.md`, is written in T2.10. |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+### T2.10 — Phase close — 2026-12-15
+- Branch `docs/T2.10-phase-close`, started at the maintainer's "Start T2.10" on 2026-12-15, from `main` at `d513dfc`.
+- Scope: MASTER.md §13 T2.10: "Phase close. Manual test script, docs, Known issues. Checkpoint D." §12: at Checkpoint D the maintainer runs the script on Windows 11, reviews the known issues, and tags and publishes the release.
+- The maintainer's answers before work started (2026-12-15), all three the recommended options:
+  - servers: "Yordamchi buyruq (Recommended)": a new `pnpm manual:servers` starts the `noila-test` servers with the test data, prints how to connect, ends Noila's connections when asked, and removes everything at the end. The answer said "when Enter is pressed"; the helper reads commands instead, and `quit` or Ctrl+C removes everything, because it also needs `kill`, `hostkey`, `pause` and the rest while it runs (ADR-0027, option 2a);
+  - release: "Draft'dan o'rnatish (Recommended)": as for v0.1, the v0.2.0 draft is checked as not offered in v0.1.1 (KI-18), installed over v0.1.1, tested, then published;
+  - platforms: "Faqat Windows 11 (Recommended)": Linux and macOS stay untested at this checkpoint (KI-2, KI-15).
+- What was built:
+  - `crates/test-support/src/manual.rs` (new): `ManualServers`, which starts MySQL 8.0, MySQL 8.4 and MariaDB 11.8 with test certificates and MariaDB 10.11 without TLS, loads `noila_meta` next to `noila_fixture`, adds the account `noila_x509` (`REQUIRE X509`, random password) on the three servers with TLS, starts the SSH server with forwarding to the four, writes the CA, a second CA, the client certificate and key and two SSH keys into `target/manual-servers`, prints the report, and has `clients`, `kill_clients`, `aborted_clients`, `replace_host_keys`, `pause_ssh`, `resume_ssh` and `stop`;
+  - `crates/test-support/src/bin/manual-servers.rs` (new): the command loop of `pnpm manual:servers`, reading standard input on its own thread and stopping at `quit` or Ctrl+C; it ignores the byte order mark that a pipe from PowerShell sends first;
+  - `crates/driver-mysql/tests/int_manual_servers.rs` (new): one integration test of the helper, as the script uses it;
+  - `docs/manual-tests/v0.2.md` (new): the Checkpoint D script in twelve parts, what it does not cover, the coverage of the Phase 2 acceptance criteria, and an empty results table;
+  - `apps/desktop/src-tauri/tests/int_smoke.rs`: a failed step also prints every row of the tree and the page's recorded events (KI-39);
+  - `README.md`: the status line for v0.2, a "Saved connections" section (where connections, secrets and trusted host keys are kept), and the uninstaller's note on Credential Manager (KI-38).
+- Acceptance criterion and evidence:
+  - **manual test script, docs, known issues:** `docs/manual-tests/v0.2.md` with the table "Coverage of the Phase 2 acceptance criteria", which maps each criterion of T2.1 to T2.10 and Checkpoint D to its evidence and to the steps that check it again. Every expected text in it was compared with `apps/desktop/src/i18n/en.ts`, the driver's error messages and the tree's code; that comparison corrected the first draft in many places, such as the databases of part 8 (`noila_empty` was missing), the TLS failure texts, and the order of the `kill` steps in part 10, whose sessions on other servers are lost too. The known issues were reviewed: KI-38 and KI-39 added, KI-2, KI-18, KI-27 and KI-36 updated.
+- Also found:
+  - on `main`, CI run 49464765319 for the T2.9 merge `d513dfc`: `check (windows-latest)` and `check (ubuntu-22.04)` passed; `check:int (ubuntu-22.04)` failed in `int_smoke`, the second Linux failure after Reconnect. Its new output showed the connection's row connected and collapsed, and the app's log a successful reconnect and no Disconnect, so the test now records the page's events for the next failure (KI-39, ADR-0027 point 4). The cause is not known yet;
+  - Python on this machine writes CRLF line endings; files changed with it were converted back to LF before the checks.
+- Checks run:
+  - `int_manual_servers`: 1 passed in 18.27 s, no container left. With the second CA written as `ca.pem` it failed as it should ("TLS failed: invalid peer certificate: UnknownIssuer"), then the line was restored;
+  - `pnpm manual:servers` with its commands piped in: `clients`, `kill`, `aborted`, `hostkey`, `pause`, `resume`, `help` and `quit` each answered; afterwards no `noila-test` container and no `target/manual-servers`. A second run checked the aligned columns, the path without `..`, and that the first command after the byte order mark answers;
+  - `int_smoke` with the step after Reconnect changed to a table that does not exist, three times on Windows: twice it failed at that step and printed the tree's 14 rows and the events, and once it failed earlier, at the click on "Refresh", with "stale element reference" (KI-39). The step was restored.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 103 passed and 1 ignored, and `int_smoke` 1 ignored; `noila-core` 11; `noila-driver-mysql` 35 passed and 11 ignored (`int_manual_servers` is new); `noila-secrets` 29 passed and 5 ignored; `noila-ssh` 20 passed and 9 ignored; `noila-storage` 43; `noila-test-support` 14 passed and 7 ignored. Vitest: 28 files, 304 tests. The R1 check scanned 281 text files.
+- `pnpm check:int`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 158.0.4370.61"), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 10.05 s, `int_connect` 4 in 18.34 s, `int_manual_servers` 1 in 16.12 s, `int_metadata` 4 in 9.65 s, `int_ssh_tunnel` 2 in 10.72 s, `int_os_store` 5 in 3.76 s, `int_tunnel` 9 in 19.60 s, `int_harness` 5 in 12.85 s, `int_ssh_server` 2 in 3.33 s.
+- Not verified: the script itself in the installed app (Checkpoint D); the helper on Linux and macOS.
+- Known issues: KI-38 and KI-39 added; KI-2, KI-18, KI-27 and KI-36 updated. CHANGELOG: the README's saved-connections and uninstall notes, under Added.
+- Decisions: ADR-0027 is new. `docs/ARCHITECTURE.md` gets `manual.rs` and ADR-0027. `CLAUDE.md` and `CONTRIBUTING.md`: the `pnpm manual:servers` row.
+- Also recorded here: the merge of #31 (T2.9), in the T2.9 entry.
+- Files:
+  - root: `CHANGELOG.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `KNOWN_ISSUES.md`, `README.md`, `package.json`;
+  - `apps/desktop/src-tauri/tests/int_smoke.rs`;
+  - `crates/driver-mysql/tests/int_manual_servers.rs` (new), `crates/driver-mysql/tests/sql/noila_meta.sql`;
+  - `crates/test-support/`: `Cargo.toml`, `src/lib.rs`, `src/manual.rs` (new), `src/bin/manual-servers.rs` (new);
+  - docs: `docs/ARCHITECTURE.md`, `docs/adr/0027-phase-2-close.md` (new), `docs/manual-tests/v0.2.md` (new), this file.
+
 ### T2.9 — Session manager — 2026-12-15
 - Branch `feat/T2.9-session-manager`, started at the maintainer's "Pr ni birlashtirib davom et" on 2026-12-14, from `main` at `46683f3`.
 - Scope: MASTER.md §13 T2.9 and §7.2: a metadata session and per-tab sessions, reconnect, clean shutdown. AC: tests for dropped connections and for shutdown with open sessions.
@@ -107,6 +143,10 @@
 - Known issues: KI-33 closed; KI-37 added; KI-36 updated. CHANGELOG: lost connections with Reconnect, and closing at exit, under Added.
 - Decisions: ADR-0026 is new. ADR-0025 gets a T2.9 update, and its Not-verified Linux bullet is now verified. `docs/ARCHITECTURE.md` gets `sessions/manager.rs`, the lost and reconnect flow, and ADR-0026. `CLAUDE.md`: the `pnpm check:int` row.
 - Also recorded here: the merge of #30 (T2.8), in the T2.8 entry.
+- Merged:
+  - pull request #31, head `aed243e` (commits `fde1f86`, `aed243e`). On `fde1f86`, `check:int (ubuntu-22.04)` failed once in `int_smoke` (CI run 49451641935): after Reconnect, `texts` was not listed at level 4 within 20 s. `aed243e` made a failed step print the tree's text and the app's log. On `aed243e` the 4 required checks passed: `check (windows-latest)`, `check (ubuntu-22.04)` and `check:int (ubuntu-22.04)` (CI run 49463461212), and `changelog` (run 49463461214);
+  - release dry runs (run 49463461198): Windows, Ubuntu and macOS passed; macOS finished after the merge. It is not a required check;
+  - squash-merged by the agent at the maintainer's "Check and merge" on 2026-12-15 at 04:39:29 UTC, as `d513dfc`, knowing about the one failure. GitHub shows the merge as by Erkinbek, because `gh` uses the maintainer's token. The branch was deleted on GitHub and locally. CI on `main` for `d513dfc` (run 49464765319) then failed in `int_smoke` on Linux in the same step (KI-39, T2.10). Recorded in T2.10's change.
 - Files:
   - root: `CHANGELOG.md`, `CLAUDE.md`, `KNOWN_ISSUES.md`;
   - `apps/desktop/src-tauri/`: `Cargo.toml`, `build.rs`, `capabilities/main.json`, `src/ipc.rs`, `src/main.rs`, `src/sessions.rs`, `src/sessions/tests.rs`, `src/sessions/manager.rs` (new), `src/sessions/manager/tests.rs` (new), `tests/int_smoke.rs`;

@@ -20,6 +20,7 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 - Disconnect closes a connection from its right-click menu.
 - A lost connection shows "Connection lost" in the tree, with the reason, and nothing runs on it until you choose Reconnect from its right-click menu or press Enter or F5 on it; the tree then loads what it showed again. A structure or DDL tab whose connection was lost offers Reconnect too. A server that does not answer for 60 seconds counts as lost.
 - Noila closes its connections and SSH tunnels when it quits, waiting up to 3 seconds, so servers no longer see an aborted connection.
+- `README.md` says where Noila keeps saved connections, their passwords and the SSH host keys it trusts, and that the Windows uninstaller leaves the passwords in Credential Manager, with how to remove them.
 
 ### Changed
 

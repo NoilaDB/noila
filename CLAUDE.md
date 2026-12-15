@@ -48,7 +48,7 @@ Recorded in T0.2 (2026-12-04) from the maintainer's answers. Fixed values are co
 | UI languages | English first; Uzbek (Latin) and Russian in v1.0 |
 
 ## Commands
-Recorded in T1.1, extended in T1.2, T1.6, T1.10, T2.2, T2.8 and T2.9. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
+Recorded in T1.1, extended in T1.2, T1.6, T1.10, T2.2, T2.8, T2.9 and T2.10. Run from the repository root. Toolchain: Rust 1.100.1 (`rust-toolchain.toml`), Node ^26.14.0, pnpm 12.26.0, cargo-deny 0.22.3 (`cargo install cargo-deny --locked --version 0.22.3`).
 
 | Command | What it does |
 |---|---|
@@ -65,4 +65,5 @@ Recorded in T1.1, extended in T1.2, T1.6, T1.10, T2.2, T2.8 and T2.9. Run from t
 | `pnpm tauri build --no-bundle` | Builds only the release binary, at `target/release/noila.exe` |
 | `node scripts/runtime-deps.mjs` | The runtime-dependency gate on that binary, against `docs/runtime-deps.md` (ADR-0014). Run it before pushing a change that adds or updates Rust dependencies; macOS is checked only by the dry run. |
 | `pnpm release:prepare <version>` | Prepares a release on a clean branch: sets the version in every place (`Cargo.toml`, each workspace package in `Cargo.lock`, `tauri.conf.json` and both `package.json` files), moves `[Unreleased]` under the version with today's UTC date, appends the open known issues, and checks the result. Does not commit; commit it as `chore(release): v<version>` (ADR-0016). |
+| `pnpm manual:servers` | Starts the servers of the manual test scripts for the maintainer: MySQL 8.0 and 8.4 and MariaDB 11.8 with test certificates, MariaDB 10.11 without TLS, each with `noila_fixture` and `noila_meta`, the account `noila_x509` that needs the client certificate, and an SSH server that forwards to the four. It prints each server's port and random passwords, writes the certificate and key files into `target/manual-servers`, and then reads commands: `clients`, `kill`, `aborted`, `hostkey`, `pause`, `resume`, and `quit` (or Ctrl+C), which removes the containers and the files. The containers are labeled `noila-test`; `int_manual_servers` in `pnpm check:int` tests it. Added in T2.10 (ADR-0027). |
 | `pnpm tauri icon icon/app-icon.svg` | Regenerates the app icons from the SVG source (ADR-0008) |

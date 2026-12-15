@@ -2,7 +2,7 @@
 
 Open-source desktop database client with a safe, multi-provider AI assistant. Works with MySQL and MariaDB; PostgreSQL next.
 
-**Status: pre-alpha.** Version 0.1 is the application shell: the window, themes, logging, the release pipeline and signed in-app updates. It has no database features yet. The first release is v0.1.0; see [Install](#install).
+**Status: pre-alpha.** Version 0.2 connects to MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, with TLS and through SSH tunnels, and shows each server's databases and objects in a tree, with tabs for a table's structure and an object's DDL. It cannot query or edit data yet: the data grid comes in v0.3 and the SQL editor in v0.4. Linux and macOS are not tested yet (KI-2, KI-15). See [Install](#install) and [Saved connections](#saved-connections).
 
 ## What Noila is built to be
 
@@ -20,7 +20,7 @@ Open-source desktop database client with a safe, multi-provider AI assistant. Wo
   - every AI-executed statement is recorded in an audit log.
 
   The app works fully without any AI provider.
-- **No telemetry.** The app connects only to the databases and AI endpoints you configure, and to GitHub to check for updates.
+- **No telemetry.** The app connects only to the databases, SSH servers and AI endpoints you configure, and to GitHub to check for updates.
 
 ## Install
 
@@ -64,9 +64,15 @@ To stop the automatic checks, clear "Check for updates automatically" in the hel
 
 In-app updates are new in v0.1. The update from v0.1.0 to v0.1.1 was tested on Windows 11; on Linux and macOS they are not tested yet (KI-15, KI-18). On Linux, installing an update asks for an administrator password.
 
+### Saved connections
+
+Noila keeps your connections in its app database, `noila.sqlite3` in the app data folder (on Windows `%APPDATA%\dev.noiladb.noila`), without their passwords. Passwords, SSH passphrases and private keys go to your system's credential store: Windows Credential Manager, the Secret Service on Linux, or the Keychain on macOS. Where there is no credential store, Noila keeps them in a file encrypted with a master password that you choose; a forgotten master password cannot be recovered (KI-26). Deleting a connection in Noila deletes its secrets too.
+
+SSH host keys that you trust are written to `known_hosts` in the app data folder. Noila also reads your own `~/.ssh/known_hosts`, but never writes to it.
+
 ### Uninstall
 
-- Windows: Settings, Apps, Installed apps, Noila, Uninstall. The uninstaller offers to delete the application data as well (settings, logs and, in later versions, saved connections).
+- Windows: Settings, Apps, Installed apps, Noila, Uninstall. The uninstaller offers to delete the application data as well (settings, logs and saved connections). It does not remove the secrets in Windows Credential Manager: delete your connections in Noila before you uninstall, or remove the entries whose names contain `dev.noiladb.noila` in Control Panel, Credential Manager, Windows Credentials (KI-38).
 - Linux: remove the Noila package with your package manager.
 - macOS: move Noila from Applications to the Trash.
 

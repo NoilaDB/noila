@@ -1,7 +1,8 @@
 -- The noila_meta database for the metadata tests (tests/int_metadata.rs, ADR-0024): one object of each kind, the
 -- column defaults that MySQL and MariaDB report differently, every kind of index part, and foreign keys within a
 -- database and to another one. The test loads it as root, then adds the objects that only one flavor has.
--- Change it together with tests/int_metadata.rs and src/metadata/tests.rs.
+-- Change it together with tests/int_metadata.rs and src/metadata/tests.rs. `pnpm manual:servers` loads it too
+-- (crates/test-support/src/manual.rs), for the manual test scripts in docs/manual-tests.
 SET NAMES utf8mb4;
 
 CREATE DATABASE noila_meta CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
