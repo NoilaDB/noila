@@ -1,29 +1,28 @@
-//! The metadata session of each open connection, and the object tree's commands (MASTER.md §4.1, §7.2, T2.8,
-//! ADR-0025).
+//! The commands of the session manager and of the object tree (MASTER.md §4.1, §7.2, T2.8, T2.9, ADR-0025, ADR-0026).
 //!
 //! A connection is open while it has a metadata session. `open_connection` connects, directly or through the
-//! connection's SSH tunnel, and the session stays until `close_connection`, or until the connection is edited or
-//! deleted. The tunnel lives as long as its session (§7.9). The tree's commands run on that session one at a time per
-//! connection; different connections run side by side. The user sessions of the tabs, reconnecting after a dropped
-//! connection, and closing everything when the app quits come with the session manager in T2.9 (KI-33).
+//! connection's SSH tunnel, and the connection stays open until `close_connection`, until it is edited or deleted, or
+//! until the app quits. The tree's commands run on the metadata session one at a time per connection; different
+//! connections run side by side. A tab that runs SQL gets a session of its own (`open_tab_session`), through the same
+//! tunnel. A lost session fails with `CONNECTION_LOST` until it is reconnected; `manager.rs` keeps the sessions.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+mod manager;
+
+use std::sync::Arc;
 
 use noila_core::{
-    ColumnDefault, ColumnDescription, DatabaseInfo, DbDriver, DbError, DbSession,
-    ForeignKeyDescription, IndexDescription, IndexPart, ObjectKind, ObjectRef, Scope,
-    TableDescription, TableRef,
+    ColumnDefault, ColumnDescription, DatabaseInfo, DbDriver, ForeignKeyDescription,
+    IndexDescription, IndexPart, ObjectKind, ObjectRef, Scope, TableDescription, TableRef,
 };
 use noila_driver_mysql::MySqlDriver;
 use noila_ssh::Tunnel;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
-use tokio::sync::{Mutex as AsyncMutex, OwnedMappedMutexGuard, OwnedMutexGuard};
 
 use crate::connections::{self, ConnectInput, OpenedTunnel, db_error};
 use crate::error::CommandError;
 use crate::tunnel::{HostKeyPrompt, Tunnels, ssh_error};
+pub use manager::{ConnectResult, Connected, Sessions, Target, not_open};
 
 /// The server of an open connection, as the tree shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -43,6 +42,26 @@ pub enum OpenOutcome {
     Opened { server: ServerSummary },
     /// The SSH server's host key is in no `known_hosts` file. The user compares its fingerprint and trusts it with
     /// `trust_ssh_host_key`, then opens the connection again; nothing was sent to the server before this point.
+    UnknownHostKey { prompt: HostKeyPrompt },
+}
+
+/// A tab's own session on an open connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TabSession {
+    /// The session's ID, which the tab's commands name.
+    pub session_id: String,
+    pub server: ServerSummary,
+}
+
+/// What opening or reconnecting a tab session ended with, when it did not fail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TabSessionOutcome {
+    /// The session is open.
+    Opened(TabSession),
+    /// The connection's SSH tunnel had ended, and the SSH server's host key is now in no `known_hosts` file. The user
+    /// trusts it with `trust_ssh_host_key`, then tries again.
     UnknownHostKey { prompt: HostKeyPrompt },
 }
 
@@ -248,141 +267,28 @@ impl From<TableDescription> for TableStructure {
     }
 }
 
-/// An open connection: its metadata session, and the tunnel it goes through, if it has one.
-pub struct OpenSession {
-    session: Box<dyn DbSession>,
-    tunnel: Option<Tunnel>,
-    server: ServerSummary,
-}
-
-impl OpenSession {
-    pub fn new(session: Box<dyn DbSession>, tunnel: Option<Tunnel>, server: ServerSummary) -> Self {
-        Self {
-            session,
-            tunnel,
-            server,
-        }
-    }
-
-    async fn close(self) {
-        if let Err(error) = self.session.close().await {
-            tracing::debug!("closing a metadata session failed: {error}");
-        }
-        if let Some(tunnel) = self.tunnel {
-            tunnel.close().await;
-        }
-    }
-}
-
-/// The place of one connection's session. Its lock is held while the connection opens and while a command runs on
-/// it, so that the commands of one connection queue up.
-type Slot = Arc<AsyncMutex<Option<OpenSession>>>;
-
-/// The open connections, managed as Tauri state.
-#[derive(Default)]
-pub struct Sessions {
-    slots: Mutex<HashMap<String, Slot>>,
-}
-
-/// The error of a command on a connection that is not open.
-pub fn not_open() -> CommandError {
-    CommandError::new(
-        "CONNECTION_NOT_OPEN",
-        "The connection is not open. Open it again.",
-    )
-}
-
-/// The session of an open connection, locked for one command.
-pub struct Locked(OwnedMappedMutexGuard<Option<OpenSession>, OpenSession>);
-
-impl Locked {
-    pub fn session(&mut self) -> &mut dyn DbSession {
-        self.0.session.as_mut()
-    }
-}
-
-impl Sessions {
-    fn slots(&self) -> MutexGuard<'_, HashMap<String, Slot>> {
-        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn slot(&self, id: &str) -> Slot {
-        self.slots().entry(id.to_owned()).or_default().clone()
-    }
-
-    /// Opens the connection `id` with `connect`, unless it is open already. While it opens, the connection's other
-    /// commands wait. `connect` returns `None` when it stopped for the user, as on an unknown host key.
-    pub async fn open<F, Fut>(&self, id: &str, connect: F) -> Result<OpenOutcome, CommandError>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Result<OpenSession, HostKeyPrompt>, CommandError>>,
-    {
-        let slot = self.slot(id);
-        let mut held = slot.lock().await;
-        if let Some(open) = held.as_ref() {
-            return Ok(OpenOutcome::Opened {
-                server: open.server.clone(),
-            });
-        }
-        match connect().await? {
-            Ok(open) => {
-                let server = open.server.clone();
-                *held = Some(open);
-                Ok(OpenOutcome::Opened { server })
-            }
-            Err(prompt) => Ok(OpenOutcome::UnknownHostKey { prompt }),
-        }
-    }
-
-    /// The session of the open connection `id`, for one command; `CONNECTION_NOT_OPEN` if it is not open.
-    pub async fn lock(&self, id: &str) -> Result<Locked, CommandError> {
-        let slot = self.slots().get(id).cloned().ok_or_else(not_open)?;
-        OwnedMutexGuard::try_map(slot.lock_owned().await, Option::as_mut)
-            .map(Locked)
-            .map_err(|_| not_open())
-    }
-
-    /// Closes the connection `id`, after the command that runs on it ends. Nothing happens if it is not open.
-    pub async fn close(&self, id: &str) {
-        let Some(slot) = self.slots().get(id).cloned() else {
-            return;
-        };
-        let open = slot.lock().await.take();
-        if let Some(open) = open {
-            open.close().await;
-            tracing::info!("closed the connection {id}");
-        }
-    }
-
-    /// Whether the connection `id` is open.
-    #[cfg(test)]
-    pub async fn is_open(&self, id: &str) -> bool {
-        let slot = self.slots().get(id).cloned();
-        match slot {
-            Some(slot) => slot.lock().await.is_some(),
-            None => false,
-        }
-    }
-}
-
-/// Connects with `input`, directly or through its tunnel, and reads the server's product and version.
+/// Connects a new session with `input`: through `through`, the connection's open tunnel, or else directly or
+/// through a new tunnel, as the saved connection says. Then reads the server's product and version.
 async fn connect(
     tunnels: &Tunnels,
     input: ConnectInput,
-) -> Result<Result<OpenSession, HostKeyPrompt>, CommandError> {
+    through: Option<Arc<Tunnel>>,
+) -> ConnectResult {
     let ConnectInput {
         mut config,
         secrets,
-        tunnel,
+        tunnel: tunnel_input,
     } = input;
-    let tunnel = match tunnel {
-        Some(tunnel_input) => match connections::open_tunnel(tunnels, tunnel_input).await? {
-            OpenedTunnel::Open(tunnel) => Some(tunnel),
-            OpenedTunnel::UnknownHostKey(prompt) => return Ok(Err(prompt)),
-        },
-        None => None,
+    let opened = match (&through, tunnel_input) {
+        (Some(_), _) | (None, None) => None,
+        (None, Some(tunnel_input)) => {
+            match connections::open_tunnel(tunnels, tunnel_input).await? {
+                OpenedTunnel::Open(tunnel) => Some(tunnel),
+                OpenedTunnel::UnknownHostKey(prompt) => return Ok(Err(prompt)),
+            }
+        }
     };
-    if let Some(tunnel) = &tunnel {
+    if let Some(tunnel) = through.as_deref().or(opened.as_ref()) {
         // The driver dials the tunnel; TLS still checks the database server's own name (ADR-0017).
         config.dial = tunnel.local_endpoint().clone();
     }
@@ -401,18 +307,21 @@ async fn connect(
     .await;
     drop(secrets);
     match connected {
-        Ok((session, info)) => Ok(Ok(OpenSession::new(
+        Ok((session, info)) => Ok(Ok(Connected {
             session,
-            tunnel,
-            ServerSummary {
+            tunnel: opened,
+            server: ServerSummary {
                 server: info.flavor.to_string(),
                 version: info.version_text,
             },
-        ))),
+        })),
         Err(error) => {
-            tracing::info!("opening the connection failed: {error}");
-            let forward_error = tunnel.as_ref().and_then(Tunnel::forward_error);
-            if let Some(tunnel) = tunnel {
+            tracing::info!("connecting a session failed: {error}");
+            let forward_error = through
+                .as_deref()
+                .or(opened.as_ref())
+                .and_then(Tunnel::forward_error);
+            if let Some(tunnel) = opened {
                 tunnel.close().await;
             }
             // A refused forwarding closes the driver's connection at once; the SSH server's reason says more.
@@ -424,10 +333,18 @@ async fn connect(
     }
 }
 
-/// The command error for a driver error of a metadata command on the connection `id`.
-fn failed(id: &str, error: &DbError) -> CommandError {
-    tracing::info!("a metadata command on the connection {id} failed: {error}");
-    db_error(error)
+/// Reads the saved connection `id`'s settings and secrets, and connects a new session with them.
+async fn connect_saved(app: AppHandle, id: String, through: Option<Arc<Tunnel>>) -> ConnectResult {
+    let input = {
+        let id = id.clone();
+        connections::blocking(app.clone(), move |service| service.saved_input(&id)).await?
+    };
+    tracing::info!(
+        "connecting a session of the connection {id} to {}:{}",
+        input.config.dial.host,
+        input.config.dial.port
+    );
+    connect(&app.state::<Tunnels>(), input, through).await
 }
 
 /// Opens the saved connection `id` with its metadata session, unless it is open already.
@@ -436,26 +353,80 @@ fn failed(id: &str, error: &DbError) -> CommandError {
 pub async fn open_connection(app: AppHandle, id: String) -> Result<OpenOutcome, CommandError> {
     let sessions = app.state::<Sessions>();
     sessions
-        .open(&id, || async {
-            let input = {
-                let id = id.clone();
-                connections::blocking(app.clone(), move |service| service.saved_input(&id)).await?
-            };
-            tracing::info!(
-                "opening the connection {id} to {}:{}",
-                input.config.dial.host,
-                input.config.dial.port
-            );
-            connect(&app.state::<Tunnels>(), input).await
+        .open(&id, |through| {
+            connect_saved(app.clone(), id.clone(), through)
         })
         .await
 }
 
-/// Closes the connection `id`: its metadata session and its tunnel.
+/// Replaces the lost metadata session of the connection `id` with a new one, or opens the connection if it is not
+/// open. Nothing that failed on the lost session runs again.
+#[tauri::command]
+#[specta::specta]
+pub async fn reconnect_connection(app: AppHandle, id: String) -> Result<OpenOutcome, CommandError> {
+    let sessions = app.state::<Sessions>();
+    sessions
+        .reconnect(&id, |through| {
+            connect_saved(app.clone(), id.clone(), through)
+        })
+        .await
+}
+
+/// Closes the connection `id`: its sessions and its tunnel.
 #[tauri::command]
 #[specta::specta]
 pub async fn close_connection(app: AppHandle, id: String) -> Result<(), CommandError> {
     app.state::<Sessions>().close(&id).await;
+    Ok(())
+}
+
+/// Opens a session of its own for a tab, on the open connection `connection_id`.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_tab_session(
+    app: AppHandle,
+    connection_id: String,
+) -> Result<TabSessionOutcome, CommandError> {
+    let sessions = app.state::<Sessions>();
+    let opened = sessions
+        .open_tab(&connection_id, |through| {
+            connect_saved(app.clone(), connection_id.clone(), through)
+        })
+        .await?;
+    Ok(match opened {
+        Ok((session_id, server)) => TabSessionOutcome::Opened(TabSession { session_id, server }),
+        Err(prompt) => TabSessionOutcome::UnknownHostKey { prompt },
+    })
+}
+
+/// Replaces the lost tab session `session_id` with a new one. Nothing that failed on the lost session runs again.
+#[tauri::command]
+#[specta::specta]
+pub async fn reconnect_tab_session(
+    app: AppHandle,
+    session_id: String,
+) -> Result<TabSessionOutcome, CommandError> {
+    let sessions = app.state::<Sessions>();
+    let target = Target::Tab(&session_id);
+    let connection_id = sessions
+        .connection_of(&session_id)
+        .ok_or_else(|| not_open(target))?;
+    let reconnected = sessions
+        .reconnect_tab(&session_id, |through| {
+            connect_saved(app.clone(), connection_id, through)
+        })
+        .await?;
+    Ok(match reconnected {
+        Ok(server) => TabSessionOutcome::Opened(TabSession { session_id, server }),
+        Err(prompt) => TabSessionOutcome::UnknownHostKey { prompt },
+    })
+}
+
+/// Closes the tab session `session_id`.
+#[tauri::command]
+#[specta::specta]
+pub async fn close_tab_session(app: AppHandle, session_id: String) -> Result<(), CommandError> {
+    app.state::<Sessions>().close_tab(&session_id).await;
     Ok(())
 }
 
@@ -466,12 +437,12 @@ pub async fn list_databases(
     app: AppHandle,
     connection_id: String,
 ) -> Result<Vec<DatabaseItem>, CommandError> {
-    let mut locked = app.state::<Sessions>().lock(&connection_id).await?;
-    let databases = locked
-        .session()
-        .list_databases()
-        .await
-        .map_err(|error| failed(&connection_id, &error))?;
+    let databases = app
+        .state::<Sessions>()
+        .run(Target::Metadata(&connection_id), |session| {
+            session.list_databases()
+        })
+        .await?;
     Ok(databases.into_iter().map(DatabaseItem::from).collect())
 }
 
@@ -485,12 +456,12 @@ pub async fn list_objects(
     kind: ObjectKindName,
 ) -> Result<Vec<String>, CommandError> {
     let scope = Scope { database };
-    let mut locked = app.state::<Sessions>().lock(&connection_id).await?;
-    let objects = locked
-        .session()
-        .list_objects(&scope, kind.into())
-        .await
-        .map_err(|error| failed(&connection_id, &error))?;
+    let objects = app
+        .state::<Sessions>()
+        .run(Target::Metadata(&connection_id), move |session| {
+            Box::pin(async move { session.list_objects(&scope, kind.into()).await })
+        })
+        .await?;
     Ok(objects.into_iter().map(|object| object.name).collect())
 }
 
@@ -504,12 +475,12 @@ pub async fn describe_table(
     name: String,
 ) -> Result<TableStructure, CommandError> {
     let table = TableRef { database, name };
-    let mut locked = app.state::<Sessions>().lock(&connection_id).await?;
-    let description = locked
-        .session()
-        .describe_table(&table)
-        .await
-        .map_err(|error| failed(&connection_id, &error))?;
+    let description = app
+        .state::<Sessions>()
+        .run(Target::Metadata(&connection_id), move |session| {
+            Box::pin(async move { session.describe_table(&table).await })
+        })
+        .await?;
     Ok(description.into())
 }
 
@@ -528,12 +499,11 @@ pub async fn get_ddl(
         name,
         kind: kind.into(),
     };
-    let mut locked = app.state::<Sessions>().lock(&connection_id).await?;
-    locked
-        .session()
-        .get_ddl(&object)
+    app.state::<Sessions>()
+        .run(Target::Metadata(&connection_id), move |session| {
+            Box::pin(async move { session.get_ddl(&object).await })
+        })
         .await
-        .map_err(|error| failed(&connection_id, &error))
 }
 
 #[cfg(test)]

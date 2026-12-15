@@ -419,6 +419,127 @@ describe("the object tree", () => {
     expect(lists).toBe(3);
   });
 
+  it("marks a lost connection, runs nothing again, and reconnects only when the user asks", async () => {
+    let lost = false;
+    await renderApp({
+      list_objects: ({ database, kind }) => {
+        if (lost) {
+          throw commandError(
+            "CONNECTION_LOST",
+            "the connection to the server was lost: the server closed the connection",
+          );
+        }
+        return database === "shop" ? (SHOP[kind as string] ?? []) : [];
+      },
+      reconnect_connection: () => {
+        lost = false;
+        return { kind: "opened", server: SERVER };
+      },
+    });
+    await expandShopTables();
+    lost = true;
+
+    await press(row("Tables"), "F5");
+    const status = await screen.findByRole("treeitem", { name: /^Connection lost/ });
+    expect(status.getAttribute("aria-level")).toBe("2");
+    expect(status.getAttribute("title")).toBe(
+      "the connection to the server was lost: the server closed the connection",
+    );
+    expect(row("Local").textContent).toContain("connection lost");
+    expect(screen.queryByRole("treeitem", { name: /^shop/ })).toBeNull();
+    expect(useTreeStore.getState().connections[LOCAL.id]?.kind).toBe("lost");
+
+    // Nothing runs again by itself, and expanding the connection again does not open it (MASTER.md §7.2).
+    const called = commandsCalled(invoke).length;
+    await press(row("Local"), "Enter");
+    await press(row("Local"), "Enter");
+    expect(screen.getByRole("treeitem", { name: /^Connection lost/ })).toBeTruthy();
+    expect(commandsCalled(invoke)).toHaveLength(called);
+    expect(argsOf(invoke, "open_connection")).toHaveLength(1);
+
+    // Enter on the status row reconnects, then loads the databases and the expanded folder again.
+    await press(screen.getByRole("treeitem", { name: /^Connection lost/ }), "Enter");
+    expect(await screen.findByRole("treeitem", { name: /^customers/ })).toBeTruthy();
+    expect(argsOf(invoke, "reconnect_connection")).toEqual([{ id: LOCAL.id }]);
+    expect(commandsCalled(invoke).slice(called)).toEqual([
+      "reconnect_connection",
+      "list_databases",
+      "list_objects",
+    ]);
+    expect(row("Local").textContent).toContain("connected");
+    expect(argsOf(invoke, "open_connection")).toHaveLength(1);
+  });
+
+  it("keeps a connection lost when reconnecting fails or its host key is not trusted, and reconnects from the menu or with F5", async () => {
+    let lists = 0;
+    let reconnects = 0;
+    await renderApp({
+      list_databases: () => {
+        lists += 1;
+        if (lists === 2) {
+          throw commandError("CONNECTION_LOST", "The server did not answer within 60 seconds.");
+        }
+        return DATABASES;
+      },
+      reconnect_connection: () => {
+        reconnects += 1;
+        if (reconnects === 1) {
+          throw commandError("DB_UNREACHABLE", "could not reach 127.0.0.1:3306");
+        }
+        if (reconnects === 2) {
+          return {
+            kind: "unknownHostKey",
+            prompt: {
+              token: "t1",
+              server: "ssh.example.test:22",
+              keyType: "ssh-ed25519",
+              fingerprint: "SHA256:abc",
+              knownTypes: [],
+            },
+          };
+        }
+        return { kind: "opened", server: SERVER };
+      },
+    });
+    await expandLocal();
+    await openMenu(row("Local"));
+    await choose("Refresh");
+    await screen.findByRole("treeitem", { name: /^Connection lost/ });
+
+    // F5 on a lost connection reconnects; this attempt fails, and the connection stays lost with the new reason.
+    await press(row("Local"), "F5");
+    await waitFor(() => {
+      expect(screen.getByRole("treeitem", { name: /^Connection lost/ }).getAttribute("title")).toBe(
+        "could not reach 127.0.0.1:3306",
+      );
+    });
+    expect(useTreeStore.getState().connections[LOCAL.id]).toEqual({
+      kind: "lost",
+      failure: { code: "DB_UNREACHABLE", message: "could not reach 127.0.0.1:3306" },
+    });
+
+    // The SSH tunnel had to open again, and the user does not trust its new host key.
+    await openMenu(row("Local"));
+    expect(screen.getByRole("menuitem", { name: "Disconnect" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Refresh" })).toBeNull();
+    await choose("Reconnect");
+    const dialog = await screen.findByRole("dialog");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(useTreeStore.getState().connections[LOCAL.id]?.kind).toBe("lost");
+    });
+    expect(lists).toBe(2);
+
+    await openMenu(row("Local"));
+    await choose("Reconnect");
+    expect(await screen.findByRole("treeitem", { name: /^shop/ })).toBeTruthy();
+    expect(reconnects).toBe(3);
+    expect(lists).toBe(3);
+  });
+
   it("keeps only the answer to the latest load of a folder", async () => {
     const answers: ((names: string[]) => void)[] = [];
     await renderApp({

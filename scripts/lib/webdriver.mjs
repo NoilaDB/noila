@@ -55,10 +55,27 @@ export const SMOKE_BROWSER_ARGS =
   "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection " +
   "--autoplay-policy=no-user-gesture-required --remote-debugging-port=0";
 
+/** The identifiers of the app's capabilities in apps/desktop/src-tauri/capabilities, which the smoke build keeps. */
+export const APP_CAPABILITIES = ["main"];
+
+/**
+ * The smoke build's own capability: the test closes the main window as a user would, so that the app quits by
+ * itself and closes its connections, which ending the WebDriver session would not let it do (ADR-0026). The app's
+ * own configuration never allows the page to close the window.
+ */
+export const SMOKE_CAPABILITY = {
+  identifier: "webdriver-close",
+  description:
+    "Lets the smoke test close the main window, so that the app quits as it does for a user.",
+  windows: ["main"],
+  permissions: ["core:window:allow-close"],
+};
+
 /**
  * The configuration that the smoke build merges into the app's: its own identifier, every app directory in
- * target/webdriver/noila-data next to the executable, and {@link SMOKE_BROWSER_ARGS} on each window. Tauri merges
- * with a JSON merge patch, which replaces arrays whole, so the windows are copied from `app`.
+ * target/webdriver/noila-data next to the executable, {@link SMOKE_BROWSER_ARGS} on each window, and the app's
+ * capabilities with {@link SMOKE_CAPABILITY}. Tauri merges with a JSON merge patch, which replaces arrays whole, so
+ * the windows are copied from `app`; a list of capabilities replaces the capability files, so theirs are named.
  *
  * @param {{ app: { windows: Record<string, unknown>[] } }} app the app's configuration
  */
@@ -71,6 +88,7 @@ export function smokeConfig(app) {
         ...window,
         additionalBrowserArgs: SMOKE_BROWSER_ARGS,
       })),
+      security: { capabilities: [...APP_CAPABILITIES, SMOKE_CAPABILITY] },
     },
   };
 }

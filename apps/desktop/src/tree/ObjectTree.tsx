@@ -12,6 +12,7 @@ import {
   PlugIcon,
   PlusIcon,
   RefreshCwIcon,
+  RotateCwIcon,
   ServerIcon,
   SquareFunctionIcon,
   TableIcon,
@@ -55,6 +56,7 @@ import {
   hasStructure,
   openObject,
   refreshRow,
+  reconnectConnection,
   retryRow,
   showDdl,
   toggleRow,
@@ -114,6 +116,7 @@ function RowContent({ row }: { row: Row }) {
     case "connection": {
       const { name, color, production } = row.connection.settings;
       const open = row.state?.kind === "open";
+      const lost = row.state?.kind === "lost";
       return (
         <>
           {color === null ? (
@@ -130,6 +133,12 @@ function RowContent({ row }: { row: Row }) {
             <>
               <PlugIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
               <span className="sr-only">{t("tree.connected")}</span>
+            </>
+          ) : null}
+          {lost ? (
+            <>
+              <UnplugIcon aria-hidden="true" className="size-3 shrink-0 text-destructive" />
+              <span className="sr-only">{t("tree.lost")}</span>
             </>
           ) : null}
           {production ? (
@@ -185,6 +194,15 @@ function RowContent({ row }: { row: Row }) {
       );
     }
     case "status":
+      if (row.status === "lost" && row.failure !== null) {
+        return (
+          <>
+            <UnplugIcon aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+            <span className="min-w-0 flex-1 truncate">{t("tree.status.lost")}</span>
+            <span className="sr-only">{t("tree.reconnectHint")}</span>
+          </>
+        );
+      }
       if (row.status === "failed" && row.failure !== null) {
         return (
           <>
@@ -250,6 +268,16 @@ function RowMenu({ row }: { row: Row }): ReactNode {
       const open = row.state !== undefined;
       return (
         <>
+          {row.state?.kind === "lost" ? (
+            <ContextMenuItem
+              onSelect={() => {
+                void reconnectConnection(connection.id);
+              }}
+            >
+              <RotateCwIcon aria-hidden="true" />
+              {t("tree.menu.reconnect")}
+            </ContextMenuItem>
+          ) : null}
           {open ? (
             <ContextMenuItem
               onSelect={() => {
@@ -387,7 +415,7 @@ function activate(row: Row, rows: Row[]): void {
   if (row.kind === "object") {
     openObject(row);
   } else if (row.kind === "status") {
-    if (row.status === "failed") {
+    if (row.status === "failed" || row.status === "lost") {
       void retryRow(row, rows);
     }
   } else {

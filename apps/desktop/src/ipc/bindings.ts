@@ -83,8 +83,19 @@ export const commands = {
 	unlockVault: (masterPassword: Password, options?: InvokeOptions) => __TAURI_INVOKE<null>("unlock_vault", { masterPassword }, options),
 	/**  Opens the saved connection `id` with its metadata session, unless it is open already. */
 	openConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<OpenOutcome>("open_connection", { id }, options),
-	/**  Closes the connection `id`: its metadata session and its tunnel. */
+	/**
+	 *  Replaces the lost metadata session of the connection `id` with a new one, or opens the connection if it is not
+	 *  open. Nothing that failed on the lost session runs again.
+	 */
+	reconnectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<OpenOutcome>("reconnect_connection", { id }, options),
+	/**  Closes the connection `id`: its sessions and its tunnel. */
 	closeConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_connection", { id }, options),
+	/**  Opens a session of its own for a tab, on the open connection `connection_id`. */
+	openTabSession: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TabSessionOutcome>("open_tab_session", { connectionId }, options),
+	/**  Replaces the lost tab session `session_id` with a new one. Nothing that failed on the lost session runs again. */
+	reconnectTabSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TabSessionOutcome>("reconnect_tab_session", { sessionId }, options),
+	/**  Closes the tab session `session_id`. */
+	closeTabSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_tab_session", { sessionId }, options),
 	/**  The databases that the open connection's user can see, in the driver's order. */
 	listDatabases: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<DatabaseItem[]>("list_databases", { connectionId }, options),
 	/**  The names of the objects of one kind in `database`, in the driver's order. */
@@ -496,6 +507,25 @@ export type SshSettings = {
 	/**  How the user logs in. */
 	auth: SshAuthSetting,
 };
+
+/**  A tab's own session on an open connection. */
+export type TabSession = {
+	/**  The session's ID, which the tab's commands name. */
+	sessionId: string,
+	server: ServerSummary,
+};
+
+/**  What opening or reconnecting a tab session ended with, when it did not fail. */
+export type TabSessionOutcome = 
+/**  The session is open. */
+{
+	kind: "opened",
+} & TabSession | 
+/**
+ *  The connection's SSH tunnel had ended, and the SSH server's host key is now in no `known_hosts` file. The user
+ *  trusts it with `trust_ssh_host_key`, then tries again.
+ */
+{ kind: "unknownHostKey"; prompt: HostKeyPrompt };
 
 /**  The columns, indexes and foreign keys of a table or view, in the driver's order (ADR-0024). */
 export type TableStructure = TableStructure_Serialize | TableStructure_Deserialize;

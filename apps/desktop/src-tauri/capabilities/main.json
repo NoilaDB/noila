@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs, ADR-0023 for SSH tunnels, ADR-0025 for the object tree).",
+  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs, ADR-0023 for SSH tunnels, ADR-0025 for the object tree, ADR-0026 for reconnecting and the tab sessions).",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-set-theme",
@@ -29,7 +29,11 @@
     "allow-create-vault",
     "allow-unlock-vault",
     "allow-open-connection",
+    "allow-reconnect-connection",
     "allow-close-connection",
+    "allow-open-tab-session",
+    "allow-reconnect-tab-session",
+    "allow-close-tab-session",
     "allow-list-databases",
     "allow-list-objects",
     "allow-describe-table",

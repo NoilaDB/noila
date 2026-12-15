@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildSmokeApp, CARGO_TEST_ARGS, checkInt, harnessContainers } from "./check-int.mjs";
-import { SMOKE_BROWSER_ARGS, SMOKE_BUILD_ARGS, WEBVIEW2_KEYS } from "./webdriver.mjs";
+import {
+  SMOKE_BROWSER_ARGS,
+  SMOKE_BUILD_ARGS,
+  SMOKE_CAPABILITY,
+  WEBVIEW2_KEYS,
+} from "./webdriver.mjs";
 
 /**
  * A fake `run`: answers from a table keyed by the command line, and records every call.
@@ -39,6 +44,7 @@ const WRITE_CONFIG = `write target/webdriver/tauri.webdriver.conf.json ${JSON.st
   app: {
     appDirectoriesOverride: "./noila-data",
     windows: [{ label: "main", additionalBrowserArgs: SMOKE_BROWSER_ARGS }],
+    security: { capabilities: ["main", SMOKE_CAPABILITY] },
   },
 })}`;
 

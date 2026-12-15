@@ -146,11 +146,18 @@ The maintainer answered three questions before work started (2026-12-14):
 
 ## What was verified, and what was not
 
-- Verified: see `docs/PROGRESS.md`, entry T2.8: the component, unit and smoke tests, `pnpm check` and `pnpm check:int`.
+- Verified: see `docs/PROGRESS.md`, entry T2.8: the component, unit and smoke tests, `pnpm check` and `pnpm check:int`. The smoke test passed on Linux in CI on the pull request's third run (run 49348347833, 29.16 s under Xvfb); the first failed in `pnpm webdriver:setup`, the second at the tab's title, both fixed (see point 5 and point 7).
 - Not verified:
-  - the smoke test on Linux, before the pull request's CI runs: the first failed in `pnpm webdriver:setup`, the second at the tab's title, both fixed (see point 5 and point 7);
   - macOS;
   - a screen reader;
   - copy to the clipboard in the running app: copying is tested with a mocked clipboard only;
   - the context menu opened with Shift+F10 or the menu key;
   - large schemas (KI-35).
+
+## T2.9 update (2026-12-15)
+
+ADR-0026 replaces `Sessions` with the session manager of §7.2, in `sessions/manager.rs`. The tree's commands and `CONNECTION_NOT_OPEN` stay as this ADR describes them. New:
+- A lost session fails with `CONNECTION_LOST` until the user reconnects. The tree shows "Connection lost" and offers Reconnect, and a failed tab offers it too (KI-33 is closed).
+- The app closes every session and tunnel when it quits.
+- The smoke test also kills the tree's connection on the server, reconnects it, and quits the app by closing its window. Only the smoke build's configuration has the capability that lets the page close the window (`webdriver-close`).
+- `tokio` in the app crate now also has `time`, for the time limits.

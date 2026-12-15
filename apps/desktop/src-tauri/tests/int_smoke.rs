@@ -1,6 +1,8 @@
 //! The WebDriver smoke test of the app (T2.8, MASTER.md §13): the object tree opens a saved connection to a MySQL
 //! test container, lists its databases and tables, a double click opens a table's structure in a tab, and the
-//! table's context menu shows its DDL in another.
+//! table's context menu shows its DDL in another. Since T2.9 (ADR-0026): the server ends the app's connection, the
+//! tree shows it lost and reconnects it only when asked, and closing the window quits the app, which closes its
+//! connection first, so that the server counts no aborted client.
 //!
 //! It drives the app that `pnpm check:int` builds into `target/webdriver` (scripts/lib/webdriver.mjs): its own
 //! identifier, and every app directory in `target/webdriver/noila-data`, which this test empties first, so nothing
@@ -12,6 +14,7 @@
 //! It needs Docker, the drivers and a display, so `pnpm check` compiles and ignores it; `pnpm check:int` runs it.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use noila_storage::{ConnectionFields, Storage};
 use noila_test_support::{
@@ -82,6 +85,68 @@ fn seed(data: &Path, port: u16) {
         ssh: None,
     };
     ok(storage.create_connection(&fields), "saving the connection");
+}
+
+/// The IDs of the app's connections to the server, in order.
+async fn app_connections(server: &TestServer) -> Vec<String> {
+    let output = ok(
+        server
+            .query(&format!(
+                "SELECT ID FROM information_schema.PROCESSLIST WHERE USER = '{SMOKE_USER}' ORDER BY ID"
+            ))
+            .await,
+        "the app's connections",
+    );
+    output.lines().map(str::to_owned).collect()
+}
+
+/// Waits up to 15 s until the app's connections to the server are `expected`, and returns them.
+async fn wait_for_connections(
+    server: &TestServer,
+    what: &str,
+    expected: impl Fn(&[String]) -> bool,
+) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let connections = app_connections(server).await;
+        if expected(&connections) {
+            return connections;
+        }
+        assert!(Instant::now() < deadline, "{what}: {connections:?}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// The server's count of clients that went away without closing their connection.
+async fn aborted_clients(server: &TestServer) -> u64 {
+    let output = ok(
+        server
+            .query("SHOW GLOBAL STATUS LIKE 'Aborted_clients'")
+            .await,
+        "Aborted_clients",
+    );
+    let value = output.trim().split('\t').nth(1).unwrap_or_default();
+    ok(value.parse(), &format!("Aborted_clients in {output:?}"))
+}
+
+/// Opens the connection's context menu and chooses `item`.
+async fn connection_menu(app: &AppSession<'_>, item: &str) {
+    let connection = ok(
+        app.find(&tree_row(1, CONNECTION, false)).await,
+        "the connection",
+    );
+    ok(
+        app.context_click(&connection).await,
+        "the connection's context menu",
+    );
+    click(
+        app,
+        &format!(
+            "//*[@role='menuitem' and normalize-space(.) = {}]",
+            literal(item)
+        ),
+    )
+    .await;
 }
 
 /// Finds a row and clicks it.
@@ -188,7 +253,57 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "unexpected DDL:\n{text}"
     );
 
-    ok(app.close().await, "closing the app");
+    // The server ends the app's connection. The tree finds it lost when it next uses it, and connects again only
+    // when the user reconnects (MASTER.md §7.2).
+    let killed = wait_for_connections(&server, "the tree's metadata session", |found| {
+        found.len() == 1
+    })
+    .await;
+    ok(server.query(&format!("KILL {}", killed[0])).await, "KILL");
+    connection_menu(&app, "Refresh").await;
+    ok(
+        app.find(&tree_row(2, "Connection lost", false)).await,
+        "the lost connection's row",
+    );
+    let found = app_connections(&server).await;
+    assert!(
+        found.iter().all(|id| *id == killed[0]),
+        "the app connected again by itself: {found:?}"
+    );
+    connection_menu(&app, "Reconnect").await;
+    ok(
+        app.find(&tree_row(4, "texts", true)).await,
+        "the table, listed again after reconnecting",
+    );
+    wait_for_connections(&server, "one new connection", |found| {
+        found.len() == 1 && found[0] != killed[0]
+    })
+    .await;
+
+    // Closing the window quits the app as it does for a user; ending the WebDriver session would end its process
+    // instead. The app closes its connection first, so the server does not count an aborted client.
+    let aborted = aborted_clients(&server).await;
+    ok(
+        app.execute(
+            "setTimeout(() => window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' }), 100); \
+             return null;",
+            serde_json::json!([]),
+        )
+        .await,
+        "closing the window",
+    );
+    wait_for_connections(
+        &server,
+        "the app quit and closed its connection (the smoke build may close its window: webdriver-close)",
+        <[String]>::is_empty,
+    )
+    .await;
+    assert_eq!(
+        aborted_clients(&server).await,
+        aborted,
+        "the app quit without closing its connection"
+    );
+    drop(app);
     drop(driver);
     ok(server.stop().await, "removing the container");
 }
