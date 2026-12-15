@@ -149,7 +149,9 @@ export function setLockedVersions(cargoLock, names, version) {
 }
 
 /**
- * The open entries of KNOWN_ISSUES.md: each `### KI-<n>: <title>` under `## Open`, with its `- Detail:` text.
+ * The open entries of KNOWN_ISSUES.md: each `### KI-<n>: <title>` under `## Open`, with its `- Detail:` text. The
+ * detail goes on to the next field or entry, across blank lines when the next paragraph is indented, as a paragraph
+ * after a list inside the item is.
  * @param {string} knownIssues
  * @returns {{ id: string, title: string, detail: string | null }[]}
  */
@@ -164,6 +166,7 @@ export function openKnownIssues(knownIssues) {
   /** @type {{ id: string, title: string, detail: string | null } | null} */
   let current = null;
   let inDetail = false;
+  let afterBlank = false;
   for (const line of lines.slice(start + 1)) {
     if (/^## /.test(line)) {
       break;
@@ -173,9 +176,14 @@ export function openKnownIssues(knownIssues) {
       current = { id: heading[1], title: heading[2], detail: null };
       issues.push(current);
       inDetail = false;
+      afterBlank = false;
       continue;
     }
     if (current === null) {
+      continue;
+    }
+    if (line.trim() === "") {
+      afterBlank = true;
       continue;
     }
     const field = /^- ([A-Z][A-Za-z ]*):\s*(.*)$/.exec(line);
@@ -184,11 +192,12 @@ export function openKnownIssues(knownIssues) {
       if (inDetail) {
         current.detail = field[2].trim();
       }
-    } else if (inDetail && line.trim() !== "" && current.detail !== null) {
-      current.detail = `${current.detail} ${line.trim()}`;
-    } else if (line.trim() === "") {
+    } else if (afterBlank && !/^\s/.test(line)) {
       inDetail = false;
+    } else if (inDetail && current.detail !== null) {
+      current.detail = `${current.detail} ${line.trim()}`;
     }
+    afterBlank = false;
   }
   return issues;
 }
