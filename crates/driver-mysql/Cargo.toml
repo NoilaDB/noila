@@ -27,6 +27,8 @@ tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
 # Connecting through a tunnel, as "Test connection" does (T2.6b).
 noila-ssh = { path = "../ssh" }
 noila-test-support = { path = "../test-support" }
+# The process's memory in the streaming test (T3.1a, ADR-0028); MIT OR Apache-2.0.
+memory-stats = "=1.2.0"
 tempfile = "=3.27.0"
 tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
