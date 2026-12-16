@@ -13,6 +13,7 @@ fn server() -> ServerSummary {
     ServerSummary {
         server: "MariaDB".to_owned(),
         version: "11.8.10".to_owned(),
+        session_time_zone: "SYSTEM".to_owned(),
     }
 }
 
@@ -30,7 +31,7 @@ fn prompt() -> HostKeyPrompt {
 fn outcomes_reach_the_webview_tagged_by_kind() {
     assert_eq!(
         serde_json::to_value(OpenOutcome::Opened { server: server() }).unwrap(),
-        json!({"kind": "opened", "server": {"server": "MariaDB", "version": "11.8.10"}})
+        json!({"kind": "opened", "server": {"server": "MariaDB", "version": "11.8.10", "sessionTimeZone": "SYSTEM"}})
     );
     assert_eq!(
         serde_json::to_value(TabSessionOutcome::Opened(TabSession {
@@ -41,7 +42,7 @@ fn outcomes_reach_the_webview_tagged_by_kind() {
         json!({
             "kind": "opened",
             "sessionId": "tab-1",
-            "server": {"server": "MariaDB", "version": "11.8.10"},
+            "server": {"server": "MariaDB", "version": "11.8.10", "sessionTimeZone": "SYSTEM"},
         })
     );
     let unknown =

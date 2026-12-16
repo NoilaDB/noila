@@ -13,7 +13,10 @@ import {
 } from "./tree-store";
 
 const OTHER = savedConnection("9", "Other");
-const OPEN = { kind: "open", server: { server: "MariaDB", version: "11.8.10" } } as const;
+const OPEN = {
+  kind: "open",
+  server: { server: "MariaDB", version: "11.8.10", sessionTimeZone: "SYSTEM" },
+} as const;
 
 /** LOCAL open with two databases, `shop` expanded with its tables loaded and expanded, `crm` not expanded. */
 function openTree(overrides: Partial<TreeState> = {}): TreeState {
