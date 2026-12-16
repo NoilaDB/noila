@@ -111,10 +111,11 @@ export const commands = {
 	 */
 	execute: (sessionId: string, sql: string, options: ExecuteOptions_Deserialize, onEvent: Channel<ExecEvent_Deserialize>, _options?: InvokeOptions) => __TAURI_INVOKE<null>("execute", { sessionId, sql, options, onEvent }, _options),
 	/**
-	 *  Streams the rows of the table or view `name` in `database` on the tab session `session_id`, as `execute` streams
-	 *  a result. Run it again with `skipRows` to load more.
+	 *  Streams one page of the rows of the table or view `name` in `database` on the tab session `session_id`, filtered
+	 *  and sorted as `request` asks, as `execute` streams a result. The result is marked truncated when another page
+	 *  follows. A request that cannot become SQL fails the command, before anything runs.
 	 */
-	browseTable: (sessionId: string, database: string, name: string, options: ExecuteOptions_Deserialize, onEvent: Channel<ExecEvent_Deserialize>, _options?: InvokeOptions) => __TAURI_INVOKE<null>("browse_table", { sessionId, database, name, options, onEvent }, _options),
+	browseTable: (sessionId: string, database: string, name: string, request: BrowseRequest_Deserialize, onEvent: Channel<ExecEvent_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("browse_table", { sessionId, database, name, request, onEvent }, options),
 	/**  Says that the webview has taken a chunk of rows of the execution `execution_id`, so that the next can come. */
 	acknowledgeRows: (executionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("acknowledge_rows", { executionId }, options),
 };
@@ -129,6 +130,41 @@ export type BinaryCell = {
 	 *  has `byteLength * 2` characters.
 	 */
 	preview: string,
+};
+
+/**  The rows that the data tab asks for. */
+export type BrowseRequest = BrowseRequest_Serialize | BrowseRequest_Deserialize;
+
+/**  The rows that the data tab asks for. */
+export type BrowseRequest_Deserialize = {
+	/**  The filter builder's conditions. */
+	filters: FilterItem_Deserialize[],
+	/**  Whether a row matches when any filter matches, rather than all. */
+	matchAny: boolean,
+	/**  The user's own condition for the WHERE clause, or none. */
+	condition?: string | null,
+	/**  The sort keys, first key first. */
+	order: SortItem[],
+	/**  The rows of the page, from 1 to [`MAX_PAGE_ROWS`]. */
+	pageSize: number,
+	/**  The rows before the page. */
+	offset: number,
+};
+
+/**  The rows that the data tab asks for. */
+export type BrowseRequest_Serialize = {
+	/**  The filter builder's conditions. */
+	filters: FilterItem_Serialize[],
+	/**  Whether a row matches when any filter matches, rather than all. */
+	matchAny: boolean,
+	/**  The user's own condition for the WHERE clause, or none. */
+	condition: string | null,
+	/**  The sort keys, first key first. */
+	order: SortItem[],
+	/**  The rows of the page, from 1 to [`MAX_PAGE_ROWS`]. */
+	pageSize: number,
+	/**  The rows before the page. */
+	offset: number,
 };
 
 /**
@@ -464,6 +500,34 @@ export type ExecuteOptions_Serialize = {
 	skipRows: number,
 };
 
+/**  One condition of the filter builder. */
+export type FilterItem = FilterItem_Serialize | FilterItem_Deserialize;
+
+/**  One condition of the filter builder. */
+export type FilterItem_Deserialize = {
+	column: string,
+	operator: FilterOperatorItem,
+	/**  The value to compare with; none for `isNull` and `isNotNull`. */
+	value?: FilterValueItem | null,
+};
+
+/**  One condition of the filter builder. */
+export type FilterItem_Serialize = {
+	column: string,
+	operator: FilterOperatorItem,
+	/**  The value to compare with; none for `isNull` and `isNotNull`. */
+	value: FilterValueItem | null,
+};
+
+/**  How a filter compares, as `noila_core::FilterOperator`. */
+export type FilterOperatorItem = "equal" | "notEqual" | "less" | "lessOrEqual" | "greater" | "greaterOrEqual" | "contains" | "notContains" | "startsWith" | "endsWith" | "isNull" | "isNotNull";
+
+/**
+ *  A filter's value, with the literal that it becomes: the webview chooses `number` for a number column and `hex`
+ *  for a binary one.
+ */
+export type FilterValueItem = { kind: "text"; text: string } | { kind: "number"; text: string } | { kind: "hex"; text: string };
+
 /**  A foreign key of a table. */
 export type ForeignKeyItem = {
 	name: string,
@@ -644,6 +708,12 @@ export type ServerSummary = {
 	 *  in it (MASTER.md §7.5).
 	 */
 	sessionTimeZone: string,
+};
+
+/**  A sort key. */
+export type SortItem = {
+	column: string,
+	descending: boolean,
 };
 
 /**  How the user logs in to the SSH server. */

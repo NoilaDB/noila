@@ -4,7 +4,8 @@
 //! connection, the tree shows it lost and reconnects it only when asked, and closing the window quits the app, which
 //! closes its connection first, so that the server counts no aborted client. Since T3.2 (ADR-0030): the rows show in
 //! the data grid, whose table for screen readers holds each value and NULL as "NULL, no value", on a session of the
-//! tab's own, which closes with the tab.
+//! tab's own, which closes with the tab. Since T3.3 (ADR-0031): the tab's filter panel sorts and filters the rows on
+//! the server.
 //!
 //! It drives the app that `pnpm check:int` builds into `target/webdriver` (scripts/lib/webdriver.mjs): its own
 //! identifier, and every app directory in `target/webdriver/noila-data`, which this test empties first, so nothing
@@ -353,6 +354,59 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     wait_for_connections(&server, "the tree's session and the data tab's", |found| {
         found.len() == 2
     })
+    .await;
+
+    // The filter panel sorts the rows by id, descending, and keeps those after the sixth: rows 8 and 7.
+    click(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//button[normalize-space(.) = 'Filter']",
+    )
+    .await;
+    let panel = "//*[@role='tabpanel' and not(@hidden)]//form[@aria-label='Filters and sort']";
+    click(
+        &app,
+        &format!(
+            "{panel}//select[@id=//label[normalize-space(.) = 'Sort by']/@for]/option[@value='id']"
+        ),
+    )
+    .await;
+    click(
+        &app,
+        &format!("{panel}//select[@id=//label[normalize-space(.) = 'Order']/@for]/option[@value='descending']"),
+    )
+    .await;
+    let condition = find(
+        &app,
+        &format!("{panel}//input[@id=//label[normalize-space(.) = 'SQL condition']/@for]"),
+        "the SQL condition",
+    )
+    .await;
+    ok(
+        app.type_text(&condition, "id > 6").await,
+        "typing the condition",
+    );
+    click(
+        &app,
+        &format!("{panel}//button[normalize-space(.) = 'Apply']"),
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='status' and normalize-space(.) = '2 rows']",
+        "the count of the filtered rows",
+    )
+    .await;
+    find(
+        &app,
+        &format!("({grid}//tr[td])[1][td[normalize-space(.) = 'mixed']]"),
+        "row 8 first, sorted by id descending",
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[normalize-space(.) = 'Sorted by id, descending']",
+        "the sort in the status line",
+    )
     .await;
 
     // The context menu opens the structure in a second tab.

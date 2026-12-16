@@ -361,7 +361,14 @@ describe("the object tree", () => {
       sessionId: "tab-session-1",
       database: "shop",
       name: "customers",
-      options: { rowLimit: 1_000 },
+      request: {
+        filters: [],
+        matchAny: false,
+        condition: null,
+        order: [],
+        pageSize: 1_000,
+        offset: 0,
+      },
     });
     expect(screen.getByRole("tab", { name: "customers", selected: true })).toBeTruthy();
 

@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use mysql_async::{DriverError, Error as MySqlError};
 use noila_core::{
-    ConnectionConfig, DbError, Endpoint, Secret, SecretBundle, ServerFlavor, ServerVersion,
-    SqlDialect, TlsConfig, TlsMode,
+    ConditionError, ConditionProblem, ConnectionConfig, DbError, Endpoint, Secret, SecretBundle,
+    ServerFlavor, ServerVersion, SqlDialect, TlsConfig, TlsMode,
 };
 use noila_test_support::{TestCertificates, random_password};
 use rustls::CertificateError;
@@ -68,6 +68,86 @@ fn identifiers_are_quoted_with_backticks_and_inner_backticks_are_doubled() {
     assert_eq!(dialect.quote_identifier("``"), "``````");
     assert_eq!(dialect.quote_identifier("o'k \"x\""), "`o'k \"x\"`");
     assert_eq!(dialect.quote_identifier(""), "``");
+}
+
+#[test]
+fn strings_are_quoted_alike_in_every_sql_mode() {
+    let dialect = MySqlDialect;
+    assert_eq!(dialect.quote_string("plain"), "'plain'");
+    assert_eq!(dialect.quote_string(""), "''");
+    assert_eq!(dialect.quote_string("it's ''"), "'it''s '''''");
+    assert_eq!(
+        dialect.quote_string("Oʻzbek, Ёлка 😀 \"x\" `y` %_"),
+        "'Oʻzbek, Ёлка 😀 \"x\" `y` %_'"
+    );
+    // A backslash or a control character: its UTF-8 bytes in hex, which no SQL mode reads otherwise.
+    assert_eq!(dialect.quote_string("a\\'b"), "_utf8mb4 X'615C2762'");
+    assert_eq!(dialect.quote_string("\\"), "_utf8mb4 X'5C'");
+    assert_eq!(
+        dialect.quote_string("tab\there"),
+        "_utf8mb4 X'7461620968657265'"
+    );
+    assert_eq!(dialect.quote_string("\n"), "_utf8mb4 X'0A'");
+    assert_eq!(dialect.quote_string("\0"), "_utf8mb4 X'00'");
+    assert_eq!(dialect.quote_string("ʻ\\"), "_utf8mb4 X'CABB5C'");
+}
+
+#[test]
+fn bytes_are_hex_literals_and_pages_are_limit_and_offset() {
+    let dialect = MySqlDialect;
+    assert_eq!(
+        dialect.quote_bytes(&[0xDE, 0xAD, 0x00, 0x0F]),
+        "X'DEAD000F'"
+    );
+    assert_eq!(dialect.quote_bytes(&[]), "X''");
+    assert_eq!(dialect.pagination(1_001, 0), "LIMIT 1001 OFFSET 0");
+    assert_eq!(
+        dialect.pagination(u64::MAX, u64::MAX),
+        "LIMIT 18446744073709551615 OFFSET 18446744073709551615"
+    );
+}
+
+#[test]
+fn a_condition_is_accepted_only_when_it_cannot_leave_its_parentheses() {
+    let dialect = MySqlDialect;
+    for accepted in [
+        "id > 10",
+        "name LIKE 'A%' AND (age BETWEEN 18 AND 65 OR age IS NULL)",
+        "label = 'it''s (not) a -- comment # or /* this */'",
+        "`we``ird (name)` = \"a\"\"b\" OR `x` IN (SELECT id FROM t WHERE (a))",
+        "a - -1 = 0 AND b / 2 * 3 > 1",
+        "c = X'DEAD' OR d = _utf8mb4'Oʻzbek'",
+        "e = 'line\nbreak'",
+        "",
+        "()",
+    ] {
+        assert_eq!(dialect.check_condition(accepted), Ok(()), "{accepted:?}");
+    }
+    let refused = |condition: &str, problem, offset| {
+        assert_eq!(
+            dialect.check_condition(condition),
+            Err(ConditionError { problem, offset }),
+            "{condition:?}"
+        );
+    };
+    refused("a = 1; DELETE FROM t", ConditionProblem::Semicolon, 5);
+    refused("a = ';'", ConditionProblem::Semicolon, 5);
+    // In the default SQL mode, '\'' is one string; with NO_BACKSLASH_ESCAPES it is not.
+    refused("a = '\\') OR (1 = 1", ConditionProblem::Backslash, 5);
+    refused("ʻa = 1 # rest", ConditionProblem::Comment, 7);
+    refused("a = 1 -- rest", ConditionProblem::Comment, 6);
+    refused("a = 1--1", ConditionProblem::Comment, 5);
+    refused("a = 1 /*! OR 1 = 1 */", ConditionProblem::Comment, 6);
+    refused(
+        "a = 1) UNION SELECT * FROM secrets WHERE (1",
+        ConditionProblem::UnmatchedParenthesis,
+        5,
+    );
+    refused("(a = 1", ConditionProblem::UnclosedParenthesis, 0);
+    refused("((a = 1) OR (b", ConditionProblem::UnclosedParenthesis, 0);
+    refused("a = 'open", ConditionProblem::UnclosedQuote, 4);
+    refused("`open = 1", ConditionProblem::UnclosedQuote, 0);
+    refused("a = \"x\"\"", ConditionProblem::UnclosedQuote, 4);
 }
 
 #[test]

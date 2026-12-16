@@ -269,6 +269,29 @@ impl SqlDialect for FakeDialect {
     fn quote_identifier(&self, name: &str) -> String {
         format!("`{}`", name.replace('`', "``"))
     }
+
+    fn quote_string(&self, value: &str) -> String {
+        format!("'{}'", value.replace('\'', "''"))
+    }
+
+    fn quote_bytes(&self, bytes: &[u8]) -> String {
+        let digits: String = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+        format!("X'{digits}'")
+    }
+
+    fn pagination(&self, limit: u64, offset: u64) -> String {
+        format!("LIMIT {limit} OFFSET {offset}")
+    }
+
+    fn check_condition(&self, condition: &str) -> Result<(), crate::ConditionError> {
+        match condition.find(';') {
+            Some(at) => Err(crate::ConditionError {
+                problem: crate::ConditionProblem::Semicolon,
+                offset: condition[..at].chars().count(),
+            }),
+            None => Ok(()),
+        }
+    }
 }
 
 struct FakeDriver;
@@ -533,4 +556,376 @@ fn the_traits_work_as_trait_objects_across_tasks() {
         Err("DB_NOT_SUPPORTED_YET")
     );
     block_on(session.close()).unwrap();
+}
+
+mod browse {
+    use crate::{
+        Browse, BrowseError, ColumnDescription, ConditionError, ConditionProblem, Filter,
+        FilterOperator, FilterValue, IndexDescription, IndexPart, SortDirection, SortKey,
+        TableDescription, TableRef,
+    };
+
+    use super::FakeDialect;
+
+    fn table() -> TableRef {
+        TableRef {
+            database: "shop".to_owned(),
+            name: "or`ders".to_owned(),
+        }
+    }
+
+    fn browse() -> Browse {
+        Browse {
+            filters: Vec::new(),
+            match_any: false,
+            condition: None,
+            order: Vec::new(),
+            limit: 1_001,
+            offset: 0,
+        }
+    }
+
+    fn filter(column: &str, operator: FilterOperator, value: Option<FilterValue>) -> Filter {
+        Filter {
+            column: column.to_owned(),
+            operator,
+            value,
+        }
+    }
+
+    fn text(value: &str) -> Option<FilterValue> {
+        Some(FilterValue::Text(value.to_owned()))
+    }
+
+    fn number(value: &str) -> Option<FilterValue> {
+        Some(FilterValue::Number(value.to_owned()))
+    }
+
+    fn hex(value: &str) -> Option<FilterValue> {
+        Some(FilterValue::Hex(value.to_owned()))
+    }
+
+    fn sql(browse: Browse, row_key: &[&str]) -> Result<String, BrowseError> {
+        let key: Vec<String> = row_key.iter().map(|&column| column.to_owned()).collect();
+        browse
+            .check(&FakeDialect)
+            .map(|checked| checked.sql(&FakeDialect, &table(), &key))
+    }
+
+    #[test]
+    fn a_browse_without_filters_or_sort_is_one_page_of_the_table() {
+        assert_eq!(
+            sql(browse(), &[]).as_deref(),
+            Ok("SELECT * FROM `shop`.`or``ders` LIMIT 1001 OFFSET 0")
+        );
+        let page = Browse {
+            limit: 101,
+            offset: 300,
+            ..browse()
+        };
+        assert_eq!(
+            sql(page, &[]).as_deref(),
+            Ok("SELECT * FROM `shop`.`or``ders` LIMIT 101 OFFSET 300")
+        );
+    }
+
+    #[test]
+    fn each_operator_becomes_its_sql_with_quoted_names_and_literals() {
+        use FilterOperator as Op;
+        let cases = [
+            (Op::Equal, text("it's"), "`na``me` = 'it''s'"),
+            (Op::NotEqual, text(""), "`na``me` <> ''"),
+            (Op::Less, number("-12.5"), "`na``me` < -12.5"),
+            (
+                Op::LessOrEqual,
+                number(" 18446744073709551615 "),
+                "`na``me` <= 18446744073709551615",
+            ),
+            (Op::Greater, number("1e6"), "`na``me` > 1e6"),
+            (Op::GreaterOrEqual, number("+.5E-3"), "`na``me` >= +.5E-3"),
+            (Op::Equal, hex("0xDEADbeef"), "`na``me` = X'DEADBEEF'"),
+            (Op::Equal, hex(""), "`na``me` = X''"),
+            (
+                Op::Contains,
+                text("50%_off!"),
+                "`na``me` LIKE '%50!%!_off!!%' ESCAPE '!'",
+            ),
+            (
+                Op::NotContains,
+                text("a"),
+                "`na``me` NOT LIKE '%a%' ESCAPE '!'",
+            ),
+            (
+                Op::StartsWith,
+                text("O'z"),
+                "`na``me` LIKE 'O''z%' ESCAPE '!'",
+            ),
+            (Op::EndsWith, text("_"), "`na``me` LIKE '%!_' ESCAPE '!'"),
+            // A pattern is text, so a number in it is text too: "12" is found in 512.
+            (
+                Op::Contains,
+                number("12"),
+                "`na``me` LIKE '%12%' ESCAPE '!'",
+            ),
+            (Op::IsNull, None, "`na``me` IS NULL"),
+            // A value that the operator does not use is dropped.
+            (Op::IsNotNull, text("ignored"), "`na``me` IS NOT NULL"),
+        ];
+        for (operator, value, expected) in cases {
+            let one = Browse {
+                filters: vec![filter("na`me", operator, value.clone())],
+                ..browse()
+            };
+            assert_eq!(
+                sql(one, &[]),
+                Ok(format!(
+                    "SELECT * FROM `shop`.`or``ders` WHERE ({expected}) LIMIT 1001 OFFSET 0"
+                )),
+                "{operator:?} {value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn filters_match_all_or_any_and_the_condition_must_match_too() {
+        let filters = vec![
+            filter("a", FilterOperator::Equal, number("1")),
+            filter("b", FilterOperator::IsNull, None),
+        ];
+        let all = Browse {
+            filters: filters.clone(),
+            condition: Some("c > 2 OR d IN (1, 2)".to_owned()),
+            ..browse()
+        };
+        assert_eq!(
+            sql(all, &[]).as_deref(),
+            Ok(
+                "SELECT * FROM `shop`.`or``ders` WHERE (`a` = 1 AND `b` IS NULL) AND (c > 2 OR d IN (1, 2)) LIMIT 1001 OFFSET 0"
+            )
+        );
+        let any = Browse {
+            filters,
+            match_any: true,
+            ..browse()
+        };
+        assert_eq!(
+            sql(any, &[]).as_deref(),
+            Ok(
+                "SELECT * FROM `shop`.`or``ders` WHERE (`a` = 1 OR `b` IS NULL) LIMIT 1001 OFFSET 0"
+            )
+        );
+        let condition_only = Browse {
+            condition: Some("x = 'a;b'".replace(';', ",")),
+            ..browse()
+        };
+        assert_eq!(
+            sql(condition_only, &[]).as_deref(),
+            Ok("SELECT * FROM `shop`.`or``ders` WHERE (x = 'a,b') LIMIT 1001 OFFSET 0")
+        );
+        // A blank condition is none.
+        let blank = Browse {
+            condition: Some(" \n ".to_owned()),
+            ..browse()
+        };
+        assert_eq!(
+            sql(blank, &[]).as_deref(),
+            Ok("SELECT * FROM `shop`.`or``ders` LIMIT 1001 OFFSET 0")
+        );
+    }
+
+    #[test]
+    fn the_sort_keys_come_first_and_the_row_key_makes_the_order_total() {
+        let sorted = Browse {
+            order: vec![
+                SortKey {
+                    column: "created".to_owned(),
+                    direction: SortDirection::Descending,
+                },
+                SortKey {
+                    column: "id".to_owned(),
+                    direction: SortDirection::Ascending,
+                },
+            ],
+            ..browse()
+        };
+        // `id` is sorted already, so only `region` follows.
+        assert_eq!(
+            sql(sorted.clone(), &["region", "id"]).as_deref(),
+            Ok(
+                "SELECT * FROM `shop`.`or``ders` ORDER BY `created` DESC, `id`, `region` LIMIT 1001 OFFSET 0"
+            )
+        );
+        assert_eq!(
+            sql(sorted, &[]).as_deref(),
+            Ok("SELECT * FROM `shop`.`or``ders` ORDER BY `created` DESC, `id` LIMIT 1001 OFFSET 0")
+        );
+        // Without a sort, the rows come in the order of the row key.
+        assert_eq!(
+            sql(browse(), &["id"]).as_deref(),
+            Ok("SELECT * FROM `shop`.`or``ders` ORDER BY `id` LIMIT 1001 OFFSET 0")
+        );
+    }
+
+    #[test]
+    fn values_that_are_not_what_they_claim_are_refused() {
+        let with = |value: Option<FilterValue>, operator: FilterOperator| Browse {
+            filters: vec![
+                filter("a", FilterOperator::IsNull, None),
+                filter("b", operator, value),
+            ],
+            ..browse()
+        };
+        for bad in [
+            "", " ", "+", "-", ".", "1e", "1e+", "e5", "1.2.3", "0x10", "1 OR 1=1", "1;", "1_000",
+            "١٢", "NaN", "inf", "--1",
+        ] {
+            assert_eq!(
+                sql(with(number(bad), FilterOperator::Equal), &[]),
+                Err(BrowseError::NotANumber { filter: 2 }),
+                "{bad:?}"
+            );
+        }
+        for good in [
+            "0",
+            "-0",
+            "007",
+            "1.",
+            ".5",
+            "-1.5e-7",
+            "12345678901234567890.123",
+        ] {
+            assert!(
+                sql(with(number(good), FilterOperator::Equal), &[]).is_ok(),
+                "{good:?}"
+            );
+        }
+        for bad in ["abc", "0x1", "zz", "0x 12", "12 34", "0xg0"] {
+            assert_eq!(
+                sql(with(hex(bad), FilterOperator::Equal), &[]),
+                Err(BrowseError::NotHex { filter: 2 }),
+                "{bad:?}"
+            );
+        }
+        assert_eq!(
+            sql(with(hex("00"), FilterOperator::Contains), &[]),
+            Err(BrowseError::PatternNotText { filter: 2 })
+        );
+        assert_eq!(
+            sql(with(None, FilterOperator::Greater), &[]),
+            Err(BrowseError::MissingValue { filter: 2 })
+        );
+        assert_eq!(
+            BrowseError::NotANumber { filter: 2 }.to_string(),
+            "The value of filter 2 is not a number. Write it with digits, an optional sign, a decimal point and an exponent, such as -12.5 or 1e6."
+        );
+    }
+
+    #[test]
+    fn a_condition_that_the_dialect_refuses_is_refused_with_where() {
+        let refused = Browse {
+            condition: Some("a = 1; DROP TABLE t".to_owned()),
+            ..browse()
+        };
+        let error = ConditionError {
+            problem: ConditionProblem::Semicolon,
+            offset: 5,
+        };
+        assert_eq!(sql(refused, &[]), Err(BrowseError::Condition(error)));
+        assert_eq!(
+            BrowseError::Condition(error).to_string(),
+            "The condition holds a semicolon. It is one condition, not a statement. (at character 6)"
+        );
+    }
+
+    fn column(name: &str, nullable: bool) -> ColumnDescription {
+        ColumnDescription {
+            name: name.to_owned(),
+            data_type: "int".to_owned(),
+            nullable,
+            default: None,
+            auto_increment: false,
+            generated: false,
+        }
+    }
+
+    fn index(name: &str, parts: Vec<IndexPart>, unique: bool, primary: bool) -> IndexDescription {
+        IndexDescription {
+            name: name.to_owned(),
+            parts,
+            unique,
+            primary,
+        }
+    }
+
+    fn part(name: &str, prefix_length: Option<u32>) -> IndexPart {
+        IndexPart::Column {
+            name: name.to_owned(),
+            prefix_length,
+            descending: false,
+        }
+    }
+
+    #[test]
+    fn the_row_key_is_the_primary_key_or_a_unique_key_of_whole_not_null_columns() {
+        let table = |indexes| TableDescription {
+            columns: vec![
+                column("id", false),
+                column("code", false),
+                column("email", true),
+            ],
+            indexes,
+            foreign_keys: Vec::new(),
+        };
+        let primary = index(
+            "PRIMARY",
+            vec![part("id", None), part("code", None)],
+            true,
+            true,
+        );
+        let nullable = index("by_email", vec![part("email", None)], true, false);
+        let prefix = index("by_code_start", vec![part("code", Some(4))], true, false);
+        let expression = index(
+            "by_lower",
+            vec![IndexPart::Expression {
+                sql: "lower(`code`)".to_owned(),
+                descending: false,
+            }],
+            true,
+            false,
+        );
+        let plain = index("by_code_plain", vec![part("code", None)], false, false);
+        let code = index("by_code", vec![part("code", None)], true, false);
+
+        assert_eq!(
+            table(vec![nullable.clone(), primary]).row_key(),
+            Some(vec!["id".to_owned(), "code".to_owned()])
+        );
+        assert_eq!(
+            table(vec![
+                nullable.clone(),
+                prefix.clone(),
+                expression.clone(),
+                plain.clone(),
+                code
+            ])
+            .row_key(),
+            Some(vec!["code".to_owned()])
+        );
+        assert_eq!(
+            table(vec![nullable, prefix, expression, plain]).row_key(),
+            None
+        );
+        // A primary key on the start of a column does not identify a row by whole columns.
+        assert_eq!(
+            table(vec![index(
+                "PRIMARY",
+                vec![part("code", Some(2))],
+                true,
+                true
+            )])
+            .row_key(),
+            None
+        );
+        assert_eq!(table(Vec::new()).row_key(), None);
+    }
 }

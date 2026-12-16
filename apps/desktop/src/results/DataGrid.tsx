@@ -38,6 +38,10 @@ export interface DataGridProps {
   sessionTimeZone: string | null;
   /** The grid's accessible name. */
   label: string;
+  /** The column that the rows are sorted by, shown by an arrow in its header, or none. */
+  sort?: { column: string; descending: boolean } | null;
+  /** Called with a column's name when the user clicks its header; without it, a click sorts nothing. */
+  onHeaderClick?: (column: string) => void;
 }
 
 /** What a NULL cell draws: the SQL keyword, in the muted italic style that no value has. */
@@ -98,6 +102,9 @@ const RENDERERS = [nullCellRenderer, numberCellRenderer];
 const KEYBINDINGS = { copy: false, cut: false, paste: false, delete: false } as const;
 
 const HEADER_HEIGHT = 44;
+/** The arrows of a sorted column's header. */
+export const SORT_UP = "↑";
+export const SORT_DOWN = "↓";
 const ROW_HEIGHT = 30;
 const MIN_WIDTH = 60;
 const MAX_WIDTH = 600;
@@ -168,7 +175,15 @@ export function moved(order: readonly number[], from: number, to: number): numbe
   return next;
 }
 
-function Grid({ columns, rowCount, getRow, sessionTimeZone, label }: DataGridProps) {
+function Grid({
+  columns,
+  rowCount,
+  getRow,
+  sessionTimeZone,
+  label,
+  sort = null,
+  onHeaderClick,
+}: DataGridProps) {
   const { t } = useTranslation();
   const theme = useGridTheme();
   const labels = useMemo(
@@ -192,15 +207,20 @@ function Grid({ columns, rowCount, getRow, sessionTimeZone, label }: DataGridPro
     () =>
       order.map((index) => {
         const column = columns[index];
+        const name = column?.name ?? "";
         const binary = column !== undefined && columnLayout(column.typeName) === "binary";
+        const sorted = sort !== null && sort.column === name;
         return {
           id: String(index),
-          title: column?.name ?? "",
+          // The title is what screen readers hear in the header; the header draws the name and an arrow.
+          title: sorted
+            ? t(sort.descending ? "grid.sortedDescending" : "grid.sortedAscending", { name })
+            : name,
           width: widths[index] ?? MIN_WIDTH,
           ...(binary ? { themeOverride: { fontFamily: mono } } : {}),
         };
       }),
-    [columns, order, widths, mono],
+    [columns, order, widths, mono, sort, t],
   );
 
   const getCellContent = useCallback(
@@ -243,10 +263,12 @@ function Grid({ columns, rowCount, getRow, sessionTimeZone, label }: DataGridPro
     [columns, order, getRow, nullDescription],
   );
 
-  // The header shows the column's name and, below it, its type, in the app's font.
+  // The header shows the column's name and, below it, its type, in the app's font; a sorted column has an arrow.
   const drawHeader = useCallback<DrawHeaderCallback>(
     ({ ctx, rect, column, isSelected, isHovered }) => {
       const index = Number(column.id);
+      const name = columns[index]?.name ?? "";
+      const arrow = sort?.column === name ? (sort.descending ? SORT_DOWN : SORT_UP) : null;
       ctx.save();
       if (isSelected || isHovered) {
         ctx.fillStyle = isSelected ? theme.accentColor : theme.bgHeaderHovered;
@@ -257,13 +279,18 @@ function Grid({ columns, rowCount, getRow, sessionTimeZone, label }: DataGridPro
       ctx.textAlign = "left";
       ctx.fillStyle = isSelected ? theme.textHeaderSelected : theme.textHeader;
       ctx.font = `${theme.headerFontStyle} ${theme.fontFamily}`;
-      ctx.fillText(column.title, x, rect.y + rect.height * 0.36);
+      ctx.fillText(name, x, rect.y + rect.height * 0.36);
+      if (arrow !== null) {
+        ctx.textAlign = "right";
+        ctx.fillText(arrow, rect.x + rect.width - 8, rect.y + rect.height * 0.36);
+        ctx.textAlign = "left";
+      }
       ctx.fillStyle = isSelected ? theme.textHeaderSelected : theme.textMedium;
       ctx.font = `11px ${theme.fontFamily}`;
       ctx.fillText(labels[index] ?? "", x, rect.y + rect.height * 0.72);
       ctx.restore();
     },
-    [labels, theme],
+    [columns, labels, sort, theme],
   );
 
   return (
@@ -291,6 +318,13 @@ function Grid({ columns, rowCount, getRow, sessionTimeZone, label }: DataGridPro
         }}
         onColumnMoved={(from, to) => {
           setOrder((current) => moved(current, from, to));
+        }}
+        onHeaderClicked={(displayIndex) => {
+          const index = order[displayIndex];
+          const column = index === undefined ? undefined : columns[index];
+          if (column !== undefined) {
+            onHeaderClick?.(column.name);
+          }
         }}
       />
     </section>

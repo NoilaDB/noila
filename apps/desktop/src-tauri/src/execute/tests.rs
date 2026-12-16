@@ -13,10 +13,12 @@ use serde_json::{Value, json};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
+use super::browse::{
+    BrowseRequest, FilterItem, FilterOperatorItem, FilterValueItem, MAX_PAGE_ROWS, SortItem,
+};
 use super::cells::{Cell, MAX_SAFE_INTEGER, PREVIEW_BYTES};
 use super::{
-    ACK_TIMEOUT, Credits, ExecEvent, ExecuteOptions, Executions, ROWS_IN_FLIGHT, run,
-    table_rows_sql,
+    ACK_TIMEOUT, Credits, ExecEvent, ExecuteOptions, Executions, Query, ROWS_IN_FLIGHT, run,
 };
 use crate::sessions::{ConnectResult, Connected, ServerSummary, Sessions};
 use crate::test_support::{CapturedLog, log_on_this_thread};
@@ -261,6 +263,10 @@ struct Probe {
     calls: Mutex<Vec<(String, ExecOptions)>>,
     /// The chunks that the sink has taken.
     chunks_taken: AtomicUsize,
+    /// What `describe_table` returns, once; without it, it is not supported.
+    description: Mutex<Option<Result<TableDescription, DbError>>>,
+    /// The tables that `describe_table` was asked for.
+    described: Mutex<Vec<TableRef>>,
 }
 
 impl Probe {
@@ -309,8 +315,14 @@ impl DbSession for FakeSession {
         unsupported()
     }
 
-    async fn describe_table(&mut self, _table: &TableRef) -> Result<TableDescription, DbError> {
-        unsupported()
+    async fn describe_table(&mut self, table: &TableRef) -> Result<TableDescription, DbError> {
+        self.0.described.lock().unwrap().push(table.clone());
+        self.0
+            .description
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap_or_else(unsupported)
     }
 
     async fn get_ddl(&mut self, _object: &ObjectRef) -> Result<String, DbError> {
@@ -462,16 +474,20 @@ fn numbered(count: i64) -> Step {
 
 /// Runs `sql` to its end on the app's tab session, acknowledging every chunk, and returns the events.
 async fn run_to_end(app: &Arc<App>, sql: &str, options: ExecuteOptions) -> Vec<Value> {
+    run_query_to_end(app, Query::Sql(sql.to_owned()), options).await
+}
+
+/// Runs `query` as [`run_to_end`] runs SQL.
+async fn run_query_to_end(app: &Arc<App>, query: Query, options: ExecuteOptions) -> Vec<Value> {
     let (channel, mut events) = webview();
     let task = {
         let app = Arc::clone(app);
-        let sql = sql.to_owned();
         tokio::spawn(async move {
             run(
                 &app.sessions,
                 &app.executions,
                 &app.tab,
-                sql,
+                query,
                 options,
                 channel,
                 ACK_TIMEOUT,
@@ -668,7 +684,7 @@ fn start(
             &app.sessions,
             &app.executions,
             &app.tab,
-            "SELECT".to_owned(),
+            Query::Sql("SELECT".to_owned()),
             options(10_000, 0),
             channel,
             ack_timeout,
@@ -820,7 +836,7 @@ async fn a_session_that_is_not_open_or_was_lost_fails() {
         &app.sessions,
         &app.executions,
         "tab-99",
-        "SELECT 1".to_owned(),
+        Query::Sql("SELECT 1".to_owned()),
         options(1_000, 0),
         channel,
         ACK_TIMEOUT,
@@ -879,7 +895,7 @@ async fn a_window_that_is_gone_ends_the_execution() {
         &app.sessions,
         &app.executions,
         &app.tab,
-        "SELECT".to_owned(),
+        Query::Sql("SELECT".to_owned()),
         options(1_000, 0),
         channel,
         ACK_TIMEOUT,
@@ -945,16 +961,232 @@ async fn the_message_of_a_failing_statement_is_logged_only_at_debug_level() {
     );
 }
 
+// The data tab's browse (T3.3, ADR-0031).
+
+fn request(value: Value) -> BrowseRequest {
+    serde_json::from_value(value).unwrap()
+}
+
+fn plain_request() -> BrowseRequest {
+    BrowseRequest {
+        filters: Vec::new(),
+        match_any: false,
+        condition: None,
+        order: Vec::new(),
+        page_size: 100,
+        offset: 0,
+    }
+}
+
+fn browse_query(request: BrowseRequest) -> (Query, u32) {
+    let dialect: &'static dyn noila_core::SqlDialect = &noila_driver_mysql::MySqlDialect;
+    let (browse, page_size) = request.check(dialect).unwrap();
+    let query = Query::Browse {
+        dialect,
+        table: TableRef {
+            database: "noila_fixture".to_owned(),
+            name: "te`xts".to_owned(),
+        },
+        browse,
+    };
+    (query, page_size)
+}
+
+fn keyed_table() -> TableDescription {
+    let column = |name: &str| noila_core::ColumnDescription {
+        name: name.to_owned(),
+        data_type: "int".to_owned(),
+        nullable: false,
+        default: None,
+        auto_increment: false,
+        generated: false,
+    };
+    TableDescription {
+        columns: vec![column("id"), column("label")],
+        indexes: vec![noila_core::IndexDescription {
+            name: "PRIMARY".to_owned(),
+            parts: vec![noila_core::IndexPart::Column {
+                name: "id".to_owned(),
+                prefix_length: None,
+                descending: false,
+            }],
+            unique: true,
+            primary: true,
+        }],
+        foreign_keys: Vec::new(),
+    }
+}
+
 #[test]
-fn a_table_is_browsed_with_sql_from_the_dialect() {
-    let dialect = noila_driver_mysql::MySqlDialect;
+fn a_browse_request_comes_as_the_webview_writes_it() {
+    let parsed = request(json!({
+        "filters": [
+            { "column": "label", "operator": "startsWith", "value": { "kind": "text", "text": "uz" } },
+            { "column": "id", "operator": "greaterOrEqual", "value": { "kind": "number", "text": "2" } },
+            { "column": "payload", "operator": "equal", "value": { "kind": "hex", "text": "0x00ff" } },
+            { "column": "value", "operator": "isNull", "value": null }
+        ],
+        "matchAny": true,
+        "condition": "id < 8",
+        "order": [{ "column": "label", "descending": true }],
+        "pageSize": 500,
+        "offset": 1000
+    }));
     assert_eq!(
-        table_rows_sql(&dialect, "noila_fixture", "all_types"),
-        "SELECT * FROM `noila_fixture`.`all_types`"
+        parsed,
+        BrowseRequest {
+            filters: vec![
+                FilterItem {
+                    column: "label".to_owned(),
+                    operator: FilterOperatorItem::StartsWith,
+                    value: Some(FilterValueItem::Text("uz".to_owned())),
+                },
+                FilterItem {
+                    column: "id".to_owned(),
+                    operator: FilterOperatorItem::GreaterOrEqual,
+                    value: Some(FilterValueItem::Number("2".to_owned())),
+                },
+                FilterItem {
+                    column: "payload".to_owned(),
+                    operator: FilterOperatorItem::Equal,
+                    value: Some(FilterValueItem::Hex("0x00ff".to_owned())),
+                },
+                FilterItem {
+                    column: "value".to_owned(),
+                    operator: FilterOperatorItem::IsNull,
+                    value: None,
+                },
+            ],
+            match_any: true,
+            condition: Some("id < 8".to_owned()),
+            order: vec![SortItem {
+                column: "label".to_owned(),
+                descending: true,
+            }],
+            page_size: 500,
+            offset: 1_000,
+        }
     );
-    // A quote in a name stays inside the name.
+}
+
+#[test]
+fn a_request_that_cannot_become_sql_is_refused_with_its_code() {
+    let dialect = &noila_driver_mysql::MySqlDialect;
+    for page_size in [0, MAX_PAGE_ROWS + 1] {
+        let error = BrowseRequest {
+            page_size,
+            ..plain_request()
+        }
+        .check(dialect)
+        .unwrap_err();
+        assert_eq!(error.code, "PAGE_SIZE_INVALID", "{page_size}");
+    }
+    assert!(
+        BrowseRequest {
+            page_size: MAX_PAGE_ROWS,
+            ..plain_request()
+        }
+        .check(dialect)
+        .is_ok()
+    );
+
+    let error = BrowseRequest {
+        filters: vec![FilterItem {
+            column: "id".to_owned(),
+            operator: FilterOperatorItem::Equal,
+            value: Some(FilterValueItem::Number("1 OR 1=1".to_owned())),
+        }],
+        ..plain_request()
+    }
+    .check(dialect)
+    .unwrap_err();
+    assert_eq!(error.code, "FILTER_INVALID");
+    assert!(
+        error.message.contains("filter 1 is not a number"),
+        "{}",
+        error.message
+    );
+
+    let error = BrowseRequest {
+        condition: Some("id = 1; DROP TABLE texts".to_owned()),
+        ..plain_request()
+    }
+    .check(dialect)
+    .unwrap_err();
+    assert_eq!(error.code, "CONDITION_INVALID");
     assert_eq!(
-        table_rows_sql(&dialect, "a`b", "x`; DROP TABLE t; --"),
-        "SELECT * FROM `a``b`.`x``; DROP TABLE t; --`"
+        serde_json::to_value(&error).unwrap()["position"],
+        json!({ "kind": "offset", "offset": 7 })
     );
+}
+
+#[tokio::test]
+async fn a_browse_reads_the_table_key_and_asks_for_one_row_more_than_the_page() {
+    let app = app().await;
+    *app.probe.description.lock().unwrap() = Some(Ok(keyed_table()));
+    app.probe.script(vec![numbered(4)]);
+    let (query, page_size) = browse_query(BrowseRequest {
+        filters: vec![FilterItem {
+            column: "label".to_owned(),
+            operator: FilterOperatorItem::Contains,
+            value: Some(FilterValueItem::Text("50%".to_owned())),
+        }],
+        order: vec![SortItem {
+            column: "label".to_owned(),
+            descending: true,
+        }],
+        page_size: 3,
+        offset: 6,
+        ..plain_request()
+    });
+    let events = run_query_to_end(&app, query, options(page_size, 0)).await;
+
+    assert_eq!(
+        app.probe.described.lock().unwrap().as_slice(),
+        [TableRef {
+            database: "noila_fixture".to_owned(),
+            name: "te`xts".to_owned(),
+        }]
+    );
+    let calls = app.probe.calls.lock().unwrap();
+    assert_eq!(
+        calls[0].0,
+        "SELECT * FROM `noila_fixture`.`te``xts` WHERE (`label` LIKE '%50!%%' ESCAPE '!') ORDER BY `label` DESC, `id` LIMIT 4 OFFSET 6"
+    );
+    assert_eq!(calls[0].1.row_limit, Some(3));
+    // The fourth row says that another page follows, and is not sent.
+    let ended = events
+        .iter()
+        .find(|event| event["kind"] == "statementEnded")
+        .unwrap();
+    assert_eq!(ended["status"]["rows"], 3);
+    assert_eq!(ended["status"]["truncated"], true);
+    assert_eq!(kinds(&events).last(), Some(&"finished"));
+}
+
+#[tokio::test]
+async fn a_table_whose_key_cannot_be_read_is_browsed_without_it() {
+    let app = app().await;
+    app.probe.script(vec![numbered(2)]);
+    let (query, page_size) = browse_query(plain_request());
+    let events = run_query_to_end(&app, query, options(page_size, 0)).await;
+    assert_eq!(
+        app.probe.calls.lock().unwrap()[0].0,
+        "SELECT * FROM `noila_fixture`.`te``xts` LIMIT 101 OFFSET 0"
+    );
+    assert_eq!(kinds(&events).last(), Some(&"finished"));
+}
+
+#[tokio::test]
+async fn a_lost_session_while_reading_the_key_runs_nothing() {
+    let app = app().await;
+    *app.probe.description.lock().unwrap() = Some(Err(DbError::ConnectionLost {
+        message: "the server went away".to_owned(),
+    }));
+    let (query, page_size) = browse_query(plain_request());
+    let events = run_query_to_end(&app, query, options(page_size, 0)).await;
+    assert!(app.probe.calls.lock().unwrap().is_empty());
+    let failed = events.last().unwrap();
+    assert_eq!(failed["kind"], "failed");
+    assert_eq!(failed["error"]["code"], "CONNECTION_LOST");
 }
