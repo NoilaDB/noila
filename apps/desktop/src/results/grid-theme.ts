@@ -36,6 +36,10 @@ export interface GridTheme {
   headerFontStyle: string;
   markerFontStyle: string;
   editorFontSize: string;
+  /** The backgrounds of the marks of staged edits (T3.4): a changed cell, a new row's cell, a deleted row's. */
+  bgChanged: string;
+  bgInserted: string;
+  bgDeleted: string;
 }
 
 /** Reads a token of the palette, such as `background`, as CSS text. */
@@ -75,6 +79,9 @@ export function gridTheme(token: TokenReader, fontFamily: string): GridTheme {
     headerFontStyle: "600 12px",
     markerFontStyle: "11px",
     editorFontSize: "13px",
+    bgChanged: color("changed", 0.28),
+    bgInserted: color("inserted", 0.22),
+    bgDeleted: color("destructive", 0.18),
   };
 }
 

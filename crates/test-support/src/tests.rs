@@ -274,6 +274,35 @@ fn clicks_move_to_the_element_and_press_its_button_as_often_as_asked() {
 }
 
 #[test]
+fn key_actions_press_and_release_each_key() {
+    let keys = crate::key_actions(&format!("Ab{}", crate::ENTER));
+    assert_eq!(keys["actions"][0]["type"], "key");
+    let steps: Vec<String> = keys["actions"][0]["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| {
+            format!(
+                "{} {}",
+                step["type"].as_str().unwrap(),
+                step["value"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            "keyDown A",
+            "keyUp A",
+            "keyDown b",
+            "keyUp b",
+            "keyDown \u{E007}",
+            "keyUp \u{E007}"
+        ]
+    );
+}
+
+#[test]
 fn webdriver_errors_are_read_from_the_answer() {
     let refused = serde_json::json!({
         "value": { "error": "no such element", "message": "Unable to locate element", "stacktrace": "" }

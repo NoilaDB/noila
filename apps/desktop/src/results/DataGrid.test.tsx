@@ -1,10 +1,17 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cell } from "../ipc/bindings";
-import { FAKE_VISIBLE_ROWS, fakeDataEditor } from "../test/fake-data-editor";
 import {
+  editedText,
+  FAKE_VISIBLE_ROWS,
+  fakeDataEditor,
+  selectionOf,
+} from "../test/fake-data-editor";
+import {
+  type CellMark,
   DataGrid,
   type DataGridColumn,
+  type GridEditing,
   initialWidth,
   moved,
   nullCellRenderer,
@@ -392,6 +399,151 @@ describe("the NULL renderer", () => {
     expect(texts).toEqual(["NULL"]);
     expect(fills).toEqual(["rgb(150, 150, 150)"]);
     expect(fonts).toEqual(["italic 13px Test Sans"]);
+  });
+});
+
+describe("editing in the data grid", () => {
+  beforeEach(() => {
+    fakeDataEditor.props = null;
+  });
+
+  function renderEditing(marks: Record<string, CellMark> = {}) {
+    const editing: GridEditing = {
+      // The binary column, and the row of id 2, cannot be edited.
+      editable: vi.fn((row: number, column: number) => column !== 2 && row !== 1),
+      mark: vi.fn(
+        (row: number, column: number) => marks[`${String(row)},${String(column)}`] ?? null,
+      ),
+      onEdit: vi.fn(),
+      onPick: vi.fn(),
+    };
+    render(
+      <DataGrid
+        columns={COLUMNS}
+        rowCount={ROWS.length}
+        getRow={(index) => ROWS[index]}
+        sessionTimeZone="+05:00"
+        label="The rows of t"
+        editing={editing}
+      />,
+    );
+    return editing;
+  }
+
+  it("opens the editor only on cells that can be edited, and keeps the grid's keys", () => {
+    renderEditing({ "2,1": "deleted" });
+    expect(cell(1, 0)).toMatchObject({ allowOverlay: true, readonly: false });
+    expect(cell(0, 0)).toMatchObject({ allowOverlay: true, readonly: false });
+    expect(cell(2, 0)).toMatchObject({ allowOverlay: false, readonly: true });
+    expect(cell(1, 1)).toMatchObject({ allowOverlay: false, readonly: true });
+    // A deleted row's cells are not edited.
+    expect(cell(1, 2)).toMatchObject({ allowOverlay: false, readonly: true });
+    expect(props().keybindings).toMatchObject({ copy: false, paste: false, delete: false });
+    expect(props().rowMarkers).toBe("clickable-number");
+    expect(props().provideEditor).toBeDefined();
+  });
+
+  it("marks changed, new and deleted cells, for the eye and for screen readers", () => {
+    renderEditing({ "0,1": "changed", "0,0": "inserted", "1,1": "default", "2,3": "deleted" });
+    // jsdom computes no CSS colors: the grid theme's test checks the marks' colors.
+    const background = (col: number, row: number) => cell(col, row).themeOverride;
+    expect(background(1, 0)).toHaveProperty("bgCell");
+    expect(background(0, 0)).toHaveProperty("bgCell");
+    expect(background(3, 2)).toHaveProperty("bgCell");
+    expect(background(3, 0)).toBeUndefined();
+    expect(cell(1, 1)).toMatchObject({
+      kind: "custom",
+      data: { kind: "noila-null", text: "DEFAULT" },
+      copyData: "Default value, new row",
+    });
+    expect(bodyCells()).toEqual([
+      ["1, new row", ", changed", "0xcafe", "2026-12-16 10:00:00"],
+      ["2", "Default value, new row", "NULL, no value", "NULL, no value"],
+      ["18446744073709551615", "NULL", "0x", "1970-01-01 00:00:01, deleted row"],
+    ]);
+  });
+
+  it("reports an entered value, and the selection, by the column's place in the result, also after a move", () => {
+    const editing = renderEditing();
+    act(() => {
+      props().onColumnMoved?.(1, 3);
+    });
+    act(() => {
+      props().onCellEdited?.([3, 2], editedText("new note"));
+    });
+    expect(editing.onEdit).toHaveBeenCalledWith(2, 1, "new note");
+    act(() => {
+      props().onGridSelectionChange?.(selectionOf(3, 0, [0, 1]));
+    });
+    expect(editing.onPick).toHaveBeenLastCalledWith({ cell: { row: 0, column: 1 }, rows: [0, 1] });
+    expect(props().gridSelection?.current?.cell).toEqual([3, 0]);
+  });
+
+  it("edits a value in a text box that starts with the value, or with the key typed to open it", () => {
+    renderEditing();
+    const provide = props().provideEditor;
+    const onChange = vi.fn();
+    // The editor's location counts the row numbers' column, as the library gives it.
+    const shown = ([col, row]: [number, number], initialValue?: string) => {
+      const location = [col + 1, row];
+      const provided = provide?.({ ...cell(col, row), location } as never);
+      if (provided === undefined || !("editor" in provided)) {
+        throw new Error("No editor.");
+      }
+      const Editor = provided.editor;
+      return render(
+        <Editor
+          value={cell(col, row)}
+          onChange={onChange}
+          onFinishedEditing={vi.fn()}
+          isHighlighted={false}
+          target={{ x: 0, y: 0, width: 120, height: 34 }}
+          forceEditMode={false}
+          theme={{} as never}
+          {...(initialValue === undefined ? {} : { initialValue })}
+        />,
+      );
+    };
+    const first = shown([0, 2]);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Value of id" });
+    expect(box.value).toBe("18446744073709551615");
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "7" } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "text", data: "7" }));
+    first.unmount();
+
+    shown([1, 0], "x");
+    const typed = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Value of note" });
+    expect(typed.value).toBe("x");
+    // The next keys follow the key that opened the editor.
+    expect(document.activeElement).toBe(typed);
+    expect([typed.selectionStart, typed.selectionEnd]).toEqual([1, 1]);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "text", data: "x" }));
+    // Bytes are edited in the cell viewer (T3.6), not here.
+    expect(provide?.({ ...cell(2, 0), location: [3, 0] } as never)).toBeUndefined();
+  });
+
+  it("draws DEFAULT in the style of NULL", () => {
+    const texts: string[] = [];
+    const ctx = fakeContext(texts);
+    const data = { kind: "noila-null", text: "DEFAULT" };
+    nullCellRenderer.draw(
+      {
+        ctx,
+        theme: {
+          textDark: "#000",
+          textLight: "#999",
+          baseFontStyle: "13px",
+          baseFontFull: "13px Test Sans",
+          fontFamily: "Test Sans",
+          cellHorizontalPadding: 8,
+        },
+        rect: { x: 0, y: 0, width: 200, height: 30 },
+        cell: { kind: "custom", data, copyData: "" },
+      } as unknown as Parameters<typeof nullCellRenderer.draw>[0],
+      { kind: "custom", data, copyData: "" } as never,
+    );
+    expect(texts).toEqual(["DEFAULT"]);
   });
 });
 

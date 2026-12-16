@@ -27,6 +27,9 @@ describe("the grid's theme", () => {
     background: "oklch(1 0 0)",
     foreground: "oklch(0 0 0)",
     primary: "oklch(0.627955 0.257683 29.2339)",
+    changed: "oklch(1 0 0)",
+    inserted: "oklch(0 0 0)",
+    destructive: "oklch(0.627955 0.257683 29.2339)",
   };
 
   it("comes from the app's tokens", () => {
@@ -37,6 +40,10 @@ describe("the grid's theme", () => {
     expect(theme.accentLight).toBe("rgba(255, 0, 0, 0.16)");
     expect(theme.borderColor).toBe("rgb(99, 99, 99)");
     expect(theme.fontFamily).toBe("Test Sans");
+    // The marks of staged edits (T3.4).
+    expect(theme.bgChanged).toBe("rgba(255, 255, 255, 0.28)");
+    expect(theme.bgInserted).toBe("rgba(0, 0, 0, 0.22)");
+    expect(theme.bgDeleted).toBe("rgba(255, 0, 0, 0.18)");
     for (const value of Object.values(theme)) {
       expect(value).not.toMatch(/oklch/);
     }

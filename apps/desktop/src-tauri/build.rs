@@ -39,6 +39,9 @@ fn main() {
             "execute",
             "browse_table",
             "acknowledge_rows",
+            "table_editing",
+            "preview_edits",
+            "apply_edits",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {error:#}");

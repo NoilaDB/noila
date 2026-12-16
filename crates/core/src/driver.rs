@@ -157,4 +157,14 @@ pub trait SqlDialect: Send + Sync {
     ///
     /// The first problem found, with where it is.
     fn check_condition(&self, condition: &str) -> Result<(), crate::ConditionError>;
+
+    /// A condition that is true when `left` and `right` are equal or both NULL, such as MySQL's `left <=> right`
+    /// (T3.4, ADR-0032).
+    fn not_distinct(&self, left: &str, right: &str) -> String;
+
+    /// Whether a value of a column of `data_type`, as [`ColumnDescription::data_type`](crate::ColumnDescription)
+    /// writes it, equals the literal of the value that the driver read: false for a FLOAT, whose value the server
+    /// compares as a DOUBLE, and for types such as JSON or geometry that the server does not compare as their text
+    /// (T3.4, ADR-0032).
+    fn compares_exactly(&self, data_type: &str) -> bool;
 }

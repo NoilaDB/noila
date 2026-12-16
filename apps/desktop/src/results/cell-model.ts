@@ -155,3 +155,20 @@ export function cellView(cell: Cell, column: ResultColumnItem): CellView {
   }
   return text(binaryText(cell), "left");
 }
+
+/** The text that the cell editor starts with, or `null` if the value cannot be edited as text, as bytes. */
+export function editText(cell: Cell): string | null {
+  if (cell === null) {
+    return "";
+  }
+  if (typeof cell === "number") {
+    return Object.is(cell, -0) ? "-0" : String(cell);
+  }
+  if (typeof cell === "string") {
+    return cell;
+  }
+  if (Array.isArray(cell)) {
+    return cell.join(",");
+  }
+  return null;
+}
