@@ -4,9 +4,9 @@
 - Phase: 2 — v0.2 Connections and object tree, closing: Checkpoint D is in progress (Phase 1 closed with Checkpoint C on 2026-12-12). Phase 3 — v0.3 Data grid started early, by the maintainer's decision of 2026-12-16.
 - Checkpoint D: v0.2.0 is merged (#33), tagged and built, and the agent checked the draft (release run 49521280866). The records of parts 1 and 2 are on the local branch `docs/checkpoint-d-results`, not pushed. The maintainer runs parts 3 to 12 of `docs/manual-tests/v0.2.md` later.
 - Exception to the phase gate (MASTER.md §13), by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"), after the agent said that §12 and §13 have the agent wait at the checkpoint: T3.1 starts now, and its pull requests are not merged until Checkpoint D passes, so that `main` stays at v0.2.0 for a possible v0.2.1.
-- Current task: **T3.1b** — Streaming results to the webview, on branch `feat/T3.1b-app-streaming` from the T3.1a branch at `93b3f7e`. T3.1 is split, because it is larger than a day (§13): T3.1a is the driver (draft pull request #34), T3.1b the app's `execute` command with the `Channel`, backpressure, "load more" and the §7.3 transport rules (ADR-0028, ADR-0029). The maintainer was told of the split on 2026-12-16.
-- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34.
-- Next action: wait for Checkpoint D. When it passes, merge #34 first, then the T3.1b pull request, rebased on `main`; then T3.2, the data grid.
+- Current task: **T3.2** — Grid component, on branch `feat/T3.2-grid` from the T3.1b branch at `bee2dcb`, under the same exception ("Start T3.2", 2026-12-16): the data grid behind its wrapper, the cell renderers, NULL, the theme, and the data tab of a table or view (ADR-0030). T3.1a is draft pull request #34, T3.1b draft pull request #35.
+- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34 and #35. The visual items of its AC wait for the maintainer's check (T3.2 entry under Done).
+- Next action: wait for Checkpoint D. When it passes, merge #34, #35 and the T3.2 pull request in that order, each rebased on `main`; then T3.3.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -40,11 +40,11 @@
   - no global cast of 64-bit integers to `number`: each `i64` and `u64` that crosses IPC gets a per-field decision; values that can pass 2^53 (cell values, §7.5) are strings on the wire;
   - a channel is typed with the binding's own type (the deserialize phase) until upstream types channel payloads with the serialize phase;
   - the next tauri-specta release removes `#[specta::specta]` and needs Tauri's command metadata (Tauri 2.13.0 or later).
-- Notes for the data grid (T3.1 to T3.7), from ADR-0005:
-  - T3.2 adds `@glideapps/glide-data-grid` at exactly `6.0.4-alpha24`, with its peers `lodash`, `marked` and `react-responsive-carousel` declared explicitly, and only a wrapper component imports it;
-  - going to a row past 33,554,432 px of grid height must set scrollTop proportionally, because Glide's `scrollTo` lands short (6,640 rows short at row 500,000 of 1,000,000);
-  - copy must not turn NULL into the text "NULL"; the accessibility table gets a Narrator check;
-  - T3.2 reviews the choice if there is still no stable 6.0.4 release.
+- Notes for the data grid (T3.1 to T3.7), from ADR-0005 and ADR-0030:
+  - done in T3.2: `@glideapps/glide-data-grid` at exactly `6.0.4-alpha24`, with `lodash` and `react-responsive-carousel` pinned and `marked` 18 allowed for its peer (KI-53); only `src/results/DataGrid.tsx` imports it, which ESLint enforces; the choice was reviewed on 2026-12-16 and kept, as there is still no stable 6.0.4;
+  - going to a row past 33,554,432 px of grid height must set scrollTop proportionally, because Glide's `scrollTo` lands short (6,640 rows short at row 500,000 of 1,000,000); nothing goes to a row yet (KI-50);
+  - copy must not turn NULL into the text "NULL"; copying is off until T3.6 (KI-49); the accessibility table gets a Narrator check (human check of T3.2);
+  - Vitest replaces only Glide's `DataEditor`, with `src/test/fake-data-editor.tsx`; the real grid is tested by `int_smoke`.
 - Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`, `spike/T1.6c-self-contained`, `spike/T1.6d-ipc-types`). After a spike that changes the app, the release binary is rebuilt from `main`, so that a normally started `noila.exe` is not the spike build.
 - Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`), but not a build whose app database schema is newer than the installed release: it would migrate the maintainer's database, which the older version then refuses (KI-9). Since T2.5 the agent's shell runs elevated, so a build started from it cannot be driven with computer use (KI-27).
 - Tool caches outside the repository: pnpm keeps its package store at `E:/.pnpm-store/v11` (its default on drive E:); rustup keeps toolchains, and cargo keeps installed tools (`cargo-deny`) and the advisory database, in the user profile.
@@ -60,6 +60,54 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.2 — Grid component — 2026-12-16
+- Branch `feat/T3.2-grid`, from `feat/T3.1b-app-streaming` at `bee2dcb`, under the same exception as T3.1: its pull request is not merged until Checkpoint D passes, and after #34 and #35. The maintainer said "Start T3.2" on 2026-12-16.
+- Scope: MASTER.md §13 T3.2, with §4.1, §7.1, §7.5 and ADR-0005. AC: component tests for the renderers (below); the visual items are listed for the human check (below).
+- The review that ADR-0005 asked of T3.2: on 2026-12-16 npm had `latest` 6.0.3 and `beta` 6.0.4-alpha24 (2025-10-08), nothing newer, so Glide stays at 6.0.4-alpha24 (ADR-0030).
+- The agent's choices are in ADR-0030:
+  - "Open", a double click or Enter on a table or view opens its rows in a data tab; "Show structure" opens the structure, in a tab named "<name> structure";
+  - the data tab has a tab session of its own, closed with the tab; Rust writes its `SELECT *` through the dialect (`browse_table`); 1,000 rows, then "Load more";
+  - NULL in muted italic, heard as "NULL, no value"; numbers on the right, or on the left when they do not fit; binary and geometry in hex in the monospaced font; TIMESTAMP labeled with the session time zone (`ServerSummary.sessionTimeZone`); text cut at 500 characters with line breaks as "↵";
+  - the theme from the app's tokens, converted from OKLCH; copying off until T3.6;
+  - `marked` 18 allowed for Glide's peer (`pnpm-workspace.yaml`).
+- Found on the way:
+  - jsdom has no canvas, so the real `DataEditor` renders nothing in Vitest: the test setup replaces only it, with a stand-in that renders the wrapper's cells;
+  - Glide's theme parser reads only `rgb()` and hex, not the app's OKLCH tokens;
+  - KI-45 named T3.2 for the column's fraction digits; the values are written in Rust's transport and the fixture has no TIME(3) column, so it moves to T3.6;
+  - the agent's visual check found two faults, fixed before the commit: DATETIME(6) values were cut at 170 px, and a number wider than its cell lost its sign and first digits (a negative DECIMAL looked positive);
+  - Refresh first unmounted the grid, so it lost its column widths; it now shows the old rows until the new ones come;
+  - an explorer-started build still ran elevated, so computer use could not capture it (KI-27); the agent took the screenshots through `tauri-driver` instead.
+- What was built:
+  - `apps/desktop/src/results/DataGrid.tsx` (new): the wrapper, the NULL and number renderers, the header, resizing and moving; `cell-model.ts`, `grid-theme.ts` and `grid-colors.ts` (new);
+  - `apps/desktop/src/workspace/DataView.tsx` (new): the data tab; `tab-parts.tsx` (new): the heading, Refresh and loading line, moved out of `ObjectTabs.tsx`; `tabs-store.ts`, `shell/Workspace.tsx`, `tree/ObjectTree.tsx` and `tree/tree-actions.ts`: the "data" view, its icon and title, "Show structure";
+  - `apps/desktop/src/results/execute.ts`: `tableRows`, through `browse_table`;
+  - `apps/desktop/src-tauri/src/execute.rs`: `browse_table` and `table_rows_sql`; `sessions.rs`: `ServerSummary.session_time_zone`; `ipc.rs`, `build.rs`, `capabilities/main.json` and `src/ipc/bindings.ts`: the command;
+  - tests: `cell-model.test.ts`, `grid-theme.test.tsx`, `DataGrid.test.tsx`, `DataView.test.tsx` (new), `src/test/fake-data-editor.tsx` and `src/test/channel.ts` (new), the tree's and workspace's tests, `execute.test.ts`, `execute/tests.rs`, and `tests/int_smoke.rs`;
+  - `eslint.config.mjs`: only the wrapper imports Glide; `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`: Glide and its peers;
+  - docs: ADR-0030, ADR-0002 (update), `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-49 to KI-53; KI-40, KI-41 and KI-43 to KI-48 updated), `CHANGELOG.md`, `CLAUDE.md`.
+- Evidence:
+  - **Vitest**: 33 files, 348 tests; new: `cell-model.test.ts` 8, `grid-theme.test.tsx` 4, `DataGrid.test.tsx` 10, `DataView.test.tsx` 11; `execute.test.ts` 11;
+  - **Rust**: `a_table_is_browsed_with_sql_from_the_dialect`, with names that hold backticks and SQL;
+  - **end to end** (`int_smoke`, MySQL 8.4): the data tab of `texts`, its accessibility table with the Uzbek text, "NULL, no value" and the empty string, "8 rows", two sessions on the server and one again after the data tab closed, then "Show structure" and "Show DDL";
+  - **visual check by the agent**: screenshots through `tauri-driver` of `all_types`, `texts` and `zero_dates` in the smoke build against the MySQL 8.4 container of `pnpm manual:servers` (a user without a password, made for it), in the light and the dark theme; what they showed is in ADR-0030;
+  - **mutations**, each restored: NULL drawn as text, Glide's copy on, the SELECT run after StrictMode's unmount, the old rows dropped on Refresh, and numbers always on the right each failed their tests.
+- `pnpm check`: all ten steps pass; exit code 0 (the first run failed Prettier on `Workspace.test.tsx`, edited by a script and not formatted; formatted, then the second run passed). cargo test: `noila` 125 passed and 1 ignored; `noila-core` 11; `noila-driver-mysql` 49 passed and 16 ignored; `noila-secrets` 29 passed and 5 ignored; `noila-ssh` 20 passed and 9 ignored; `noila-storage` 43; `noila-test-support` 14 passed and 7 ignored; Vitest: 33 files, 348 tests.
+- `pnpm check:int`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 159.0.4402.55"), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 9.53 s, `int_execute` 1 in 27.55 s, `int_connect` 4 in 17.18 s, `int_manual_servers` 1 in 15.70 s, `int_metadata` 4 in 8.82 s, `int_ssh_tunnel` 2 in 10.59 s, `int_stream` 4 in 12.00 s, `int_stream_memory` 1 in 35.46 s, `int_os_store` 5 in 3.86 s, `int_tunnel` 9 in 20.06 s, `int_harness` 5 in 13.95 s, `int_ssh_server` 2 in 3.07 s.
+- CHANGELOG: "Added" (the data tab) and "Changed" ("Open" shows the rows).
+- Visual items for the human check (MASTER.md §13 T3.2 AC), in a build of this branch, light and dark theme, against `pnpm manual:servers`:
+  1. The grid's colors match the app: background, header, borders, row numbers, selection and hover, in both themes and after switching the theme.
+  2. NULL looks different from an empty cell and from the text "NULL" (`noila_fixture.texts`, rows 5 and 6; `all_types` row 3).
+  3. Numbers are on the right; a number too wide for its column (`all_types.c_decimal`, row 2) starts on the left and keeps its sign when the column is made narrow.
+  4. Binary and geometry columns use the monospaced font; geometry shows its type and SRID.
+  5. Each header shows the name and the type; TIMESTAMP columns show the session time zone, as does the tab's status line.
+  6. Resizing a column by its header's edge and moving it by dragging its header feel right; Refresh keeps the widths.
+  7. Scrolling is smooth with 1,000 rows and after "Load more" (a table with more than 1,000 rows, such as one made with `INSERT … SELECT`).
+  8. Text with line breaks shows "↵"; long text ends with "…"; Uzbek, Cyrillic and emoji draw correctly.
+  9. The grid is sharp at 100 %, 125 % and 150 % display scale.
+  10. Narrator reads the cells as the arrow keys move, and reads NULL as "NULL, no value".
+  11. Ctrl+C in the grid copies nothing yet (KI-49).
+- Not verified: Linux and macOS (CI runs `int_smoke` on Linux), how the grid feels with a mouse and the keyboard, other display scales, Narrator, and 1,000,000 rows (T3.7).
+
 ### T3.1b — Streaming results to the webview — 2026-12-16
 - Branch `feat/T3.1b-app-streaming`, from `feat/T3.1a-driver-streaming` at `93b3f7e`, under the same exception as T3.1a: its pull request is not merged until Checkpoint D passes, and after #34.
 - Scope: MASTER.md §13 T3.1, §7.3 and §7.6, the app's part. AC of T3.1 covered here: integration tests for every fixture type through the app, and memory that stays bounded while 1,000,000 rows stream, measured end to end.

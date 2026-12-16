@@ -14,7 +14,10 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
 use super::cells::{Cell, MAX_SAFE_INTEGER, PREVIEW_BYTES};
-use super::{ACK_TIMEOUT, Credits, ExecEvent, ExecuteOptions, Executions, ROWS_IN_FLIGHT, run};
+use super::{
+    ACK_TIMEOUT, Credits, ExecEvent, ExecuteOptions, Executions, ROWS_IN_FLIGHT, run,
+    table_rows_sql,
+};
 use crate::sessions::{ConnectResult, Connected, ServerSummary, Sessions};
 use crate::test_support::{CapturedLog, log_on_this_thread};
 
@@ -389,6 +392,7 @@ fn connected(probe: &Arc<Probe>) -> ConnectResult {
         server: ServerSummary {
             server: "MySQL".to_owned(),
             version: "8.4.3".to_owned(),
+            session_time_zone: "+00:00".to_owned(),
         },
     }))
 }
@@ -938,5 +942,19 @@ async fn the_message_of_a_failing_statement_is_logged_only_at_debug_level() {
             .iter()
             .any(|line| line.starts_with("DEBUG") && line.contains("near 'BYY")),
         "{lines:#?}"
+    );
+}
+
+#[test]
+fn a_table_is_browsed_with_sql_from_the_dialect() {
+    let dialect = noila_driver_mysql::MySqlDialect;
+    assert_eq!(
+        table_rows_sql(&dialect, "noila_fixture", "all_types"),
+        "SELECT * FROM `noila_fixture`.`all_types`"
+    );
+    // A quote in a name stays inside the name.
+    assert_eq!(
+        table_rows_sql(&dialect, "a`b", "x`; DROP TABLE t; --"),
+        "SELECT * FROM `a``b`.`x``; DROP TABLE t; --`"
     );
 }

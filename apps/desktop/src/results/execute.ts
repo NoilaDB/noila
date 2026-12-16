@@ -60,12 +60,13 @@ export interface RunOptions {
   skipRows?: number;
 }
 
-/**
- * Runs `sql`, which may hold several statements, on the tab session `sessionId`, and resolves when every result has
- * arrived. A failing statement ends the run with its error in {@link Run.end}; the promise rejects only when Tauri
- * could not run the command or deliver its results.
- */
-export async function execute(sessionId: string, sql: string, options: RunOptions): Promise<Run> {
+type ExecuteArgs = { rowLimit: number; skipRows?: number };
+
+/** Runs a command that streams results with `start`, collects them, and resolves when every result has arrived. */
+async function collect(
+  options: RunOptions,
+  start: (args: ExecuteArgs, channel: Channel<ExecEvent_Deserialize>) => Promise<null>,
+): Promise<Run> {
   const statements: StatementResult[] = [];
   let executionId: string | null = null;
   let resolveEnd: (end: RunEnd) => void = () => undefined;
@@ -121,27 +122,43 @@ export async function execute(sessionId: string, sql: string, options: RunOption
     }
   });
 
-  const args: { rowLimit: number; skipRows?: number } = { rowLimit: options.rowLimit };
+  const args: ExecuteArgs = { rowLimit: options.rowLimit };
   if (options.skipRows !== undefined) {
     args.skipRows = options.skipRows;
   }
   // The command returns after it sent the last event, which may still be on its way.
-  await commands.execute(sessionId, sql, args, channel);
+  await start(args, channel);
   return { statements, end: await ended };
 }
 
 /**
- * A SELECT statement that the app wrote and that may run again, such as the rows of a table: only such a query can
- * load more rows, because loading more runs it again (ADR-0029). SQL that the user wrote is never one.
+ * Runs `sql`, which may hold several statements, on the tab session `sessionId`, and resolves when every result has
+ * arrived. A failing statement ends the run with its error in {@link Run.end}; the promise rejects only when Tauri
+ * could not run the command or deliver its results.
  */
-export interface RerunnableQuery {
-  readonly sessionId: string;
-  readonly sql: string;
-  readonly rerunnable: true;
+export function execute(sessionId: string, sql: string, options: RunOptions): Promise<Run> {
+  return collect(options, (args, channel) => commands.execute(sessionId, sql, args, channel));
 }
 
-export function rerunnableQuery(sessionId: string, sql: string): RerunnableQuery {
-  return { sessionId, sql, rerunnable: true };
+/**
+ * A SELECT that the app builds and that may run again, such as the rows of a table: only such a query can load more
+ * rows, because loading more runs it again (ADR-0029). SQL that the user wrote is never one.
+ */
+export interface RerunnableQuery {
+  run(options: RunOptions): Promise<Run>;
+}
+
+/**
+ * The rows of the table or view `name` in `database`, on the tab session `sessionId` (T3.2, ADR-0030). Rust builds
+ * the SELECT through the engine's dialect (MASTER.md §7.1); it has no ORDER BY until sorting comes (T3.3, KI-48).
+ */
+export function tableRows(sessionId: string, database: string, name: string): RerunnableQuery {
+  return {
+    run: (options) =>
+      collect(options, (args, channel) =>
+        commands.browseTable(sessionId, database, name, args, channel),
+      ),
+  };
 }
 
 /** The codes of {@link loadMore}'s own failures. */
@@ -183,10 +200,7 @@ export async function loadMore(
       message: "The result has no more rows to load.",
     });
   }
-  const run = await execute(query.sessionId, query.sql, {
-    rowLimit: step,
-    skipRows: result.rows.length,
-  });
+  const run = await query.run({ rowLimit: step, skipRows: result.rows.length });
   if (run.end.kind === "failed") {
     throw failure(run.end.error);
   }

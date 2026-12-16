@@ -39,6 +39,7 @@
     "allow-describe-table",
     "allow-get-ddl",
     "allow-execute",
+    "allow-browse-table",
     "allow-acknowledge-rows"
   ]
 }

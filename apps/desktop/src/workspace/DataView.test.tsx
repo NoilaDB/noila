@@ -1,0 +1,374 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke,
+  Channel: (await import("../test/channel")).FakeChannel,
+}));
+
+import { useConnectionsStore } from "../connections/connection-store";
+import { finishHostKeyRequest, useHostKeyStore } from "../connections/host-key-store";
+import { LOCAL } from "../connections/test-data";
+import type { Cell } from "../ipc/bindings";
+import { resultEvents, streams } from "../test/channel";
+import { fakeDataEditor } from "../test/fake-data-editor";
+import { argsOf, commandError, commandsCalled, type Handler, respond } from "../test/ipc";
+import { DataView } from "./DataView";
+import type { TabTarget } from "./tabs-store";
+
+const TEXTS: TabTarget = {
+  connectionId: LOCAL.id,
+  database: "noila_fixture",
+  kind: "table",
+  name: "texts",
+};
+const SERVER = { server: "MySQL", version: "8.4.3", sessionTimeZone: "+05:00" };
+const COLUMNS = [
+  { name: "id", typeName: "INT" },
+  { name: "body", typeName: "TEXT" },
+];
+
+function rows(from: number, count: number): Cell[][] {
+  return Array.from({ length: count }, (_, index) => [from + index, `row ${String(from + index)}`]);
+}
+
+/** A table of `total` rows, of which browse_table sends those that its options ask for. */
+function table(total: number): Handler {
+  return streams((args) => {
+    const options = args.options as { rowLimit: number; skipRows?: number };
+    const skip = options.skipRows ?? 0;
+    const count = Math.max(0, Math.min(options.rowLimit, total - skip));
+    return resultEvents(COLUMNS, rows(skip + 1, count), skip + count < total);
+  });
+}
+
+function handlers(overrides: Record<string, Handler> = {}): Record<string, Handler> {
+  return {
+    open_tab_session: () => ({ kind: "opened", sessionId: "tab-1", server: SERVER }),
+    close_tab_session: () => null,
+    reconnect_tab_session: ({ sessionId }) => ({ kind: "opened", sessionId, server: SERVER }),
+    acknowledge_rows: () => null,
+    browse_table: table(3),
+    ...overrides,
+  };
+}
+
+function shownRows(): string[][] {
+  return within(screen.getByRole("grid"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole("gridcell")
+        .map((cell) => cell.textContent),
+    );
+}
+
+async function click(name: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await Promise.resolve();
+  });
+}
+
+describe("the data tab", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    useConnectionsStore.setState({ status: { kind: "ready" }, connections: [LOCAL] });
+  });
+
+  it("opens a session of its own, shows the table's rows, and closes the session with the tab", async () => {
+    respond(invoke, handlers());
+    const { unmount } = render(<DataView target={TEXTS} />);
+
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(await screen.findByRole("region", { name: "The rows of texts" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "texts" })).toBeTruthy();
+    expect(screen.getByText("Table · noila_fixture · Local")).toBeTruthy();
+    expect(shownRows()).toEqual([
+      ["1", "row 1"],
+      ["2", "row 2"],
+      ["3", "row 3"],
+    ]);
+    expect(screen.getByRole("status").textContent).toBe("3 rows");
+    expect(screen.getByText("Session time zone: +05:00")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Load more/ })).toBeNull();
+    expect(argsOf(invoke, "open_tab_session")).toEqual([{ connectionId: LOCAL.id }]);
+    expect(argsOf(invoke, "browse_table")).toEqual([
+      expect.objectContaining({
+        sessionId: "tab-1",
+        database: "noila_fixture",
+        name: "texts",
+        options: { rowLimit: 1_000 },
+      }),
+    ]);
+
+    unmount();
+    expect(argsOf(invoke, "close_tab_session")).toEqual([{ sessionId: "tab-1" }]);
+  });
+
+  it("loads 1,000 more rows on request, and runs the table's SELECT again on Refresh", async () => {
+    respond(invoke, handlers({ browse_table: table(1_500) }));
+    render(<DataView target={TEXTS} />);
+
+    expect(await screen.findByText("The first 1,000 rows; more follow")).toBeTruthy();
+    await click("Load more");
+    expect(await screen.findByText("1,500 rows")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    const options = argsOf(invoke, "browse_table").map((args) => args.options);
+    expect(options).toEqual([{ rowLimit: 1_000 }, { rowLimit: 1_000, skipRows: 1_000 }]);
+
+    await click("Refresh");
+    expect(await screen.findByText("The first 1,000 rows; more follow")).toBeTruthy();
+    expect(argsOf(invoke, "browse_table")).toHaveLength(3);
+    // The session stays open between the runs.
+    expect(argsOf(invoke, "open_tab_session")).toHaveLength(1);
+  });
+
+  it("keeps showing the rows while Refresh loads them again, so that the column widths stay", async () => {
+    let answer: () => void = () => undefined;
+    let calls = 0;
+    respond(
+      invoke,
+      handlers({
+        browse_table: (args) => {
+          calls += 1;
+          if (calls === 1) {
+            return table(3)(args);
+          }
+          return new Promise((resolve) => {
+            answer = () => {
+              resolve(table(3)(args));
+            };
+          });
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+    await screen.findByText("3 rows");
+    const widths = () =>
+      (fakeDataEditor.props?.columns ?? []).map((column) => ("width" in column ? column.width : 0));
+    act(() => {
+      fakeDataEditor.props?.onColumnResize?.(fakeDataEditor.props.columns[1] as never, 333, 1, 333);
+    });
+    expect(widths()[1]).toBe(333);
+
+    await click("Refresh");
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(shownRows()).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    await act(async () => {
+      answer();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("3 rows")).toBeTruthy();
+    expect(widths()[1]).toBe(333);
+  });
+
+  it("shows a failure, and tries again on request", async () => {
+    let calls = 0;
+    respond(
+      invoke,
+      handlers({
+        browse_table: (args) => {
+          calls += 1;
+          if (calls === 1) {
+            throw commandError("DB_SERVER_ERROR", "Table 'noila_fixture.texts' doesn't exist", {
+              serverCode: "1146",
+            });
+          }
+          return table(3)(args);
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Table 'noila_fixture.texts' doesn't exist");
+    expect(alert.textContent).toContain("1146");
+    await click("Try again");
+    expect(await screen.findByText("3 rows")).toBeTruthy();
+  });
+
+  it("shows a failed run's error, and a failed load of more rows under the rows", async () => {
+    let calls = 0;
+    respond(
+      invoke,
+      handlers({
+        browse_table: (args) => {
+          calls += 1;
+          if (calls === 2) {
+            return streams([
+              { kind: "started", executionId: "execution-2" },
+              {
+                kind: "failed",
+                error: { code: "DB_TIMEOUT", message: "The server did not answer in time." },
+              },
+            ])(args);
+          }
+          return table(1_500)(args);
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+
+    await screen.findByText("The first 1,000 rows; more follow");
+    await click("Load more");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The server did not answer in time.",
+    );
+    // The rows that it holds stay.
+    expect(shownRows()).toHaveLength(50);
+    await click("Load more");
+    expect(await screen.findByText("1,500 rows")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens a new session once when Rust closed the tab's session with its connection", async () => {
+    let calls = 0;
+    let sessions = 0;
+    respond(
+      invoke,
+      handlers({
+        open_tab_session: () => {
+          sessions += 1;
+          return { kind: "opened", sessionId: `tab-${String(sessions)}`, server: SERVER };
+        },
+        browse_table: (args) => {
+          calls += 1;
+          if (calls === 2) {
+            throw commandError("SESSION_NOT_OPEN", "The session is not open.");
+          }
+          return table(3)(args);
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+    await screen.findByText("3 rows");
+
+    await click("Refresh");
+    await screen.findByText("3 rows");
+    expect(argsOf(invoke, "browse_table").map((args) => args.sessionId)).toEqual([
+      "tab-1",
+      "tab-1",
+      "tab-2",
+    ]);
+  });
+
+  it("offers to reconnect a lost session, and runs nothing again by itself", async () => {
+    let lost = true;
+    respond(
+      invoke,
+      handlers({
+        browse_table: (args) => {
+          if (lost) {
+            throw commandError("CONNECTION_LOST", "The connection to the server was lost.");
+          }
+          return table(3)(args);
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+
+    await screen.findByRole("alert");
+    expect(argsOf(invoke, "browse_table")).toHaveLength(1);
+    expect(commandsCalled(invoke)).not.toContain("reconnect_tab_session");
+
+    lost = false;
+    await click("Reconnect");
+    expect(await screen.findByText("3 rows")).toBeTruthy();
+    expect(argsOf(invoke, "reconnect_tab_session")).toEqual([{ sessionId: "tab-1" }]);
+    expect(argsOf(invoke, "browse_table")).toHaveLength(2);
+  });
+
+  it("reconnects before it loads more rows when the session was lost", async () => {
+    let calls = 0;
+    respond(
+      invoke,
+      handlers({
+        browse_table: (args) => {
+          calls += 1;
+          if (calls === 2) {
+            throw commandError("CONNECTION_LOST", "The connection to the server was lost.");
+          }
+          return table(1_500)(args);
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+    await screen.findByText("The first 1,000 rows; more follow");
+
+    await click("Load more");
+    await screen.findByRole("alert");
+    await click("Reconnect and load more");
+    expect(await screen.findByText("1,500 rows")).toBeTruthy();
+    expect(argsOf(invoke, "reconnect_tab_session")).toEqual([{ sessionId: "tab-1" }]);
+  });
+
+  it("asks about an unknown SSH host key, and opens nothing if it is not trusted", async () => {
+    const prompt = {
+      host: "bastion.example.test",
+      port: 22,
+      algorithm: "ssh-ed25519",
+      fingerprint: "SHA256:abc",
+      token: "token-1",
+    };
+    respond(invoke, handlers({ open_tab_session: () => ({ kind: "unknownHostKey", prompt }) }));
+    render(<DataView target={TEXTS} />);
+
+    await waitFor(() => {
+      expect(useHostKeyStore.getState().request?.prompt).toEqual(prompt);
+    });
+    act(() => {
+      finishHostKeyRequest(false);
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The SSH server's host key is not known.",
+    );
+    expect(commandsCalled(invoke)).not.toContain("browse_table");
+  });
+
+  it("opens one session and runs the SELECT once under StrictMode, and closes the session", async () => {
+    respond(invoke, handlers());
+    const { unmount } = render(
+      <StrictMode>
+        <DataView target={TEXTS} />
+      </StrictMode>,
+    );
+    await screen.findByText("3 rows");
+    expect(argsOf(invoke, "open_tab_session")).toHaveLength(1);
+    expect(argsOf(invoke, "browse_table")).toHaveLength(1);
+    expect(commandsCalled(invoke)).not.toContain("close_tab_session");
+
+    unmount();
+    expect(argsOf(invoke, "close_tab_session")).toEqual([{ sessionId: "tab-1" }]);
+  });
+
+  it("closes a session that opens after its tab was closed", async () => {
+    let open: (value: unknown) => void = () => undefined;
+    respond(
+      invoke,
+      handlers({
+        open_tab_session: () =>
+          new Promise((resolve) => {
+            open = resolve;
+          }),
+      }),
+    );
+    const { unmount } = render(<DataView target={TEXTS} />);
+    await waitFor(() => {
+      expect(argsOf(invoke, "open_tab_session")).toHaveLength(1);
+    });
+    unmount();
+    await act(async () => {
+      open({ kind: "opened", sessionId: "tab-7", server: SERVER });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(argsOf(invoke, "close_tab_session")).toEqual([{ sessionId: "tab-7" }]);
+    });
+    expect(commandsCalled(invoke)).not.toContain("browse_table");
+  });
+});

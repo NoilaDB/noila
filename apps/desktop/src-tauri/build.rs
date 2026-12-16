@@ -37,6 +37,7 @@ fn main() {
             "describe_table",
             "get_ddl",
             "execute",
+            "browse_table",
             "acknowledge_rows",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {

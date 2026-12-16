@@ -1,8 +1,10 @@
 //! The WebDriver smoke test of the app (T2.8, MASTER.md §13): the object tree opens a saved connection to a MySQL
-//! test container, lists its databases and tables, a double click opens a table's structure in a tab, and the
-//! table's context menu shows its DDL in another. Since T2.9 (ADR-0026): the server ends the app's connection, the
-//! tree shows it lost and reconnects it only when asked, and closing the window quits the app, which closes its
-//! connection first, so that the server counts no aborted client.
+//! test container, lists its databases and tables, a double click opens a table's rows in a tab, and the table's
+//! context menu shows its structure and its DDL in others. Since T2.9 (ADR-0026): the server ends the app's
+//! connection, the tree shows it lost and reconnects it only when asked, and closing the window quits the app, which
+//! closes its connection first, so that the server counts no aborted client. Since T3.2 (ADR-0030): the rows show in
+//! the data grid, whose table for screen readers holds each value and NULL as "NULL, no value", on a session of the
+//! tab's own, which closes with the tab.
 //!
 //! It drives the app that `pnpm check:int` builds into `target/webdriver` (scripts/lib/webdriver.mjs): its own
 //! identifier, and every app directory in `target/webdriver/noila-data`, which this test empties first, so nothing
@@ -306,7 +308,7 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     click(&app, &tree_row(2, "noila_fixture", true)).await;
     click(&app, &tree_row(3, "Tables", false)).await;
 
-    // The table's structure opens in a selected tab.
+    // The table's rows open in a selected tab, on a session of the tab's own.
     let table = find(&app, &tree_row(4, "texts", true), "the texts table").await;
     ok(app.double_click(&table).await, "opening the table");
     // Tab titles are checked by their text in the DOM, not with Get Element Text: WebKitWebDriver 2.50 returns no
@@ -314,7 +316,59 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     find(
         &app,
         "//*[@role='tab' and @aria-selected='true' and normalize-space(.) = 'texts']",
-        "the table's tab, selected",
+        "the table's data tab, selected",
+    )
+    .await;
+    // The grid draws on a canvas; its table for screen readers holds the visible rows' values.
+    let grid = "//*[@role='tabpanel' and not(@hidden)]//section[@aria-label='The rows of texts']//table[@role='grid']";
+    find(
+        &app,
+        &format!(
+            "{grid}//tr[td[normalize-space(.) = 'uzbek_latin']]/td[normalize-space(.) = {}]",
+            literal("Oʻzbekiston Respublikasi, gʻalaba, maʼno")
+        ),
+        "the Uzbek text in the grid",
+    )
+    .await;
+    find(
+        &app,
+        &format!("{grid}//tr[td[normalize-space(.) = 'null']]/td[last()][normalize-space(.) = 'NULL, no value']"),
+        "NULL in the grid",
+    )
+    .await;
+    find(
+        &app,
+        &format!(
+            "{grid}//tr[td[normalize-space(.) = 'empty']]/td[last()][normalize-space(.) = '']"
+        ),
+        "the empty string in the grid",
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='status' and normalize-space(.) = '8 rows']",
+        "the count of rows",
+    )
+    .await;
+    wait_for_connections(&server, "the tree's session and the data tab's", |found| {
+        found.len() == 2
+    })
+    .await;
+
+    // The context menu opens the structure in a second tab.
+    ok(
+        app.context_click(&table, 0).await,
+        "the table's context menu",
+    );
+    click(
+        &app,
+        "//*[@role='menuitem' and normalize-space(.) = 'Show structure']",
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tab' and @aria-selected='true' and normalize-space(.) = 'texts structure']",
+        "the structure tab, selected",
     )
     .await;
     let cell = "//*[@role='tabpanel' and not(@hidden)]//td[normalize-space(.) = 'varchar(40)']";
@@ -330,9 +384,10 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         assert!(text.contains(expected), "{expected} is not in:\n{text}");
     }
 
-    // The context menu, under the app's Content Security Policy, opens the DDL in a second tab.
+    // The context menu, under the app's Content Security Policy, opens the DDL in a third tab. The menu opens at
+    // another point than the last: two right-clicks at one point can be a double click (KI-39).
     ok(
-        app.context_click(&table, 0).await,
+        app.context_click(&table, 40).await,
         "the table's context menu",
     );
     click(
@@ -357,6 +412,15 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         text.starts_with("CREATE TABLE `texts`") && text.contains("PRIMARY KEY (`id`)"),
         "unexpected DDL:\n{text}"
     );
+
+    // Closing the data tab closes its session.
+    click(&app, "//button[@aria-label='Close texts']").await;
+    wait_for_connections(
+        &server,
+        "the data tab's session, closed with its tab",
+        |found| found.len() == 1,
+    )
+    .await;
 
     // The server ends the app's connection. The tree finds it lost when it next uses it, and connects again only
     // when the user reconnects (MASTER.md §7.2).

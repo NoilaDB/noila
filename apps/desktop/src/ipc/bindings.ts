@@ -110,6 +110,11 @@ export const commands = {
 	 *  `statementEnded`, then `finished` or `failed`. Acknowledge each `rows` event with `acknowledge_rows`.
 	 */
 	execute: (sessionId: string, sql: string, options: ExecuteOptions_Deserialize, onEvent: Channel<ExecEvent_Deserialize>, _options?: InvokeOptions) => __TAURI_INVOKE<null>("execute", { sessionId, sql, options, onEvent }, _options),
+	/**
+	 *  Streams the rows of the table or view `name` in `database` on the tab session `session_id`, as `execute` streams
+	 *  a result. Run it again with `skipRows` to load more.
+	 */
+	browseTable: (sessionId: string, database: string, name: string, options: ExecuteOptions_Deserialize, onEvent: Channel<ExecEvent_Deserialize>, _options?: InvokeOptions) => __TAURI_INVOKE<null>("browse_table", { sessionId, database, name, options, onEvent }, _options),
 	/**  Says that the webview has taken a chunk of rows of the execution `execution_id`, so that the next can come. */
 	acknowledgeRows: (executionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("acknowledge_rows", { executionId }, options),
 };
@@ -634,6 +639,11 @@ export type ServerSummary = {
 	server: string,
 	/**  The version as the server reports it, such as "8.4.3". */
 	version: string,
+	/**
+	 *  The session's time zone as the server reports it, such as "SYSTEM" or "+00:00". TIMESTAMP values are shown
+	 *  in it (MASTER.md §7.5).
+	 */
+	sessionTimeZone: string,
 };
 
 /**  How the user logs in to the SSH server. */

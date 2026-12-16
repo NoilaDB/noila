@@ -212,13 +212,13 @@ Last reviewed: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-
 ### KI-40: A result cut at the row limit is still read to its end from the server
 - Area: SQL execution (MySQL driver)
 - Since: 2026-12-16 (T3.1a)
-- Detail: When a result set has more rows than the row limit, 1,000 by default, the driver passes the first rows on and then reads the rest from the server and drops it, so that the statement ends, its locks go, and the session can run the next command (ADR-0028). The server still sends every row. In `int_stream_memory`, `SELECT * FROM noila_fixture.big_rows` with 1,000,000 rows took 2.7 s on MySQL 8.4 and 3.2 s on MariaDB 11.8 with the default limit, in a debug build with the servers on the same machine (`docs/perf.md`); over a slow link or an SSH tunnel it takes longer. No UI runs SQL yet.
-- Closed by: stopping the statement with `KILL QUERY` once the limit is reached (T4.4, §7.4), with a test that a cut result ends early.
+- Detail: When a result set has more rows than the row limit, 1,000 by default, the driver passes the first rows on and then reads the rest from the server and drops it, so that the statement ends, its locks go, and the session can run the next command (ADR-0028). The server still sends every row. In `int_stream_memory`, `SELECT * FROM noila_fixture.big_rows` with 1,000,000 rows took 2.7 s on MySQL 8.4 and 3.2 s on MariaDB 11.8 with the default limit, in a debug build with the servers on the same machine (`docs/perf.md`); over a slow link or an SSH tunnel it takes longer. Since T3.2 the data tab runs `SELECT *` on the table it opens, with the row limit, so opening a table of a million rows reads all of them from the server (ADR-0030).
+- Closed by: for the data tab, paging with LIMIT in its SELECT (T3.3); for SQL that the user writes, stopping the statement with `KILL QUERY` once the limit is reached (T4.4, §7.4). Each with a test that a cut result ends early.
 
 ### KI-41: A failed receiver does not stop the rest of a batch
 - Area: SQL execution (MySQL driver)
 - Since: 2026-12-16 (T3.1a)
-- Detail: When the receiver of a result fails, for example because its window was closed, the driver reads the rest of the batch and drops it, so that the session stays usable, and returns the receiver's error (ADR-0028). The server still runs every statement left in the batch: in `int_stream` the INSERT after a failed result runs. No UI runs SQL yet.
+- Detail: When the receiver of a result fails, for example because its window was closed, the driver reads the rest of the batch and drops it, so that the session stays usable, and returns the receiver's error (ADR-0028). The server still runs every statement left in the batch: in `int_stream` the INSERT after a failed result runs. No UI runs a batch yet: the data tab runs one SELECT (T3.2).
 - Closed by: stopping the running statement with `KILL QUERY` when the receiver fails (T4.4); an error ends a batch on the server, so the statements after it do not run. With a test.
 
 ### KI-42: A result set's warnings are unknown when a statement without a result set follows it in the batch
@@ -230,25 +230,25 @@ Last reviewed: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-
 ### KI-43: On MariaDB, JSON values arrive as text
 - Area: SQL execution (MySQL driver), MariaDB
 - Since: 2026-12-16 (T3.1a)
-- Detail: MariaDB stores JSON as LONGTEXT and names the type only in its extended result metadata, which `mysql_async` does not request. A JSON column's values therefore arrive as text with the type `TEXT`, and MariaDB keeps the text as it was written, while MySQL returns `JSON` values in its normalized form (ADR-0028). `describe_table` also reports `longtext` on MariaDB (ADR-0024).
-- Closed by: reading MariaDB's extended metadata, or telling JSON columns from the table's description where the grid shows a table (T3.2 or T3.6), with a test on MariaDB.
+- Detail: MariaDB stores JSON as LONGTEXT and names the type only in its extended result metadata, which `mysql_async` does not request. A JSON column's values therefore arrive as text with the type `TEXT`, and MariaDB keeps the text as it was written, while MySQL returns `JSON` values in its normalized form (ADR-0028). `describe_table` also reports `longtext` on MariaDB (ADR-0024). Since T3.2 the data grid draws JSON and text alike, so it shows the same; only the column's type label reads `TEXT` (ADR-0030).
+- Closed by: reading MariaDB's extended metadata, or telling JSON columns from the table's description, for the cell viewer's JSON view (T3.6), with a test on MariaDB.
 
 ### KI-44: The full value of a binary cell cannot be fetched yet
 - Area: SQL execution (app)
 - Since: 2026-12-16 (T3.1b)
-- Detail: Binary values and geometry travel to the webview as their length and a preview of their first 64 bytes, as §7.3 asks (ADR-0029). §7.3 also says that the full value is fetched on demand; nothing does that yet, because its first user is the cell viewer, which shows hex and images. No UI shows results yet.
+- Detail: Binary values and geometry travel to the webview as their length and a preview of their first 64 bytes, as §7.3 asks (ADR-0029). §7.3 also says that the full value is fetched on demand; nothing does that yet, because its first user is the cell viewer, which shows hex and images. Since T3.2 the data grid shows the preview and, for a longer value, its length in bytes (ADR-0030).
 - Closed by: fetching a cell's full value on demand for the cell viewer (T3.6), with a test with the fixture's BLOBs.
 
 ### KI-45: Fractions of seconds have the value's digits, not the column's
 - Area: SQL execution (app)
 - Since: 2026-12-16 (T3.1b)
-- Detail: A TIME, DATETIME or TIMESTAMP with a fraction travels with six digits, and one without a fraction with none: a TIME(3) of 12:00:00.500 arrives as `12:00:00.500000`, and one of 12:00:00.000 as `12:00:00` (ADR-0029). The value is exact, but it is not written as the server writes it, because the driver does not pass on the column's fractional digits. No UI shows results yet.
-- Closed by: passing each column's fractional digits with the result and writing the value with them (T3.2, the cell renderers), with a test of TIME(3) and DATETIME(6).
+- Detail: A TIME, DATETIME or TIMESTAMP with a fraction travels with six digits, and one without a fraction with none: a TIME(3) of 12:00:00.500 arrives as `12:00:00.500000`, and one of 12:00:00.000 as `12:00:00` (ADR-0029). The value is exact, but it is not written as the server writes it, because the driver does not pass on the column's fractional digits. Since T3.2 the data grid shows these values as they travel. T3.2 did not change the transport: the values are written in Rust, and the fixture has no TIME(3) column to test with (ADR-0030).
+- Closed by: passing each column's fractional digits with the result and writing the value with them, before copying needs the server's text (T3.6), with a test of TIME(3) and DATETIME(6).
 
 ### KI-46: SQL has no time limit and cannot be stopped yet
 - Area: SQL execution (app)
 - Since: 2026-12-16 (T3.1b)
-- Detail: SQL runs on its tab session without the session manager's 60-second command timeout, because a statement may rightly take longer (ADR-0029). Until statements can be cancelled, a long statement keeps its session busy: the session's next command and closing the session wait for it, and quitting the app waits its 3 seconds and then exits. A session whose server stopped answering without closing the connection waits too. No UI runs SQL yet.
+- Detail: SQL runs on its tab session without the session manager's 60-second command timeout, because a statement may rightly take longer (ADR-0029). Until statements can be cancelled, a long statement keeps its session busy: the session's next command and closing the session wait for it, and quitting the app waits its 3 seconds and then exits. A session whose server stopped answering without closing the connection waits too. Since T3.2 the data tab's SELECT runs this way too (`browse_table`, ADR-0030): a table that the server is slow to read keeps its tab's session busy, and closing the tab closes the session only after the SELECT ends.
 - Closed by: cancelling with `KILL QUERY` and statement timeouts (T4.4, §7.4), with the test that cancels `SELECT SLEEP(60)` on every server version, and closing a tab session that cancels its statement first.
 
 ### KI-47: Chunks are counted in rows, not in bytes
@@ -260,5 +260,35 @@ Last reviewed: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-
 ### KI-48: "Load more" runs the query again
 - Area: SQL execution (app)
 - Since: 2026-12-16 (T3.1b)
-- Detail: "Load more" runs the same SELECT again and receives only the rows after those that the webview holds, as the maintainer chose on 2026-12-16 (ADR-0029). The server reads the held rows again, and the new rows do not continue the held ones exactly if the data changed in between or the query has no ORDER BY. Only SELECT statements that the app writes may load more; the app writes none yet.
+- Detail: "Load more" runs the same SELECT again and receives only the rows after those that the webview holds, as the maintainer chose on 2026-12-16 (ADR-0029). The server reads the held rows again, and the new rows do not continue the held ones exactly if the data changed in between or the query has no ORDER BY. Only SELECT statements that the app writes may load more: since T3.2, the data tab's `SELECT *` of a table, which Rust writes (ADR-0030).
 - Closed by: paging a table's rows by its key (T3.3); for SQL that the user writes, Phase 4 decides. Each with a test.
+
+### KI-49: Nothing can be copied from the data grid yet
+- Area: data grid
+- Since: 2026-12-16 (T3.2)
+- Detail: The data grid's keyboard copy, cut, paste and delete are off (ADR-0030). Glide's own copy would copy what screen readers hear for a NULL cell, "NULL, no value", and its own text formats, while ADR-0005 asks for Noila's formats and never NULL as text. Cells and their selection can be read, not copied.
+- Closed by: copying a selection as CSV, TSV, JSON and SQL INSERT (T3.6), with unit tests for each format with the fixture's NULL, empty string and the text "NULL".
+
+### KI-50: Going to a row of a large result is not offered yet
+- Area: data grid
+- Since: 2026-12-16 (T3.2)
+- Detail: ADR-0005 found that Glide's `scrollTo` lands short past 33,554,432 px of grid height (6,640 rows short at row 500,000 of 1,000,000), and asks for scrollTop to be set proportionally there. Nothing goes to a row yet, so the workaround is not written and the test at rows 500,000 and 999,999 of 1,000,000 has not run (ADR-0030). The data tab holds up to the rows that it loaded, 1,000 more on each "Load more".
+- Closed by: the first feature that goes to a row (T3.3's paging, T3.7's benchmark or a "go to row"), with the workaround and the test.
+
+### KI-51: Column widths and order are not kept
+- Area: data grid
+- Since: 2026-12-16 (T3.2)
+- Detail: Resized and moved columns stay so while the grid shows the same columns. They start again after a Refresh that returns other columns, and when Noila restarts, with the tabs themselves (KI-34).
+- Closed by: keeping each table's column layout in the app database, with the tabs (KI-34), with a test.
+
+### KI-52: The status bar does not show the session time zone
+- Area: workspace
+- Since: 2026-12-16 (T3.2)
+- Detail: MASTER.md §7.5 asks for the session time zone in the status bar. The status bar still shows "Not connected" (T1.3). The data tab shows the time zone of its session in its own status line, and labels TIMESTAMP columns with it (ADR-0030).
+- Closed by: a status bar that shows the selected tab's server, version and session time zone, with a test.
+
+### KI-53: The data grid is a pre-release, with one peer dependency overridden
+- Area: dependencies (data grid)
+- Since: 2026-12-16 (T3.2)
+- Detail: `@glideapps/glide-data-grid` is pinned at 6.0.4-alpha24, a pre-release; there was still no stable 6.0.4 on 2026-12-16 (ADR-0005, ADR-0030). It declares `marked` ^16.0.10 as a peer, and the app has `marked` 18, which `pnpm-workspace.yaml` allows. Glide uses `marked` only for Markdown cells and their editor, which Noila never creates; nothing tests Glide's Markdown code with `marked` 18.
+- Closed by: a stable Glide release that supports React 19 and passes the license check, adopted with `pnpm check` and `pnpm check:int`; or Glide's peer range including `marked` 18.

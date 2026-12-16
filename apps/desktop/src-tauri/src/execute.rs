@@ -11,6 +11,9 @@
 //!
 //! "Load more" (ADR-0029): the webview runs the same SQL again with `skipRows`, the rows that it holds, and the
 //! command sends only the rows after them. It is for SELECT statements that the app writes and may run again.
+//!
+//! `browse_table` is such a statement: it shows a table's or view's rows in the data tab (T3.2, ADR-0030). Rust
+//! builds its SQL through the engine's dialect (§7.1), so the webview writes no SQL.
 
 mod cells;
 
@@ -20,9 +23,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use noila_core::{
-    DEFAULT_CHUNK_ROWS, DbError, DbValue, ExecOptions, ResultColumn, ResultSink, StatementStatus,
-    async_trait,
+    DEFAULT_CHUNK_ROWS, DbDriver, DbError, DbValue, ExecOptions, ResultColumn, ResultSink,
+    SqlDialect, StatementStatus, async_trait,
 };
+use noila_driver_mysql::MySqlDriver;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri::Manager;
@@ -361,6 +365,43 @@ pub async fn execute(
     options: ExecuteOptions,
     on_event: Channel<ExecEvent>,
 ) -> Result<(), CommandError> {
+    run(
+        &app.state::<Sessions>(),
+        &app.state::<Executions>(),
+        &session_id,
+        sql,
+        options,
+        on_event,
+        ACK_TIMEOUT,
+    )
+    .await
+}
+
+/// The SELECT that shows every row of the table or view `name` in `database`, built through `dialect`. The rows come
+/// in the server's order; sorting comes with T3.3 (KI-48).
+pub fn table_rows_sql(dialect: &dyn SqlDialect, database: &str, name: &str) -> String {
+    format!(
+        "SELECT * FROM {}.{}",
+        dialect.quote_identifier(database),
+        dialect.quote_identifier(name)
+    )
+}
+
+/// Streams the rows of the table or view `name` in `database` on the tab session `session_id`, as `execute` streams
+/// a result. Run it again with `skipRows` to load more.
+#[tauri::command]
+#[specta::specta]
+pub async fn browse_table(
+    app: AppHandle,
+    session_id: String,
+    database: String,
+    name: String,
+    options: ExecuteOptions,
+    on_event: Channel<ExecEvent>,
+) -> Result<(), CommandError> {
+    // Every connection is MySQL or MariaDB until the PostgreSQL driver comes (Phase 7).
+    let driver = MySqlDriver::new();
+    let sql = table_rows_sql(driver.dialect(), &database, &name);
     run(
         &app.state::<Sessions>(),
         &app.state::<Executions>(),

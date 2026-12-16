@@ -48,6 +48,7 @@ fn builder() -> tauri_specta::Builder<Wry> {
         sessions::describe_table,
         sessions::get_ddl,
         execute::execute,
+        execute::browse_table,
         execute::acknowledge_rows,
     ])
 }
@@ -126,7 +127,7 @@ mod tests {
         declared.sort_unstable();
 
         assert_eq!(granted, declared);
-        assert_eq!(declared.len(), 35);
+        assert_eq!(declared.len(), 36);
     }
 
     /// The export step, run by `pnpm ipc:bindings`. Ignored, so that a normal `cargo test` only checks the file.
