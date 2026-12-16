@@ -92,6 +92,37 @@ impl SqlDialect for MySqlDialect {
             None => Ok(()),
         }
     }
+
+    /// `<=>`, MySQL's and MariaDB's NULL-safe equality.
+    fn not_distinct(&self, left: &str, right: &str) -> String {
+        format!("{left} <=> {right}")
+    }
+
+    /// False for FLOAT, which the server compares as a DOUBLE, so that the shortest text of a FLOAT does not equal
+    /// it; for MySQL's JSON, which compares a string as a JSON string; and for the spatial types. The type is
+    /// `information_schema.COLUMNS.COLUMN_TYPE`, such as `float unsigned` or `float(7,4)`. MariaDB's JSON is a
+    /// `longtext` and compares as text.
+    fn compares_exactly(&self, data_type: &str) -> bool {
+        let base = data_type
+            .split(['(', ' '])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        !matches!(
+            base.as_str(),
+            "float"
+                | "json"
+                | "geometry"
+                | "point"
+                | "linestring"
+                | "polygon"
+                | "multipoint"
+                | "multilinestring"
+                | "multipolygon"
+                | "geometrycollection"
+                | "geomcollection"
+        )
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {

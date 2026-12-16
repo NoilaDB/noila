@@ -292,6 +292,14 @@ impl SqlDialect for FakeDialect {
             None => Ok(()),
         }
     }
+
+    fn not_distinct(&self, left: &str, right: &str) -> String {
+        format!("{left} <=> {right}")
+    }
+
+    fn compares_exactly(&self, data_type: &str) -> bool {
+        !matches!(data_type, "float" | "json")
+    }
 }
 
 struct FakeDriver;
@@ -929,3 +937,5 @@ mod browse {
         assert_eq!(table(Vec::new()).row_key(), None);
     }
 }
+
+mod edit;

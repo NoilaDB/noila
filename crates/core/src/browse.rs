@@ -381,7 +381,7 @@ fn escape_like(text: &str) -> String {
 
 /// Whether `text` is a decimal number in the syntax that SQL engines share: an optional sign, digits with an
 /// optional decimal point, and an optional exponent.
-fn is_decimal_number(text: &str) -> bool {
+pub(crate) fn is_decimal_number(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut at = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
     let digits = |at: &mut usize| {
@@ -413,7 +413,7 @@ fn is_decimal_number(text: &str) -> bool {
 
 /// The bytes of `text`, two hexadecimal digits each, after an optional `0x` and around blanks; `None` if it is
 /// not that.
-fn hex_bytes(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn hex_bytes(text: &str) -> Option<Vec<u8>> {
     let trimmed = text.trim();
     let digits = trimmed
         .strip_prefix("0x")

@@ -139,6 +139,25 @@ pub fn click_actions(element: &str, button: Button, count: usize, x: i32) -> Val
     })
 }
 
+/// The WebDriver code of the Enter key, for [`key_actions`].
+pub const ENTER: char = '\u{E007}';
+
+/// The key actions that type `text` on the focused element, one key down and up for each character. WebDriver's
+/// codes from U+E000 stand for keys such as [`ENTER`].
+pub fn key_actions(text: &str) -> Value {
+    let actions: Vec<Value> = text
+        .chars()
+        .flat_map(|key| {
+            let key = key.to_string();
+            [
+                json!({ "type": "keyDown", "value": key }),
+                json!({ "type": "keyUp", "value": key }),
+            ]
+        })
+        .collect();
+    json!({ "actions": [{ "type": "key", "id": "keyboard", "actions": actions }] })
+}
+
 /// `tauri-driver`, listening on a free port of `127.0.0.1`. Dropping it stops it, and with it the platform's
 /// driver and every app that they started.
 #[derive(Debug)]
@@ -290,6 +309,13 @@ impl Drop for TauriDriver {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Element(String);
 
+impl Element {
+    /// The element as an argument of [`AppSession::execute`]: the script gets the element itself.
+    pub fn reference(&self) -> Value {
+        json!({ ELEMENT_KEY: self.0 })
+    }
+}
+
 /// A WebDriver session with the app that it started. [`AppSession::close`] ends the session, which closes the
 /// app; [`TauriDriver`] stops everything left when it is dropped.
 #[derive(Debug)]
@@ -386,13 +412,23 @@ impl AppSession<'_> {
         .map(drop)
     }
 
-    /// Performs pointer actions, then releases every button.
+    /// Performs actions, then releases every button and key.
     async fn perform(&self, actions: Value) -> Result<(), HarnessError> {
         self.send(reqwest::Method::POST, "/actions", Some(actions))
             .await?;
         self.send(reqwest::Method::DELETE, "/actions", None)
             .await
             .map(drop)
+    }
+
+    /// Types `text` on the page's focused element with key actions, as on a keyboard: unlike
+    /// [`AppSession::type_text`], the keys go to whatever has the focus, such as a grid that draws on a canvas.
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::WebDriver`] with the driver's error.
+    pub async fn press_keys(&self, text: &str) -> Result<(), HarnessError> {
+        self.perform(key_actions(text)).await
     }
 
     /// Double-clicks the center of `element`.

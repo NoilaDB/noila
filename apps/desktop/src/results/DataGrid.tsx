@@ -2,11 +2,13 @@
 // library (an ESLint rule enforces it), so that the library can be replaced: the rest of the app uses this
 // component's props. The grid is virtualized and draws on a canvas; for screen readers the library keeps a table of
 // the visible cells. Each cell shows its value as `cell-model.ts` says: NULL in its own style, numbers on the right
-// (on the left when they do not fit, so that no sign is cut off), binary values in a monospaced font. Columns can be resized and moved; the grid is read-only, and copying comes with
-// T3.6 (KI-49).
+// (on the left when they do not fit, so that no sign is cut off), binary values in a monospaced font. Columns can be
+// resized and moved. With `editing` (T3.4, ADR-0032), cells open a text editor, staged edits are marked, and the
+// selection is reported; without it, the grid is read-only. Copying comes with T3.6 (KI-49).
 
 import "@glideapps/glide-data-grid/dist/index.css";
 import {
+  CompactSelection,
   type CustomCell,
   type CustomRenderer,
   DataEditor,
@@ -15,12 +17,16 @@ import {
   type GridCell,
   GridCellKind,
   type GridColumn,
+  type GridSelection,
   type Item,
+  type ProvideEditorCallback,
+  type ProvideEditorComponent,
+  type TextCell,
 } from "@glideapps/glide-data-grid";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Cell } from "../ipc/bindings";
-import { baseType, cellView, columnLayout, typeLabel } from "./cell-model";
+import { baseType, cellView, columnLayout, editText, typeLabel } from "./cell-model";
 import { monoFontFamily, useGridTheme } from "./grid-theme";
 
 /** A column of the grid: its name and its type as the server names it, such as `BIGINT UNSIGNED`. */
@@ -42,34 +48,69 @@ export interface DataGridProps {
   sort?: { column: string; descending: boolean } | null;
   /** Called with a column's name when the user clicks its header; without it, a click sorts nothing. */
   onHeaderClick?: (column: string) => void;
+  /** Editing, when the rows can be edited (T3.4); without it, the grid is read-only. */
+  editing?: GridEditing;
+}
+
+/** How a cell with a staged edit is marked: a changed value, a new row's value or default, a deleted row. */
+export type CellMark = "changed" | "inserted" | "default" | "deleted";
+
+/** The selected cell, by row and by column in the order of `columns`, and the selected rows. */
+export interface GridPick {
+  cell: { row: number; column: number } | null;
+  rows: number[];
+}
+
+/** What the grid needs for editing. Columns are counted in the order of `columns`, not as the user moved them. */
+export interface GridEditing {
+  /** Whether the cell can be edited. */
+  editable: (row: number, column: number) => boolean;
+  /** How the cell is marked, or `null`. */
+  mark: (row: number, column: number) => CellMark | null;
+  /** The user entered `text` in the cell. */
+  onEdit: (row: number, column: number, text: string) => void;
+  /** The selection changed. */
+  onPick: (pick: GridPick) => void;
 }
 
 /** What a NULL cell draws: the SQL keyword, in the muted italic style that no value has. */
 export const NULL_TEXT = "NULL";
+/** What a new row's cell without a value draws: it gets the column's default. */
+export const DEFAULT_TEXT = "DEFAULT";
 
 const NULL_KIND = "noila-null";
 
 interface NullCellData {
   readonly kind: typeof NULL_KIND;
+  /** The keyword: NULL, or DEFAULT for a new row's cell without a value. */
+  readonly text?: string;
 }
 
 type NullCell = CustomCell<NullCellData>;
 
 const NULL_DATA: NullCellData = { kind: NULL_KIND };
 
-/** Draws SQL NULL: "NULL" in italic and in the muted text color, so that it differs from the text "NULL". */
+/**
+ * Draws SQL NULL: "NULL" in italic and in the muted text color, so that it differs from the text "NULL". A new row's
+ * cell without a value draws "DEFAULT" so.
+ */
 export const nullCellRenderer: CustomRenderer<NullCell> = {
   kind: GridCellKind.Custom,
   isMatch: (cell: CustomCell): cell is NullCell =>
     (cell.data as Partial<NullCellData>).kind === NULL_KIND,
-  draw: (args) => {
+  draw: (args, cell) => {
     const { ctx, theme } = args;
     ctx.save();
     ctx.font = `italic ${theme.baseFontStyle} ${theme.fontFamily}`;
-    drawTextCell({ ...args, theme: { ...theme, textDark: theme.textLight } }, NULL_TEXT);
+    drawTextCell(
+      { ...args, theme: { ...theme, textDark: theme.textLight } },
+      cell.data.text ?? NULL_TEXT,
+    );
     ctx.restore();
   },
 };
+
+const DEFAULT_DATA: NullCellData = { kind: NULL_KIND, text: DEFAULT_TEXT };
 
 const NUMBER_KIND = "noila-number";
 
@@ -98,7 +139,10 @@ export const numberCellRenderer: CustomRenderer<NumberCell> = {
 
 const RENDERERS = [nullCellRenderer, numberCellRenderer];
 
-/** The grid is read-only and copies nothing yet: copying with Noila's own formats comes with T3.6 (ADR-0005). */
+/**
+ * The grid copies nothing yet: copying with Noila's own formats comes with T3.6 (ADR-0005). Delete does not clear
+ * cells: NULL and deleting rows are the data tab's own actions.
+ */
 const KEYBINDINGS = { copy: false, cut: false, paste: false, delete: false } as const;
 
 const HEADER_HEIGHT = 44;
@@ -175,6 +219,59 @@ export function moved(order: readonly number[], from: number, to: number): numbe
   return next;
 }
 
+/** A text cell holding `text`, as the editor hands a value to the grid. */
+function textCell(text: string): TextCell {
+  return { kind: GridCellKind.Text, data: text, displayData: text, allowOverlay: true };
+}
+
+/**
+ * The cell editor: a text box with the cell's value, or with the key that the user typed to start editing. Enter
+ * keeps the value, Shift+Enter starts a new line, and Escape drops it; the grid handles those keys.
+ */
+function CellEditor({
+  onChange,
+  initialValue,
+  target,
+  text,
+  label,
+}: Parameters<ProvideEditorComponent<GridCell>>[0] & { text: string; label: string }) {
+  const [draft, setDraft] = useState(() => initialValue ?? text);
+  useEffect(() => {
+    // A key typed to start editing replaces the value, so Enter keeps it even without another key.
+    if (initialValue !== undefined) {
+      onChange(textCell(initialValue));
+    }
+    // Only when the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the editor opens once per cell
+  }, []);
+  return (
+    <textarea
+      aria-label={label}
+      // The editor opens where the user is working, so focus goes to it, with the caret after the value: a key typed
+      // to open the editor is followed by the next keys.
+      ref={(element) => {
+        if (element !== null && document.activeElement !== element) {
+          element.focus();
+          element.setSelectionRange(element.value.length, element.value.length);
+        }
+      }}
+      className="block w-full resize-none bg-background px-2 py-1 text-[13px] text-foreground outline-none"
+      style={{ minWidth: target.width, minHeight: target.height }}
+      rows={Math.min(8, Math.max(1, draft.split("\n").length))}
+      value={draft}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        onChange(textCell(event.target.value));
+      }}
+    />
+  );
+}
+
+const NO_SELECTION: GridSelection = {
+  columns: CompactSelection.empty(),
+  rows: CompactSelection.empty(),
+};
+
 function Grid({
   columns,
   rowCount,
@@ -183,6 +280,7 @@ function Grid({
   label,
   sort = null,
   onHeaderClick,
+  editing,
 }: DataGridProps) {
   const { t } = useTranslation();
   const theme = useGridTheme();
@@ -201,6 +299,9 @@ function Grid({
   );
   const [order, setOrder] = useState(() => columns.map((_, index) => index));
   const [mono] = useState(() => monoFontFamily());
+  // A new result's rows are other rows: the selection of the old ones does not carry over.
+  const [selected, setSelected] = useState({ columns, selection: NO_SELECTION });
+  const selection = selected.columns === columns ? selected.selection : NO_SELECTION;
   const nullDescription = t("grid.nullDescription");
 
   const gridColumns = useMemo<GridColumn[]>(
@@ -228,8 +329,38 @@ function Grid({
       const index = order[col];
       const column = index === undefined ? undefined : columns[index];
       const cell = index === undefined ? undefined : getRow(row)?.[index];
-      if (column === undefined || cell === undefined) {
+      if (index === undefined || column === undefined || cell === undefined) {
         return { kind: GridCellKind.Loading, allowOverlay: false };
+      }
+      const mark = editing?.mark(row, index) ?? null;
+      const editable =
+        mark !== "deleted" && editing?.editable(row, index) === true && editText(cell) !== null;
+      const marked = {
+        allowOverlay: editable,
+        readonly: !editable,
+        ...(mark === null
+          ? {}
+          : {
+              themeOverride: {
+                bgCell:
+                  mark === "changed"
+                    ? theme.bgChanged
+                    : mark === "deleted"
+                      ? theme.bgDeleted
+                      : theme.bgInserted,
+              },
+            }),
+      };
+      // Screen readers hear the mark after the value.
+      const heard = (text: string) =>
+        mark === null ? text : t(`grid.marks.${mark}`, { value: text });
+      if (mark === "default") {
+        return {
+          kind: GridCellKind.Custom,
+          data: DEFAULT_DATA,
+          copyData: heard(t("grid.defaultDescription")),
+          ...marked,
+        };
       }
       const view = cellView(cell, column);
       if (view.kind === "null") {
@@ -237,30 +368,50 @@ function Grid({
         return {
           kind: GridCellKind.Custom,
           data: NULL_DATA,
-          copyData: nullDescription,
-          allowOverlay: false,
-          readonly: true,
+          copyData: heard(nullDescription),
+          ...marked,
         };
       }
       if (view.align === "right") {
         return {
           kind: GridCellKind.Custom,
           data: { kind: NUMBER_KIND, text: view.text },
-          copyData: view.accessibleText,
-          allowOverlay: false,
-          readonly: true,
+          copyData: heard(view.accessibleText),
+          ...marked,
         };
       }
       return {
         kind: GridCellKind.Text,
-        data: view.accessibleText,
+        data: heard(view.accessibleText),
         displayData: view.text,
         contentAlign: view.align,
-        allowOverlay: false,
-        readonly: true,
+        ...marked,
       };
     },
-    [columns, order, getRow, nullDescription],
+    [columns, order, getRow, nullDescription, editing, theme, t],
+  );
+
+  const provideEditor = useCallback<ProvideEditorCallback<GridCell>>(
+    (cell) => {
+      const location = cell.location;
+      if (editing === undefined || location === undefined) {
+        return undefined;
+      }
+      // The editor's location counts the row numbers' column, unlike the grid's other callbacks.
+      const [shownCol, row] = location;
+      const index = order[shownCol - 1];
+      const value = index === undefined ? undefined : getRow(row)?.[index];
+      const text = value === undefined ? null : editText(value);
+      if (index === undefined || text === null) {
+        return undefined;
+      }
+      const label = t("grid.editorLabel", { name: columns[index]?.name ?? "" });
+      return {
+        editor: (props) => <CellEditor {...props} text={text} label={label} />,
+        disablePadding: true,
+      };
+    },
+    [editing, order, getRow, columns, t],
   );
 
   // The header shows the column's name and, below it, its type, in the app's font; a sorted column has an arrow.
@@ -304,8 +455,32 @@ function Grid({
         theme={theme}
         headerHeight={HEADER_HEIGHT}
         rowHeight={ROW_HEIGHT}
-        rowMarkers="number"
+        rowMarkers={editing === undefined ? "number" : "clickable-number"}
         keybindings={KEYBINDINGS}
+        {...(editing === undefined
+          ? {}
+          : {
+              provideEditor,
+              gridSelection: selection,
+              onGridSelectionChange: (next: GridSelection) => {
+                setSelected({ columns, selection: next });
+                const picked = next.current?.cell;
+                const index = picked === undefined ? undefined : order[picked[0]];
+                editing.onPick({
+                  cell:
+                    picked === undefined || index === undefined
+                      ? null
+                      : { row: picked[1], column: index },
+                  rows: next.rows.toArray(),
+                });
+              },
+              onCellEdited: ([col, row]: Item, value: GridCell) => {
+                const index = order[col];
+                if (index !== undefined && value.kind === GridCellKind.Text) {
+                  editing.onEdit(row, index, value.data);
+                }
+              },
+            })}
         minColumnWidth={MIN_WIDTH}
         maxColumnWidth={MAX_WIDTH}
         width="100%"

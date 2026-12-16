@@ -142,9 +142,65 @@ export const en = {
     firstPage: "First page",
     previousPage: "Previous page",
     nextPage: "Next page",
+    edit: {
+      toolbar: "Edits",
+      addRow: "Add row",
+      deleteRows: "Delete rows",
+      restoreRows: "Restore rows",
+      setNull: "Set to NULL",
+      discard: "Discard",
+      preview: "Preview SQL",
+      apply: "Apply",
+      applying: "Applying…",
+      edited_one: "{{count, number}} row edited",
+      edited_other: "{{count, number}} rows edited",
+      locked: "Apply or discard the edits to change the page, the sort or the filters.",
+      readOnly: {
+        noKey:
+          "Read-only: there is no primary key and no unique key of NOT NULL columns, so a row cannot be told apart from the others.",
+        keyNotComparable:
+          "Read-only: the key column {{column}} holds values that cannot be compared exactly.",
+      },
+      applied:
+        "Saved: {{inserted, number}} added, {{updated, number}} changed, {{deleted, number}} deleted.",
+      rolledBack: {
+        rows: "Nothing was saved. Row {{row, number}} was changed or deleted since it was read: the statement found {{rows, number}} rows instead of one. Discard the edits and refresh to see it.",
+        warnings:
+          "Nothing was saved. The server would change a value of row {{row, number}} to fit its column ({{count, number}} warnings).",
+        failed: "Nothing was saved. The server refused the edit of row {{row, number}}.",
+      },
+      problems: {
+        notANumber: "Row {{row, number}}, {{column}}: enter a number, or set it to NULL.",
+        required: "Row {{row, number}}, {{column}}: a new row needs a value here.",
+        notFindable:
+          "Row {{row, number}} cannot be found by its key: its key value is too long to be sent.",
+      },
+      statement: "The statement",
+      previewTitle: "SQL of the edits",
+      previewIntro:
+        "These statements run in one transaction. If one of them does not touch exactly one row, nothing is saved.",
+      productionTitle: "Apply the edits on a production connection?",
+      productionIntro:
+        "{{connection}} is marked as production. These statements run in one transaction:",
+      close: "Close",
+      discardTitle: "Discard the edits?",
+      discardMessage_one:
+        "{{name}} has {{count, number}} edited row that is not applied. Closing the tab discards it.",
+      discardMessage_other:
+        "{{name}} has {{count, number}} edited rows that are not applied. Closing the tab discards them.",
+      discardAndClose: "Discard and close",
+    },
   },
   grid: {
     nullDescription: "NULL, no value",
+    defaultDescription: "Default value",
+    editorLabel: "Value of {{name}}",
+    marks: {
+      changed: "{{value}}, changed",
+      inserted: "{{value}}, new row",
+      default: "{{value}}, new row",
+      deleted: "{{value}}, deleted row",
+    },
     sortedAscending: "{{name}}, sorted ascending",
     sortedDescending: "{{name}}, sorted descending",
   },
@@ -379,6 +435,10 @@ export const en = {
     FILTER_INVALID: "A filter cannot be used.",
     CONDITION_INVALID: "The SQL condition cannot be used.",
     PAGE_SIZE_INVALID: "This page size cannot be used.",
+    TABLE_READ_ONLY: "This table's rows cannot be edited.",
+    EDIT_INVALID: "The edits cannot be applied.",
+    EDIT_ROLLBACK_FAILED: "The edits were not saved, and the tab's session was closed.",
+    EDIT_COMMIT_FAILED: "It is not known whether the edits were saved.",
     UNKNOWN: "Something went wrong.",
   },
   workspace: {

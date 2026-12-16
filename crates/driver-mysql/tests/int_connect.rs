@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use noila_core::{
     ConnectionConfig, DbDriver, DbError, DbSession, Secret, SecretBundle, ServerFlavor, TlsMode,
+    TxMode,
 };
 use noila_driver_mysql::{MySqlDriver, MySqlSession, SessionDetails};
 use noila_test_support::{ServerImage, ServerTls, TestCertificates, TestServer, random_password};
@@ -476,12 +477,11 @@ async fn trait_object(driver: &MySqlDriver, server: &TestServer, image: ServerIm
             .any(|database| database.name == "noila_fixture" && !database.system),
         "{image}: {databases:?}"
     );
-    assert_eq!(
-        session.commit().await,
-        Err(DbError::NotSupportedYet {
-            operation: "transactions"
-        })
-    );
+    // Transactions came with T3.4 (ADR-0032); int_edit tests what they keep and drop.
+    ok(session.begin(TxMode::ReadOnly).await, "begin read only");
+    ok(session.commit().await, "commit");
+    ok(session.begin(TxMode::ReadWrite).await, "begin read write");
+    ok(session.rollback().await, "rollback");
     assert_eq!(
         session.cancel_handle().cancel().await,
         Err(DbError::NotSupportedYet {

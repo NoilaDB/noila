@@ -4,9 +4,9 @@
 - Phase: 2 — v0.2 Connections and object tree, closing: Checkpoint D is in progress (Phase 1 closed with Checkpoint C on 2026-12-12). Phase 3 — v0.3 Data grid started early, by the maintainer's decision of 2026-12-16.
 - Checkpoint D: v0.2.0 is merged (#33), tagged and built, and the agent checked the draft (release run 49521280866). The records of parts 1 and 2 are on the local branch `docs/checkpoint-d-results`, not pushed. The maintainer runs parts 3 to 12 of `docs/manual-tests/v0.2.md` later.
 - Exception to the phase gate (MASTER.md §13), by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"), after the agent said that §12 and §13 have the agent wait at the checkpoint: T3.1 starts now, and its pull requests are not merged until Checkpoint D passes, so that `main` stays at v0.2.0 for a possible v0.2.1.
-- Current task: **T3.3** — Sort, filter, paginate, on branch `feat/T3.3-sort-filter` from the T3.2 branch at `0c6b111`, under the same exception ("Ha, T3.3", 2026-12-16): the data tab's sort, filter builder, SQL condition and pages, built in `noila-core` through the dialect (ADR-0031). T3.1a is draft pull request #34, T3.1b #35, T3.2 #36.
-- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34, #35 and #36. The visual items of T3.2 wait for the maintainer's check (T3.2 entry under Done); T3.3 adds three (T3.3 entry).
-- Next action: wait for Checkpoint D. When it passes, merge #34, #35, #36 and the T3.3 pull request in that order, each rebased on `main`; then T3.4.
+- Current task: **T3.4** — Editing, on branch `feat/T3.4-editing` from the T3.3 branch at `b59ac9a`, under the same exception (the maintainer said "Davom et", 2026-12-16): staged inserts, updates and deletes in the data tab, applied in one transaction (ADR-0032). T3.1a is draft pull request #34, T3.1b #35, T3.2 #36, T3.3 #37.
+- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34, #35, #36 and #37. The visual items of T3.2 and T3.3 wait for the maintainer's check (their entries under Done); T3.4 adds three (T3.4 entry).
+- Next action: wait for Checkpoint D. When it passes, merge #34, #35, #36, #37 and the T3.4 pull request in that order, each rebased on `main`; then T3.5.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -60,6 +60,39 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.4 — Editing — 2026-12-16
+- Branch `feat/T3.4-editing`, from `feat/T3.3-sort-filter` at `b59ac9a`, under the same exception as T3.1: its pull request is not merged until Checkpoint D passes, and after #34 to #37. The maintainer said "Davom et" on 2026-12-16.
+- Scope: MASTER.md §13 T3.4, with §7.5 (the key rule), §7.2 (closing a tab with unapplied edits asks) and §8.2 (production connections). AC: integration tests including the concurrent-change case and the table without a key (below).
+- The agent's choices are in ADR-0032:
+  - an update locks its row with `SELECT 1 … FOR UPDATE`, found by the key and by the values that the user saw in the changed columns (`<=>`), which must return one row; then the UPDATE may affect one row or none, because MySQL and MariaDB count changed rows. `CLIENT_FOUND_ROWS` was rejected because it changes every statement's count, and the server's info message because it is the server's text;
+  - deletes, then updates, then inserts; each statement with a row limit of 2; any warning, another row count or an error rolls back the whole Apply, and the report names the row and the statement;
+  - FLOAT, JSON and geometry originals are not compared (`SqlDialect::compares_exactly`); a key of such a type makes the table read-only;
+  - binary, BIT, geometry and VECTOR cells and generated columns are read-only until T3.6;
+  - on a production connection, Apply shows the statements and asks; closing a tab with staged edits asks; staged edits lock the page.
+- Found on the way:
+  - Glide's overlay editor needs `<div id="portal">` in `index.html`, and its editor location counts the row numbers' column, unlike its other callbacks: both found by the smoke test, which edited the wrong column and then nothing;
+  - the cell editor put the caret before a key typed to open it, so typing "New" gave "ewN": found by the smoke test, fixed by placing the caret after the value;
+  - the data tab closed a session that opened after the tab had closed once for each call waiting for it; with two such calls (rows and editing info), it closed it twice. The calls now share one opening;
+  - the test stand-in of the grid read a text cell's drawn text, while Glide gives screen readers its data; it now reads the data.
+- What was built:
+  - `crates/core/src/edit.rs` (new): the edits, `plan_edits`, `apply_plan` and their errors; `driver.rs`: `not_distinct` and `compares_exactly`; `src/tests/edit.rs` (new): 5 tests;
+  - `crates/driver-mysql/src/dialect.rs` and `session.rs`: `<=>`, the types that do not compare exactly, and `begin`, `commit` and `rollback`; `src/tests.rs`: 1 test; `tests/int_edit.rs` (new); `tests/int_connect.rs`: transactions instead of `NotSupportedYet`;
+  - `apps/desktop/src-tauri/src/edit.rs` (new): `table_editing`, `preview_edits`, `apply_edits`; `edit/tests.rs` (new): 5 tests; `ipc.rs`, `main.rs`, `build.rs`, the capability; `src/ipc/bindings.ts`;
+  - `apps/desktop/src/workspace/edit-model.ts` and `EditControls.tsx` (new), `DataView.tsx`: the toolbar, the report, the preview and the production dialog; `tabs-store.ts` and `shell/Workspace.tsx`: the question before closing; `results/DataGrid.tsx`: the cell editor, the marks, the selection and DEFAULT; `grid-theme.ts` and `index.css`: the marks' colors; `index.html`: the editor's portal; `i18n/en.ts`;
+  - tests: `edit-model.test.ts` and `DataView.edit.test.tsx` (new), `DataGrid.test.tsx`, `grid-theme.test.tsx`, `Workspace.test.tsx`, `test/fake-data-editor.tsx`; `tests/int_smoke.rs`, and `crates/test-support/src/webdriver.rs` (key actions);
+  - docs: ADR-0032, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-59 to KI-63; KI-49 updated), `CHANGELOG.md`, `CLAUDE.md`.
+- Evidence:
+  - **integration** (`int_edit`, MySQL 8.0 and 8.4, MariaDB 10.11 and 11.8): a table without a key and a view are read-only (`NoKey`); an update, a delete and an insert applied together, with the largest BIGINT UNSIGNED key, a FLOAT that is not compared, strings with `NO_BACKSLASH_ESCAPES`, and an update to `3.0` of a DECIMAL that holds `3.00`; **the concurrent change**: another session changes the value that the user changed, and the whole Apply rolls back, the delete before it too; a change of another column merges; a row deleted by another session gives `Rows{0}`; a duplicate key gives error 1062 and a rollback; a too-long value gives `Warnings` without strict mode and `Failed` with it; a table with a BINARY(4) key;
+  - **Rust**: `noila-core` 5 tests (the SQL and its order, the refusals, applies, rollbacks that name the edit, session failures); `noila-driver-mysql` 1; the app's `edit/tests.rs` 5 (the JSON, the editing info, the preview and its refusals, the outcomes, closing or losing the session);
+  - **Vitest**: `edit-model.test.ts` 7, `DataView.edit.test.tsx` 9 (read-only, stage and apply, add, NULL, delete and discard, values that cannot be sent, a rollback report, the server's refusal and warnings, the preview, the production question, a lost connection), `DataGrid.test.tsx` 16 (5 new), `Workspace.test.tsx` 8 (1 new);
+  - **end to end** (`int_smoke`): in the real grid, a key typed on row 8's value opens the editor, "New value" is staged and marked "changed", Apply reports "Saved: 0 added, 1 changed, 0 deleted.", the server holds "New value", and closing the tab with a staged new row asks "Discard the edits?";
+  - **mutations**, each restored after: without the comparison with the value that the user saw, `int_edit` failed on MySQL 8.4; in the webview, sending the new value as the original failed 3 tests, a restore that does nothing 1, closing without asking 1, and Apply without the production question 1.
+- `pnpm check`: 10/10 passed on Windows 11 (Vitest 36 files, 378 tests), after one run that failed `cargo test` on the IPC test's count of commands (36, now 39), updated.
+- `pnpm check:int`: 4/4 passed (docker, smoke app, integration tests, leftover containers): 14 test targets, `int_edit` 4 passed in 8.83 s, `int_smoke` 1 passed in 11.32 s; no `noila-test` container left. A run before it failed `int_connect` on 4 servers, which still expected `commit` to be `NotSupportedYet`; the test now runs a transaction of each mode, and passed alone before the full run.
+- CHANGELOG: "Added" (editing a table's rows).
+- Visual items for the human check, with those of T3.2 and T3.3, in a build of this branch: (1) the marks of changed, new and deleted cells in the light and the dark theme, also on a selected cell; (2) the cell editor over a cell, with a long value and a value with line breaks; (3) the edit toolbar and its line in a narrow window, and the preview dialog with long statements.
+- Not verified: Linux and macOS (CI runs `int_edit` and `int_smoke` on Linux), Narrator with the marks and the editor, other display scales, and tables with triggers that change other rows.
+
 ### T3.3 — Sort, filter, paginate — 2026-12-16
 - Branch `feat/T3.3-sort-filter`, from `feat/T3.2-grid` at `0c6b111`, under the same exception as T3.1: its pull request is not merged until Checkpoint D passes, and after #34, #35 and #36. The maintainer said "Ha, T3.3" on 2026-12-16.
 - Scope: MASTER.md §13 T3.3, with §7.1, §7.3, §7.5 and §8.2. AC: the generated SQL is covered by dialect unit tests and integration tests (below).

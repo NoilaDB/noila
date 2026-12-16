@@ -40,6 +40,9 @@
     "allow-get-ddl",
     "allow-execute",
     "allow-browse-table",
-    "allow-acknowledge-rows"
+    "allow-acknowledge-rows",
+    "allow-table-editing",
+    "allow-preview-edits",
+    "allow-apply-edits"
   ]
 }
