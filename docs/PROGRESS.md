@@ -1,10 +1,12 @@
 # Progress
 
 ## Now
-- Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **Checkpoint D**, part 1 of `docs/manual-tests/v0.2.md`, started at the maintainer's "Start part 1" on 2026-12-15, on branch `chore/release-v0.2.0`: the agent prepares v0.2.0 with `pnpm release:prepare 0.2.0` (entry "Checkpoint D, part 1" under Done). T2.10 is merged (#32).
-- Status: in progress; the pull request `chore(release): v0.2.0` and its merge follow.
-- Next action: after the merge, parts 2 to 12 of the script by the maintainer: tag `v0.2.0`, approve the release run, check that v0.1.1 does not offer the draft, install the draft over v0.1.1, test it with `pnpm manual:servers`, and publish.
+- Phase: 2 — v0.2 Connections and object tree, closing: Checkpoint D is in progress (Phase 1 closed with Checkpoint C on 2026-12-12). Phase 3 — v0.3 Data grid started early, by the maintainer's decision of 2026-12-16.
+- Checkpoint D: v0.2.0 is merged (#33), tagged and built, and the agent checked the draft (release run 49521280866). The records of parts 1 and 2 are on the local branch `docs/checkpoint-d-results`, not pushed. The maintainer runs parts 3 to 12 of `docs/manual-tests/v0.2.md` later.
+- Exception to the phase gate (MASTER.md §13), by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"), after the agent said that §12 and §13 have the agent wait at the checkpoint: T3.1 starts now, and its pull requests are not merged until Checkpoint D passes, so that `main` stays at v0.2.0 for a possible v0.2.1.
+- Current task: **T3.1a** — Streaming execution in the MySQL driver, on branch `feat/T3.1a-driver-streaming` from `main` at `63386db`. T3.1 is split, because it is larger than a day (§13): T3.1a is the driver, T3.1b the app's `execute` command with the `Channel`, backpressure, "load more" and the §7.3 transport rules (ADR-0028). The maintainer was told of the split on 2026-12-16.
+- Status: in progress; the pull request follows and waits for Checkpoint D.
+- Next action: open the T3.1a pull request and let its CI run; do not merge it before Checkpoint D passes. Then T3.1b on a branch of its own, from the T3.1a branch, with the same rule.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +60,37 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.1a — Streaming execution in the MySQL driver — 2026-12-16
+- Branch `feat/T3.1a-driver-streaming`, started at the maintainer's "Ha, T3.1ni boshla" on 2026-12-16, from `main` at `63386db`, before Checkpoint D passed (the exception under "Now"). Its pull request is not merged until Checkpoint D passes.
+- Scope: MASTER.md §13 T3.1, §7.3 and §7.5, the driver's part. T3.1 is split into T3.1a and T3.1b because it is larger than a day; the maintainer was told on 2026-12-16 (ADR-0028). AC of T3.1 covered here: integration tests for every fixture type, and memory that stays bounded while 1,000,000 rows stream, measured in the driver. Left for T3.1b: the `Channel`, backpressure from the webview, "load more" and the transport rules, and the end-to-end measurement.
+- The agent's choices are in ADR-0028:
+  - every statement runs as text (`query_iter`), and each value is read by its column's type, flags and character set, with no conversion;
+  - chunks of `chunk_rows`; the next row is read only after the sink has taken the chunk;
+  - rows past the row limit are read and dropped, so that the statement ends at once and its locks go; a pause at the limit was not chosen, because the open statement would hold metadata locks and the server drops it after `net_write_timeout`;
+  - a result set's warnings are reported as unknown when the next statement has no result set; `StatementStatus::warnings` became `Option<u32>`;
+  - after a sink failure the rest of the batch is read and dropped; statement timeouts return `NotSupportedYet` until T4.4;
+  - memory is measured with `memory-stats` 1.2.0 (tests only), because the workspace forbids the `unsafe` code of a counting allocator.
+- Found on the way:
+  - `mysql_async`'s `QueryResult::next()` returns the end of a result set only after it has read the next statement's reply, whose OK packet replaces the result set's warnings; and an error in that reply cannot be told from an error in a row (KI-42);
+  - a `QueryResult` that is dropped unread is read by the connection's next query, which then reports its errors: the first version of the failing-sink test passed without the drain, so the test now ends its batch with a failing statement;
+  - the WebView2 Runtime was updated to 159.0.4402.55 overnight, so the first `pnpm check:int` failed its "smoke app" step on the WebDriver version (its tests passed); `pnpm webdriver:setup` installed Microsoft Edge WebDriver 159.0.4402.55, signed by Microsoft, into `target/webdriver`.
+- What was built:
+  - `crates/driver-mysql/src/values.rs` (new), with `values/tests.rs` (new, 14 tests): `ColumnReader`, the type names and the values of the text protocol;
+  - `crates/driver-mysql/src/execute.rs` (new): the batch, chunks, the row limit, statuses and the drain;
+  - `session.rs`: `execute_stream`; `lib.rs`: the crate's description;
+  - `crates/core/src/exec.rs`: `StatementStatus::warnings` is `Option<u32>`;
+  - tests: `crates/driver-mysql/tests/int_stream.rs` (new) and `int_stream_memory.rs` (new); `memory-stats` in the crate's development dependencies;
+  - docs: ADR-0028, `docs/perf.md` (new), ADR-0001, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-40 to KI-43), `CLAUDE.md`.
+- Evidence:
+  - **integration tests** (`int_stream`, 4 passed in 9.65 s), on MySQL 8.0.46 and 8.4.13 and MariaDB 10.11.20 and 11.8.10: every column of `all_types` in its three rows, as the expected values per flavor say (MySQL's JSON normalized and typed `JSON`, MariaDB's as written and typed `TEXT`); the spatial values equal the server's `ST_SRID` and `ST_AsBinary`, and POINT(1 2) equals its WKB written by hand; MariaDB's INET6, UUID, INET4 and VECTOR; `texts`, `zero_dates` and `no_primary_key`; chunks of 1,000 (1,000, 1,000, 500) and of 7; the default limit with the next statement still run, a limit of the row count, a limit of 0, an empty result; the statuses of a six-statement batch, with the warning of `SELECT 1/0` kept before a result set and at the end, and unknown before `UPDATE` and `DO 1`; an error in the second statement of a batch and in the first, with the next call unaffected; a failing sink, after which the batch's INSERT ran and its missing table did not affect the next call; a statement timeout refused; a call dropped after 500 ms, after which the session is closed;
+  - **mutations**: always reading the status after a result set, stopping at the row limit instead of reading on, and not draining after a sink failure each made `int_stream` fail on MySQL 8.4 (the last one after the test was strengthened); `execute.rs` was restored and compared;
+  - **memory** (`int_stream_memory`, 1 passed in 41.24 s): 1,000,000 rows, 203.3 MiB of values, streamed in 8.9 s on MySQL 8.4.13 and 9.1 s on MariaDB 11.8.10 with a 2-second pause; the process grew by 0.5 MiB and 0.3 MiB, and not during the pause; the default limit took 2.7 s and 3.2 s (`docs/perf.md`);
+  - **unit tests**: 14 in `values/tests.rs`.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 103 passed and 1 ignored; `noila-core` 11; `noila-driver-mysql` 49 passed and 16 ignored; `noila-secrets` 29 passed and 5 ignored; `noila-ssh` 20 passed and 9 ignored; `noila-storage` 43; `noila-test-support` 14 passed and 7 ignored; Vitest: 28 files, 304 tests.
+- `pnpm check:int`, after `pnpm webdriver:setup`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 159.0.4402.55"), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 9.32 s, `int_connect` 4 in 17.14 s, `int_manual_servers` 1 in 15.64 s, `int_metadata` 4 in 9.34 s, `int_ssh_tunnel` 2 in 9.64 s, `int_stream` 4 in 9.65 s, `int_stream_memory` 1 in 41.24 s, `int_os_store` 5 in 4.15 s, `int_tunnel` 9 in 19.71 s, `int_harness` 5 in 13.22 s, `int_ssh_server` 2 in 3.05 s.
+- CHANGELOG: no user-visible change (`Changelog: skip`); no UI runs SQL yet.
+- Not verified: release builds, Linux and macOS (the pull request's CI runs `pnpm check:int` on Linux); results through an SSH tunnel; a server error in the middle of a result set's rows; MariaDB's `… RETURNING`. The release binary was not rebuilt: the new dependency is for tests only.
+
 ### Checkpoint D, part 1 — v0.2.0 prepared — 2026-12-15
 - Started at the maintainer's "Start part 1" on 2026-12-15, after #32 was merged; branch `chore/release-v0.2.0` from `main` at `32954bc`. Script: `docs/manual-tests/v0.2.md`, step 1.1.
 - `KNOWN_ISSUES.md` and the status line of `README.md` reviewed once more: no change needed after T2.10.
