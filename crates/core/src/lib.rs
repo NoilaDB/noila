@@ -5,7 +5,8 @@
 //! - [`DbDriver`] opens sessions from a [`ConnectionConfig`] and a [`SecretBundle`];
 //! - [`DbSession`] is one connection to the server: metadata, streamed execution into a [`ResultSink`],
 //!   transactions, and a [`CancelHandle`] that stops the running statement from outside;
-//! - [`SqlDialect`] owns the engine's SQL syntax, such as identifier quoting;
+//! - [`SqlDialect`] owns the engine's SQL syntax, such as identifier quoting and literals;
+//! - [`Browse`] builds the data tab's SELECT through a dialect, with its filters, sort and page;
 //! - [`DbError`] is every failure, with a stable [`code`](DbError::code) for the IPC error shape (§7.6);
 //! - [`DbValue`] is a cell value as the server sent it, without lossy conversion (§7.5);
 //! - [`ServerInfo`] carries the flavor and version, by which drivers detect features (§7.1).
@@ -16,6 +17,7 @@
 
 #![deny(missing_docs)]
 
+mod browse;
 mod config;
 mod driver;
 mod error;
@@ -32,6 +34,10 @@ mod tests;
 /// [`ResultSink`] and [`CancelQuery`].
 pub use async_trait::async_trait;
 
+pub use browse::{
+    Browse, BrowseError, CheckedBrowse, ConditionError, ConditionProblem, Filter, FilterOperator,
+    FilterValue, SortDirection, SortKey,
+};
 pub use config::{ConnectionConfig, Endpoint, Secret, SecretBundle, TlsConfig, TlsMode};
 pub use driver::{CancelHandle, CancelQuery, DbDriver, DbSession, ResultSink, SqlDialect};
 pub use error::{DbError, ServerError, SqlPosition};

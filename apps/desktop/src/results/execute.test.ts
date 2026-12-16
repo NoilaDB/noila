@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExecEvent_Deserialize } from "../ipc/bindings";
 import { isCommandError } from "../ipc/command-error";
 import { argsOf, commandsCalled, respond } from "../test/ipc";
-import { execute, loadMore, type StatementResult, tableRows } from "./execute";
+import {
+  browseRows,
+  execute,
+  loadMore,
+  type RerunnableQuery,
+  type StatementResult,
+} from "./execute";
 
 const { invoke, FakeChannel } = vi.hoisted(() => {
   /** The channel that the command receives: a test sends its events. */
@@ -179,8 +185,46 @@ describe("execute", () => {
   });
 });
 
+describe("browseRows", () => {
+  it("browses a page of a table with browse_table, so that Rust builds its SQL", async () => {
+    streams([
+      { kind: "started", executionId: "execution-1" },
+      { kind: "resultStarted", columns },
+      { kind: "rows", rows: [[1, "one"]] },
+      { kind: "statementEnded", status: status(1, true) },
+      { kind: "finished", statements: 1, elapsedMs: 3 },
+    ]);
+    const request = {
+      filters: [
+        {
+          column: "label",
+          operator: "startsWith" as const,
+          value: { kind: "text" as const, text: "uz" },
+        },
+      ],
+      matchAny: false,
+      condition: "id < 8",
+      order: [{ column: "id", descending: true }],
+      pageSize: 1,
+      offset: 3,
+    };
+    const run = await browseRows("tab-1", "noila_fixture", "texts", request);
+    expect(commandsCalled(invoke)).toEqual(["browse_table", "acknowledge_rows"]);
+    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
+      sessionId: "tab-1",
+      database: "noila_fixture",
+      name: "texts",
+      request,
+    });
+    expect(run.statements).toEqual([{ columns, rows: [[1, "one"]], status: status(1, true) }]);
+  });
+});
+
 describe("loadMore", () => {
-  const query = tableRows("tab-1", "noila_fixture", "texts");
+  // A SELECT that the app builds, run again with the rows that the webview holds.
+  const query: RerunnableQuery = {
+    run: (options) => execute("tab-1", "SELECT id, label FROM t", options),
+  };
   const held: StatementResult = {
     columns,
     rows: [
@@ -189,25 +233,6 @@ describe("loadMore", () => {
     ],
     status: status(2, true),
   };
-
-  it("browses a table with browse_table, so that Rust builds its SQL", async () => {
-    streams([
-      { kind: "started", executionId: "execution-1" },
-      { kind: "resultStarted", columns },
-      { kind: "rows", rows: [[1, "one"]] },
-      { kind: "statementEnded", status: status(1, false) },
-      { kind: "finished", statements: 1, elapsedMs: 3 },
-    ]);
-    const run = await query.run({ rowLimit: 1_000 });
-    expect(commandsCalled(invoke)).toEqual(["browse_table", "acknowledge_rows"]);
-    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
-      sessionId: "tab-1",
-      database: "noila_fixture",
-      name: "texts",
-      options: { rowLimit: 1_000 },
-    });
-    expect(run.statements).toEqual([{ columns, rows: [[1, "one"]], status: status(1, false) }]);
-  });
 
   it("runs the query again for the rows after those it holds, and adds them", async () => {
     streams([
@@ -218,10 +243,9 @@ describe("loadMore", () => {
       { kind: "finished", statements: 1, elapsedMs: 4 },
     ]);
     const more = await loadMore(query, held, 2);
-    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
+    expect(argsOf(invoke, "execute")[0]).toMatchObject({
       sessionId: "tab-1",
-      database: "noila_fixture",
-      name: "texts",
+      sql: "SELECT id, label FROM t",
       options: { rowLimit: 2, skipRows: 2 },
     });
     expect(more).toEqual({
@@ -244,7 +268,7 @@ describe("loadMore", () => {
       { kind: "finished", statements: 1, elapsedMs: 4 },
     ]);
     const more = await loadMore(query, held);
-    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
+    expect(argsOf(invoke, "execute")[0]).toMatchObject({
       options: { rowLimit: 1_000, skipRows: 2 },
     });
     expect(more.rows).toHaveLength(2);

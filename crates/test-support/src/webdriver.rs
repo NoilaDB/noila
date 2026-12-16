@@ -371,6 +371,21 @@ impl AppSession<'_> {
         .map(drop)
     }
 
+    /// Types `text` into `element`, as the user would, after the text that it holds.
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::WebDriver`] with the driver's error.
+    pub async fn type_text(&self, element: &Element, text: &str) -> Result<(), HarnessError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/element/{}/value", element.0),
+            Some(json!({ "text": text })),
+        )
+        .await
+        .map(drop)
+    }
+
     /// Performs pointer actions, then releases every button.
     async fn perform(&self, actions: Value) -> Result<(), HarnessError> {
         self.send(reqwest::Method::POST, "/actions", Some(actions))

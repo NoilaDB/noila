@@ -132,10 +132,29 @@ impl fmt::Debug for CancelHandle {
 }
 
 /// The SQL syntax of an engine. The app layer and the AI tools build SQL only through it, never by writing
-/// engine syntax themselves (§7.1). Each method comes with the task that first needs it (ADR-0017): string
-/// literals, pagination, statement splitting, DDL generation and the `sqlparser` dialect are added later.
+/// engine syntax themselves (§7.1). Each method comes with the task that first needs it (ADR-0017): statement
+/// splitting, DDL generation and the `sqlparser` dialect are added later.
 pub trait SqlDialect: Send + Sync {
     /// `name` as a quoted identifier, with any quote character inside it escaped, so that it is always read
     /// as one name.
     fn quote_identifier(&self, name: &str) -> String;
+
+    /// `value` as a string literal that the server reads as exactly `value`, whatever the session's settings
+    /// (T3.3, ADR-0031).
+    fn quote_string(&self, value: &str) -> String;
+
+    /// `bytes` as a binary string literal.
+    fn quote_bytes(&self, bytes: &[u8]) -> String;
+
+    /// The clause that returns at most `limit` rows after skipping `offset` (T3.3).
+    fn pagination(&self, limit: u64, offset: u64) -> String;
+
+    /// Checks that `condition`, SQL that the user wrote for a `WHERE` clause, is one expression that cannot end
+    /// the statement, comment out its rest, or reach outside the parentheses that it is put in (T3.3, ADR-0031).
+    /// It may still refer to columns that do not exist, or be otherwise wrong: the server says so.
+    ///
+    /// # Errors
+    ///
+    /// The first problem found, with where it is.
+    fn check_condition(&self, condition: &str) -> Result<(), crate::ConditionError>;
 }

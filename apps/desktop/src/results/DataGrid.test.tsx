@@ -9,6 +9,8 @@ import {
   moved,
   nullCellRenderer,
   numberCellRenderer,
+  SORT_DOWN,
+  SORT_UP,
 } from "./DataGrid";
 
 const COLUMNS: DataGridColumn[] = [
@@ -199,6 +201,70 @@ describe("the data grid", () => {
       props().onColumnResize?.(props().columns[1] as never, 99, 1, 99);
     });
     expect(widths()).toEqual([before[0], 99, before[3], 333]);
+  });
+
+  it("asks to sort by the column whose header is clicked, also after a move, and shows the sort", () => {
+    const clicked: string[] = [];
+    const draw = (columnIndex: number) => {
+      const texts: string[] = [];
+      const column = props().columns[columnIndex];
+      if (column === undefined) {
+        throw new Error("No such column.");
+      }
+      props().drawHeader?.(
+        {
+          ctx: fakeContext(texts),
+          theme: props().theme as never,
+          rect: { x: 0, y: 0, width: 200, height: 44 },
+          column,
+          columnIndex,
+          isSelected: false,
+          isHovered: false,
+          hasSelectedCell: false,
+          spriteManager: {} as never,
+          menuBounds: { x: 0, y: 0, width: 0, height: 0 },
+          hoverAmount: 0,
+          hoverX: undefined,
+          hoverY: undefined,
+        },
+        () => undefined,
+      );
+      return texts;
+    };
+    const grid = (sort: { column: string; descending: boolean } | null) => (
+      <DataGrid
+        columns={COLUMNS}
+        rowCount={ROWS.length}
+        getRow={(index) => ROWS[index]}
+        sessionTimeZone="+05:00"
+        label="The rows of t"
+        sort={sort}
+        onHeaderClick={(column) => {
+          clicked.push(column);
+        }}
+      />
+    );
+    const { rerender } = render(grid(null));
+    act(() => {
+      props().onColumnMoved?.(1, 3);
+    });
+    act(() => {
+      props().onHeaderClicked?.(3, {} as never);
+      props().onHeaderClicked?.(0, {} as never);
+    });
+    expect(clicked).toEqual(["note", "id"]);
+    expect(draw(3)).toEqual(["note", "VARCHAR"]);
+
+    rerender(grid({ column: "note", descending: true }));
+    // Screen readers hear the sort in the header; the header draws the name and an arrow.
+    expect(screen.getByRole("columnheader", { name: "note, sorted descending" })).toBeTruthy();
+    expect(draw(3)).toEqual(["note", SORT_DOWN, "VARCHAR"]);
+    rerender(grid({ column: "id", descending: false }));
+    expect(screen.getByRole("columnheader", { name: "id, sorted ascending" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "note" })).toBeTruthy();
+    expect(draw(0)).toEqual(["id", SORT_UP, "BIGINT UNSIGNED"]);
+    // The widths and the order stay when the sort changes.
+    expect(props().columns.map((column) => column.id)).toEqual(["0", "2", "3", "1"]);
   });
 
   it("sizes the columns for the values of the first rows", () => {

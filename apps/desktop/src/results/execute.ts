@@ -6,6 +6,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { commands } from "../ipc/bindings";
 import type {
+  BrowseRequest_Deserialize,
   Cell,
   CommandError_Deserialize,
   ExecEvent_Deserialize,
@@ -149,16 +150,20 @@ export interface RerunnableQuery {
 }
 
 /**
- * The rows of the table or view `name` in `database`, on the tab session `sessionId` (T3.2, ADR-0030). Rust builds
- * the SELECT through the engine's dialect (MASTER.md §7.1); it has no ORDER BY until sorting comes (T3.3, KI-48).
+ * One page of the rows of the table or view `name` in `database`, filtered and sorted as `request` asks, on the tab
+ * session `sessionId` (T3.2, T3.3, ADR-0030, ADR-0031). Rust builds the SELECT through the engine's dialect (MASTER.md
+ * §7.1). The result is marked truncated when another page follows. The promise rejects when Rust refuses the request,
+ * as for a filter whose value is not a number, before anything runs.
  */
-export function tableRows(sessionId: string, database: string, name: string): RerunnableQuery {
-  return {
-    run: (options) =>
-      collect(options, (args, channel) =>
-        commands.browseTable(sessionId, database, name, args, channel),
-      ),
-  };
+export function browseRows(
+  sessionId: string,
+  database: string,
+  name: string,
+  request: BrowseRequest_Deserialize,
+): Promise<Run> {
+  return collect({ rowLimit: request.pageSize }, (_args, channel) =>
+    commands.browseTable(sessionId, database, name, request, channel),
+  );
 }
 
 /** The codes of {@link loadMore}'s own failures. */

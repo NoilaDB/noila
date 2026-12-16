@@ -12,9 +12,12 @@
 //! "Load more" (ADR-0029): the webview runs the same SQL again with `skipRows`, the rows that it holds, and the
 //! command sends only the rows after them. It is for SELECT statements that the app writes and may run again.
 //!
-//! `browse_table` is such a statement: it shows a table's or view's rows in the data tab (T3.2, ADR-0030). Rust
-//! builds its SQL through the engine's dialect (§7.1), so the webview writes no SQL.
+//! `browse_table` shows a table's or view's rows in the data tab (T3.2, ADR-0030), one page at a time, filtered and
+//! sorted (T3.3, ADR-0031). Rust builds its SELECT through the engine's dialect (§7.1); the webview sends only what
+//! it asks for, and the user's own condition, which the dialect checks. Without a sort, and after it, the rows are
+//! ordered by the table's key, read on the same session, so that each row is on exactly one page.
 
+mod browse;
 mod cells;
 
 use std::collections::HashMap;
@@ -23,16 +26,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use noila_core::{
-    DEFAULT_CHUNK_ROWS, DbDriver, DbError, DbValue, ExecOptions, ResultColumn, ResultSink,
-    SqlDialect, StatementStatus, async_trait,
+    CheckedBrowse, DEFAULT_CHUNK_ROWS, DbError, DbValue, ExecOptions, ResultColumn, ResultSink,
+    SqlDialect, StatementStatus, TableRef, async_trait,
 };
-use noila_driver_mysql::MySqlDriver;
+use noila_driver_mysql::MySqlDialect;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri::Manager;
 use tauri::ipc::Channel;
 use tokio::sync::Semaphore;
 
+pub use browse::BrowseRequest;
 use cells::Cell;
 
 use crate::error::CommandError;
@@ -297,13 +301,51 @@ impl ResultSink for ChannelSink {
     }
 }
 
-/// Runs `sql` on the tab session `session_id` and sends its results to `channel`, waiting up to `ack_timeout` for
-/// each acknowledgement. Errors are sent as the `failed` event; only a failure to send the last event is returned.
+/// What [`run`] runs.
+pub enum Query {
+    /// SQL as it is.
+    Sql(String),
+    /// The rows of `table`, as `browse` asks, in SQL that `dialect` writes once the table's key is read.
+    Browse {
+        dialect: &'static dyn SqlDialect,
+        table: TableRef,
+        browse: CheckedBrowse,
+    },
+}
+
+impl Query {
+    /// The SQL, after reading the table's key on `session` for a browse. A table whose key cannot be read is
+    /// browsed without it, unless the failure ends the session.
+    async fn sql(self, session: &mut dyn noila_core::DbSession) -> Result<String, DbError> {
+        match self {
+            Self::Sql(sql) => Ok(sql),
+            Self::Browse {
+                dialect,
+                table,
+                browse,
+            } => {
+                let key = match session.describe_table(&table).await {
+                    Ok(description) => description.row_key().unwrap_or_default(),
+                    Err(error) if !error.ends_session() => {
+                        tracing::debug!("the key of a browsed table could not be read: {error}");
+                        Vec::new()
+                    }
+                    Err(error) => return Err(error),
+                };
+                Ok(browse.sql(dialect, &table, &key))
+            }
+        }
+    }
+}
+
+/// Runs `query` on the tab session `session_id` and sends its results to `channel`, waiting up to `ack_timeout`
+/// for each acknowledgement. Errors are sent as the `failed` event; only a failure to send the last event is
+/// returned.
 pub async fn run(
     sessions: &Sessions,
     executions: &Executions,
     session_id: &str,
-    sql: String,
+    query: Query,
     options: ExecuteOptions,
     channel: Channel<ExecEvent>,
     ack_timeout: Duration,
@@ -330,6 +372,7 @@ pub async fn run(
     let outcome = sessions
         .run_sql(Target::Tab(session_id), move |session| {
             Box::pin(async move {
+                let sql = query.sql(&mut *session).await?;
                 session
                     .execute_stream(&sql, options.driver_options(), &mut sink)
                     .await
@@ -369,7 +412,7 @@ pub async fn execute(
         &app.state::<Sessions>(),
         &app.state::<Executions>(),
         &session_id,
-        sql,
+        Query::Sql(sql),
         options,
         on_event,
         ACK_TIMEOUT,
@@ -377,18 +420,9 @@ pub async fn execute(
     .await
 }
 
-/// The SELECT that shows every row of the table or view `name` in `database`, built through `dialect`. The rows come
-/// in the server's order; sorting comes with T3.3 (KI-48).
-pub fn table_rows_sql(dialect: &dyn SqlDialect, database: &str, name: &str) -> String {
-    format!(
-        "SELECT * FROM {}.{}",
-        dialect.quote_identifier(database),
-        dialect.quote_identifier(name)
-    )
-}
-
-/// Streams the rows of the table or view `name` in `database` on the tab session `session_id`, as `execute` streams
-/// a result. Run it again with `skipRows` to load more.
+/// Streams one page of the rows of the table or view `name` in `database` on the tab session `session_id`, filtered
+/// and sorted as `request` asks, as `execute` streams a result. The result is marked truncated when another page
+/// follows. A request that cannot become SQL fails the command, before anything runs.
 #[tauri::command]
 #[specta::specta]
 pub async fn browse_table(
@@ -396,17 +430,26 @@ pub async fn browse_table(
     session_id: String,
     database: String,
     name: String,
-    options: ExecuteOptions,
+    request: BrowseRequest,
     on_event: Channel<ExecEvent>,
 ) -> Result<(), CommandError> {
     // Every connection is MySQL or MariaDB until the PostgreSQL driver comes (Phase 7).
-    let driver = MySqlDriver::new();
-    let sql = table_rows_sql(driver.dialect(), &database, &name);
+    let dialect: &'static dyn SqlDialect = &MySqlDialect;
+    let (browse, page_size) = request.check(dialect)?;
+    let query = Query::Browse {
+        dialect,
+        table: TableRef { database, name },
+        browse,
+    };
+    let options = ExecuteOptions {
+        row_limit: page_size,
+        skip_rows: 0,
+    };
     run(
         &app.state::<Sessions>(),
         &app.state::<Executions>(),
         &session_id,
-        sql,
+        query,
         options,
         on_event,
         ACK_TIMEOUT,

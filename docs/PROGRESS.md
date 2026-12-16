@@ -4,9 +4,9 @@
 - Phase: 2 — v0.2 Connections and object tree, closing: Checkpoint D is in progress (Phase 1 closed with Checkpoint C on 2026-12-12). Phase 3 — v0.3 Data grid started early, by the maintainer's decision of 2026-12-16.
 - Checkpoint D: v0.2.0 is merged (#33), tagged and built, and the agent checked the draft (release run 49521280866). The records of parts 1 and 2 are on the local branch `docs/checkpoint-d-results`, not pushed. The maintainer runs parts 3 to 12 of `docs/manual-tests/v0.2.md` later.
 - Exception to the phase gate (MASTER.md §13), by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"), after the agent said that §12 and §13 have the agent wait at the checkpoint: T3.1 starts now, and its pull requests are not merged until Checkpoint D passes, so that `main` stays at v0.2.0 for a possible v0.2.1.
-- Current task: **T3.2** — Grid component, on branch `feat/T3.2-grid` from the T3.1b branch at `bee2dcb`, under the same exception ("Start T3.2", 2026-12-16): the data grid behind its wrapper, the cell renderers, NULL, the theme, and the data tab of a table or view (ADR-0030). T3.1a is draft pull request #34, T3.1b draft pull request #35.
-- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34 and #35. The visual items of its AC wait for the maintainer's check (T3.2 entry under Done).
-- Next action: wait for Checkpoint D. When it passes, merge #34, #35 and the T3.2 pull request in that order, each rebased on `main`; then T3.3.
+- Current task: **T3.3** — Sort, filter, paginate, on branch `feat/T3.3-sort-filter` from the T3.2 branch at `0c6b111`, under the same exception ("Ha, T3.3", 2026-12-16): the data tab's sort, filter builder, SQL condition and pages, built in `noila-core` through the dialect (ADR-0031). T3.1a is draft pull request #34, T3.1b #35, T3.2 #36.
+- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34, #35 and #36. The visual items of T3.2 wait for the maintainer's check (T3.2 entry under Done); T3.3 adds three (T3.3 entry).
+- Next action: wait for Checkpoint D. When it passes, merge #34, #35, #36 and the T3.3 pull request in that order, each rebased on `main`; then T3.4.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -60,6 +60,38 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.3 — Sort, filter, paginate — 2026-12-16
+- Branch `feat/T3.3-sort-filter`, from `feat/T3.2-grid` at `0c6b111`, under the same exception as T3.1: its pull request is not merged until Checkpoint D passes, and after #34, #35 and #36. The maintainer said "Ha, T3.3" on 2026-12-16.
+- Scope: MASTER.md §13 T3.3, with §7.1, §7.3, §7.5 and §8.2. AC: the generated SQL is covered by dialect unit tests and integration tests (below).
+- The agent's choices are in ADR-0031:
+  - `noila-core`'s `Browse` builds the SELECT through `SqlDialect`, which gains `quote_string`, `quote_bytes`, `pagination` and `check_condition`; `TableDescription::row_key` finds the key of §7.5;
+  - MySQL strings: quotes doubled, or UTF-8 hex with `_utf8mb4` when the value has a backslash or a control character, so that no SQL mode reads them otherwise; `LIKE` escapes with `!`; numbers as checked number literals; bytes as `X'…'`;
+  - the SQL condition is refused with a semicolon or a backslash anywhere, or a comment or an unmatched parenthesis outside strings, so it stays one condition of one SELECT;
+  - pages of 100, 500, 1,000 or 5,000 rows, asked with one row more; ordered by the sort, then the table's key; the data tab no longer uses "load more";
+  - the webview checks each value at its field; Rust checks again (`FILTER_INVALID`, `CONDITION_INVALID`, `PAGE_SIZE_INVALID`).
+- Found on the way:
+  - MySQL compares an integer column with a string as doubles, so a filter value of a number column is sent as a number literal: `int_browse` tells 2^53 from 2^53 + 1, and the two largest BIGINT UNSIGNED values apart;
+  - the WebDriver harness had no way to type: `AppSession::type_text` sends keys to an element.
+- What was built:
+  - `crates/core/src/browse.rs` (new): `Browse`, `CheckedBrowse`, the filters, sort keys and errors, `row_key`; `driver.rs`: the dialect's new methods; `tests.rs`: 7 tests;
+  - `crates/driver-mysql/src/dialect.rs`: the MySQL literals, pagination and condition check; `src/tests.rs`: 3 tests; `tests/int_browse.rs` (new);
+  - `apps/desktop/src-tauri/src/execute/browse.rs` (new): `BrowseRequest` and its check; `execute.rs`: `Query`, the key read before the page, `browse_table` with the request; `execute/tests.rs`: 5 tests; `src/ipc/bindings.ts`;
+  - `apps/desktop/src/workspace/browse-model.ts` and `FilterPanel.tsx` (new), `DataView.tsx`: the panel, the sort and the pages; `results/DataGrid.tsx`: the header click and the arrow; `results/execute.ts`: `browseRows`; `i18n/en.ts`;
+  - tests: `browse-model.test.ts` (new), `DataView.test.tsx`, `DataGrid.test.tsx`, `execute.test.ts`, `ObjectTree.objects.test.tsx`; `tests/int_smoke.rs` and `crates/test-support/src/webdriver.rs`;
+  - docs: ADR-0031, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-54 to KI-58; KI-40, KI-48 and KI-50 updated), `CHANGELOG.md`, `CLAUDE.md`.
+- Evidence:
+  - **dialect unit tests**: `noila-core` 7 (every operator, all or any, the condition, sort keys with the row key, values that are not what they claim, the refused condition, the row key's rules); `noila-driver-mysql` 3 (strings in every mode, bytes and pages, 9 accepted and 13 refused conditions with where);
+  - **integration** (`int_browse`, MySQL 8.0 and 8.4, MariaDB 10.11 and 11.8): the row keys of a table, a table with only a unique key and a view; each operator; all and any; strings with a quote, a backslash, a tab, Uzbek text and `LIKE`'s wildcards in the default mode, with `NO_BACKSLASH_ESCAPES` and with `ANSI_QUOTES`; numbers beyond 2^53 and a DECIMAL(30,10) exactly; bytes; the condition; sorting with NULLs; pages of 3 that hold each row once in the full order; a table ordered by its unique key; a view without an ORDER BY;
+  - **Rust**: `execute/tests.rs`: the request's JSON, its refusals with their codes and the condition's position, the key read before the page with `LIMIT page + 1`, a table whose key cannot be read, and a session lost while reading it, which runs nothing;
+  - **Vitest**: `browse-model.test.ts` 4, `DataView.test.tsx` 14 (pages, the header sort, the panel with its checks, Rust's refusal of a condition, a failed page, a lost session), `DataGrid.test.tsx` 11, `execute.test.ts` (`browseRows`);
+  - **end to end** (`int_smoke`): the filter panel sorts `texts` by id descending with the condition `id > 6`: "2 rows", row 8 first, "Sorted by id, descending";
+  - **mutations**, each restored after: without the rule that writes a string with a backslash in hex, `int_browse` failed on MySQL 8.4 (`Equal a\\b`: no rows); without the webview's number check, 2 tests of `browse-model.test.ts` and `DataView.test.tsx` failed; without the header click's mapping through the column order, the grid's sort test failed; without the return to the first page on Apply, 2 tests of `DataView.test.tsx` failed
+- `pnpm check`: 10/10 passed on Windows 11 (Vitest 34 files, 356 tests), after one run that failed ESLint and the type check on three lines of the new tests (an unused helper, a type assertion, an `any` from `expect.objectContaining`), fixed in the tests.
+- `pnpm check:int`: 4/4 passed (docker, smoke app, integration tests, leftover containers): 13 test targets, `int_browse` 4 passed in 9.58 s, `int_smoke` 1 passed in 9.78 s; no `noila-test` container left.
+- CHANGELOG: "Added" (sorting, filters and pages); the T3.2 entry no longer mentions "Load more".
+- Visual items for the human check, with those of T3.2, in a build of this branch: (1) the filter panel, in the light and the dark theme, with three filters and an error at a value; (2) the sort arrow at the right of a header, next to a long column name and a narrow column; (3) the footer's page size and page buttons, at the right of the status line, in a narrow window.
+- Not verified: Linux and macOS (CI runs `int_browse` and `int_smoke` on Linux), Narrator with the panel, other display scales, and pages of a table of 1,000,000 rows (T3.7).
+
 ### T3.2 — Grid component — 2026-12-16
 - Branch `feat/T3.2-grid`, from `feat/T3.1b-app-streaming` at `bee2dcb`, under the same exception as T3.1: its pull request is not merged until Checkpoint D passes, and after #34 and #35. The maintainer said "Start T3.2" on 2026-12-16.
 - Scope: MASTER.md §13 T3.2, with §4.1, §7.1, §7.5 and ADR-0005. AC: component tests for the renderers (below); the visual items are listed for the human check (below).
