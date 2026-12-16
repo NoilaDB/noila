@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExecEvent_Deserialize } from "../ipc/bindings";
 import { isCommandError } from "../ipc/command-error";
 import { argsOf, commandsCalled, respond } from "../test/ipc";
-import { execute, loadMore, rerunnableQuery, type StatementResult } from "./execute";
+import { execute, loadMore, type StatementResult, tableRows } from "./execute";
 
 const { invoke, FakeChannel } = vi.hoisted(() => {
   /** The channel that the command receives: a test sends its events. */
@@ -23,25 +23,26 @@ function status(rows: number, truncated: boolean) {
   return { affectedRows: 0, lastInsertId: null, warnings: 0, info: null, rows, truncated };
 }
 
-/** Answers `execute` by sending `events` over its channel, after the command has returned when `late` is set. */
+/**
+ * Answers `execute` and `browse_table` by sending `events` over their channel, after the command has returned when
+ * `late` is set.
+ */
 function streams(events: ExecEvent_Deserialize[], late = false) {
-  respond(invoke, {
-    execute: ({ onEvent }) => {
-      const channel = onEvent as InstanceType<typeof FakeChannel>;
-      const send = () => {
-        for (const event of events) {
-          channel.onmessage(event);
-        }
-      };
-      if (late) {
-        setTimeout(send, 10);
-      } else {
-        send();
+  const answer = ({ onEvent }: Record<string, unknown>) => {
+    const channel = onEvent as InstanceType<typeof FakeChannel>;
+    const send = () => {
+      for (const event of events) {
+        channel.onmessage(event);
       }
-      return null;
-    },
-    acknowledge_rows: () => null,
-  });
+    };
+    if (late) {
+      setTimeout(send, 10);
+    } else {
+      send();
+    }
+    return null;
+  };
+  respond(invoke, { execute: answer, browse_table: answer, acknowledge_rows: () => null });
 }
 
 beforeEach(() => {
@@ -179,7 +180,7 @@ describe("execute", () => {
 });
 
 describe("loadMore", () => {
-  const query = rerunnableQuery("tab-1", "SELECT * FROM `noila_fixture`.`texts`");
+  const query = tableRows("tab-1", "noila_fixture", "texts");
   const held: StatementResult = {
     columns,
     rows: [
@@ -188,6 +189,25 @@ describe("loadMore", () => {
     ],
     status: status(2, true),
   };
+
+  it("browses a table with browse_table, so that Rust builds its SQL", async () => {
+    streams([
+      { kind: "started", executionId: "execution-1" },
+      { kind: "resultStarted", columns },
+      { kind: "rows", rows: [[1, "one"]] },
+      { kind: "statementEnded", status: status(1, false) },
+      { kind: "finished", statements: 1, elapsedMs: 3 },
+    ]);
+    const run = await query.run({ rowLimit: 1_000 });
+    expect(commandsCalled(invoke)).toEqual(["browse_table", "acknowledge_rows"]);
+    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
+      sessionId: "tab-1",
+      database: "noila_fixture",
+      name: "texts",
+      options: { rowLimit: 1_000 },
+    });
+    expect(run.statements).toEqual([{ columns, rows: [[1, "one"]], status: status(1, false) }]);
+  });
 
   it("runs the query again for the rows after those it holds, and adds them", async () => {
     streams([
@@ -198,9 +218,10 @@ describe("loadMore", () => {
       { kind: "finished", statements: 1, elapsedMs: 4 },
     ]);
     const more = await loadMore(query, held, 2);
-    expect(argsOf(invoke, "execute")[0]).toMatchObject({
+    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
       sessionId: "tab-1",
-      sql: "SELECT * FROM `noila_fixture`.`texts`",
+      database: "noila_fixture",
+      name: "texts",
       options: { rowLimit: 2, skipRows: 2 },
     });
     expect(more).toEqual({
@@ -223,7 +244,7 @@ describe("loadMore", () => {
       { kind: "finished", statements: 1, elapsedMs: 4 },
     ]);
     const more = await loadMore(query, held);
-    expect(argsOf(invoke, "execute")[0]).toMatchObject({
+    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
       options: { rowLimit: 1_000, skipRows: 2 },
     });
     expect(more.rows).toHaveLength(2);

@@ -1,0 +1,309 @@
+// The data grid (MASTER.md §4.1, §7.5, T3.2, ADR-0005, ADR-0030). This is the only module that imports the grid
+// library (an ESLint rule enforces it), so that the library can be replaced: the rest of the app uses this
+// component's props. The grid is virtualized and draws on a canvas; for screen readers the library keeps a table of
+// the visible cells. Each cell shows its value as `cell-model.ts` says: NULL in its own style, numbers on the right
+// (on the left when they do not fit, so that no sign is cut off), binary values in a monospaced font. Columns can be resized and moved; the grid is read-only, and copying comes with
+// T3.6 (KI-49).
+
+import "@glideapps/glide-data-grid/dist/index.css";
+import {
+  type CustomCell,
+  type CustomRenderer,
+  DataEditor,
+  type DrawHeaderCallback,
+  drawTextCell,
+  type GridCell,
+  GridCellKind,
+  type GridColumn,
+  type Item,
+} from "@glideapps/glide-data-grid";
+import { useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Cell } from "../ipc/bindings";
+import { baseType, cellView, columnLayout, typeLabel } from "./cell-model";
+import { monoFontFamily, useGridTheme } from "./grid-theme";
+
+/** A column of the grid: its name and its type as the server names it, such as `BIGINT UNSIGNED`. */
+export interface DataGridColumn {
+  name: string;
+  typeName: string;
+}
+
+export interface DataGridProps {
+  columns: readonly DataGridColumn[];
+  rowCount: number;
+  /** The cells of row `index`, one per column, or `undefined` while it is not loaded: its cells show as loading. */
+  getRow: (index: number) => readonly Cell[] | undefined;
+  /** The session's time zone, which labels TIMESTAMP columns (§7.5), or `null` if it is not known. */
+  sessionTimeZone: string | null;
+  /** The grid's accessible name. */
+  label: string;
+}
+
+/** What a NULL cell draws: the SQL keyword, in the muted italic style that no value has. */
+export const NULL_TEXT = "NULL";
+
+const NULL_KIND = "noila-null";
+
+interface NullCellData {
+  readonly kind: typeof NULL_KIND;
+}
+
+type NullCell = CustomCell<NullCellData>;
+
+const NULL_DATA: NullCellData = { kind: NULL_KIND };
+
+/** Draws SQL NULL: "NULL" in italic and in the muted text color, so that it differs from the text "NULL". */
+export const nullCellRenderer: CustomRenderer<NullCell> = {
+  kind: GridCellKind.Custom,
+  isMatch: (cell: CustomCell): cell is NullCell =>
+    (cell.data as Partial<NullCellData>).kind === NULL_KIND,
+  draw: (args) => {
+    const { ctx, theme } = args;
+    ctx.save();
+    ctx.font = `italic ${theme.baseFontStyle} ${theme.fontFamily}`;
+    drawTextCell({ ...args, theme: { ...theme, textDark: theme.textLight } }, NULL_TEXT);
+    ctx.restore();
+  },
+};
+
+const NUMBER_KIND = "noila-number";
+
+interface NumberCellData {
+  readonly kind: typeof NUMBER_KIND;
+  readonly text: string;
+}
+
+type NumberCell = CustomCell<NumberCellData>;
+
+/**
+ * Draws a number on the right, or on the left when it is wider than its cell: the canvas cuts text at the cell's
+ * edge, and a number cut on its left would lose its sign and its first digits.
+ */
+export const numberCellRenderer: CustomRenderer<NumberCell> = {
+  kind: GridCellKind.Custom,
+  isMatch: (cell: CustomCell): cell is NumberCell =>
+    (cell.data as Partial<NumberCellData>).kind === NUMBER_KIND,
+  draw: (args, cell) => {
+    const { ctx, rect, theme } = args;
+    const { text } = cell.data;
+    const fits = ctx.measureText(text).width <= rect.width - 2 * theme.cellHorizontalPadding;
+    drawTextCell(args, text, fits ? "right" : "left");
+  },
+};
+
+const RENDERERS = [nullCellRenderer, numberCellRenderer];
+
+/** The grid is read-only and copies nothing yet: copying with Noila's own formats comes with T3.6 (ADR-0005). */
+const KEYBINDINGS = { copy: false, cut: false, paste: false, delete: false } as const;
+
+const HEADER_HEIGHT = 44;
+const ROW_HEIGHT = 30;
+const MIN_WIDTH = 60;
+const MAX_WIDTH = 600;
+
+/** The first width for the values of a date or time type: enough for six fraction digits. */
+const TEMPORAL_WIDTHS: Readonly<Record<string, number>> = {
+  DATE: 110,
+  TIME: 140,
+  DATETIME: 210,
+  TIMESTAMP: 210,
+};
+
+/** The rows whose values {@link initialWidth} measures. */
+export const MEASURED_ROWS = 100;
+
+/** About the width of one character of the grid's 13 px font, and the cell's padding on both sides. */
+const CHARACTER_WIDTH = 7.5;
+const PADDING = 24;
+
+/**
+ * A column's first width: enough for its name and type, and for the longest of `values`, the drawn text of its
+ * first rows. Without values, enough for the values of its kind. At most 320 px; the user can widen it.
+ */
+export function initialWidth(
+  column: DataGridColumn,
+  label: string,
+  values: readonly string[] = [],
+): number {
+  const layout = columnLayout(column.typeName);
+  const forKind =
+    layout === "number"
+      ? 90
+      : layout === "temporal"
+        ? (TEMPORAL_WIDTHS[baseType(column.typeName)] ?? 210)
+        : 180;
+  const longest = Math.max(0, ...values.map((value) => value.length));
+  const forValues = values.length === 0 ? forKind : Math.ceil(CHARACTER_WIDTH * longest) + PADDING;
+  const forHeader =
+    Math.ceil(CHARACTER_WIDTH * Math.max(column.name.length, label.length)) + PADDING;
+  return Math.min(320, Math.max(MIN_WIDTH, forValues, forHeader));
+}
+
+/** The drawn text of column `index` in the first loaded rows, for {@link initialWidth}. */
+function firstValues(
+  column: DataGridColumn,
+  index: number,
+  rowCount: number,
+  getRow: DataGridProps["getRow"],
+): string[] {
+  const values: string[] = [];
+  for (let row = 0; row < Math.min(rowCount, MEASURED_ROWS); row += 1) {
+    const cell = getRow(row)?.[index];
+    if (cell !== undefined) {
+      const view = cellView(cell, column);
+      values.push(view.kind === "null" ? NULL_TEXT : view.text);
+    }
+  }
+  return values;
+}
+
+/** `order` with the item at `from` moved to `to`. */
+export function moved(order: readonly number[], from: number, to: number): number[] {
+  const next = [...order];
+  const [item] = next.splice(from, 1);
+  if (item !== undefined) {
+    next.splice(to, 0, item);
+  }
+  return next;
+}
+
+function Grid({ columns, rowCount, getRow, sessionTimeZone, label }: DataGridProps) {
+  const { t } = useTranslation();
+  const theme = useGridTheme();
+  const labels = useMemo(
+    () => columns.map((column) => typeLabel(column.typeName, sessionTimeZone)),
+    [columns, sessionTimeZone],
+  );
+  const [widths, setWidths] = useState(() =>
+    columns.map((column, index) =>
+      initialWidth(
+        column,
+        labels[index] ?? column.typeName,
+        firstValues(column, index, rowCount, getRow),
+      ),
+    ),
+  );
+  const [order, setOrder] = useState(() => columns.map((_, index) => index));
+  const [mono] = useState(() => monoFontFamily());
+  const nullDescription = t("grid.nullDescription");
+
+  const gridColumns = useMemo<GridColumn[]>(
+    () =>
+      order.map((index) => {
+        const column = columns[index];
+        const binary = column !== undefined && columnLayout(column.typeName) === "binary";
+        return {
+          id: String(index),
+          title: column?.name ?? "",
+          width: widths[index] ?? MIN_WIDTH,
+          ...(binary ? { themeOverride: { fontFamily: mono } } : {}),
+        };
+      }),
+    [columns, order, widths, mono],
+  );
+
+  const getCellContent = useCallback(
+    ([col, row]: Item): GridCell => {
+      const index = order[col];
+      const column = index === undefined ? undefined : columns[index];
+      const cell = index === undefined ? undefined : getRow(row)?.[index];
+      if (column === undefined || cell === undefined) {
+        return { kind: GridCellKind.Loading, allowOverlay: false };
+      }
+      const view = cellView(cell, column);
+      if (view.kind === "null") {
+        // The library reads a custom cell's copyData to screen readers; nothing copies it (KEYBINDINGS).
+        return {
+          kind: GridCellKind.Custom,
+          data: NULL_DATA,
+          copyData: nullDescription,
+          allowOverlay: false,
+          readonly: true,
+        };
+      }
+      if (view.align === "right") {
+        return {
+          kind: GridCellKind.Custom,
+          data: { kind: NUMBER_KIND, text: view.text },
+          copyData: view.accessibleText,
+          allowOverlay: false,
+          readonly: true,
+        };
+      }
+      return {
+        kind: GridCellKind.Text,
+        data: view.accessibleText,
+        displayData: view.text,
+        contentAlign: view.align,
+        allowOverlay: false,
+        readonly: true,
+      };
+    },
+    [columns, order, getRow, nullDescription],
+  );
+
+  // The header shows the column's name and, below it, its type, in the app's font.
+  const drawHeader = useCallback<DrawHeaderCallback>(
+    ({ ctx, rect, column, isSelected, isHovered }) => {
+      const index = Number(column.id);
+      ctx.save();
+      if (isSelected || isHovered) {
+        ctx.fillStyle = isSelected ? theme.accentColor : theme.bgHeaderHovered;
+        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      }
+      const x = rect.x + 8;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.fillStyle = isSelected ? theme.textHeaderSelected : theme.textHeader;
+      ctx.font = `${theme.headerFontStyle} ${theme.fontFamily}`;
+      ctx.fillText(column.title, x, rect.y + rect.height * 0.36);
+      ctx.fillStyle = isSelected ? theme.textHeaderSelected : theme.textMedium;
+      ctx.font = `11px ${theme.fontFamily}`;
+      ctx.fillText(labels[index] ?? "", x, rect.y + rect.height * 0.72);
+      ctx.restore();
+    },
+    [labels, theme],
+  );
+
+  return (
+    <section aria-label={label} className="h-full w-full">
+      <DataEditor
+        columns={gridColumns}
+        rows={rowCount}
+        getCellContent={getCellContent}
+        customRenderers={RENDERERS}
+        drawHeader={drawHeader}
+        theme={theme}
+        headerHeight={HEADER_HEIGHT}
+        rowHeight={ROW_HEIGHT}
+        rowMarkers="number"
+        keybindings={KEYBINDINGS}
+        minColumnWidth={MIN_WIDTH}
+        maxColumnWidth={MAX_WIDTH}
+        width="100%"
+        height="100%"
+        onColumnResize={(_column, size, displayIndex) => {
+          const index = order[displayIndex];
+          if (index !== undefined) {
+            setWidths((current) => current.map((width, at) => (at === index ? size : width)));
+          }
+        }}
+        onColumnMoved={(from, to) => {
+          setOrder((current) => moved(current, from, to));
+        }}
+      />
+    </section>
+  );
+}
+
+/**
+ * The grid for one result. Its column widths and order are its own, and start again when the columns change, as
+ * when another result is shown.
+ */
+export function DataGrid(props: DataGridProps) {
+  const key = props.columns
+    .map((column) => `${column.name}\u0000${column.typeName}`)
+    .join("\u0001");
+  return <Grid key={key} {...props} />;
+}

@@ -32,6 +32,9 @@ pub struct ServerSummary {
     pub server: String,
     /// The version as the server reports it, such as "8.4.3".
     pub version: String,
+    /// The session's time zone as the server reports it, such as "SYSTEM" or "+00:00". TIMESTAMP values are shown
+    /// in it (MASTER.md §7.5).
+    pub session_time_zone: String,
 }
 
 /// What opening a connection ended with, when it did not fail.
@@ -313,6 +316,7 @@ async fn connect(
             server: ServerSummary {
                 server: info.flavor.to_string(),
                 version: info.version_text,
+                session_time_zone: info.session_time_zone,
             },
         })),
         Err(error) => {

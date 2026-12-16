@@ -2,15 +2,20 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => false }));
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke,
+  isTauri: () => false,
+  Channel: (await import("../test/channel")).FakeChannel,
+}));
 
 import { App } from "../App";
 import { LOCAL, ORDERS, STAGING } from "../connections/test-data";
+import { resultEvents, streams } from "../test/channel";
 import { argsOf, commandError, commandsCalled, type Handler, respond } from "../test/ipc";
 import { useTabsStore } from "../workspace/tabs-store";
 import { useTreeStore } from "./tree-store";
 
-const SERVER = { server: "MySQL", version: "8.4.3" };
+const SERVER = { server: "MySQL", version: "8.4.3", sessionTimeZone: "SYSTEM" };
 const DATABASES = [
   { name: "information_schema", system: true },
   { name: "noila_fixture", system: false },
@@ -51,6 +56,12 @@ function handlers(overrides: Record<string, Handler> = {}): Record<string, Handl
       foreignKeys: [],
     }),
     get_ddl: ({ name }) => `CREATE TABLE \`${name as string}\` (\n  \`id\` int\n)`,
+    open_tab_session: () => ({ kind: "opened", sessionId: "tab-session-1", server: SERVER }),
+    close_tab_session: () => null,
+    browse_table: streams(
+      resultEvents([{ name: "id", typeName: "INT UNSIGNED" }], [[1], [2]], false),
+    ),
+    acknowledge_rows: () => null,
     ...overrides,
   };
 }
@@ -329,7 +340,7 @@ describe("the object tree", () => {
     expect(row("noila_fixture")).toBeTruthy();
   });
 
-  it("opens a table's structure, shows its DDL and copies its name from the menu", async () => {
+  it("opens a table's rows and its structure, shows its DDL and copies its name from the menu", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await renderApp();
@@ -337,13 +348,31 @@ describe("the object tree", () => {
 
     await openMenu(row("customers"));
     await choose("Open");
+    const data = await screen.findByRole("tabpanel");
+    expect(within(data).getByRole("heading", { name: "customers" })).toBeTruthy();
+    expect(await within(data).findByRole("region", { name: "The rows of customers" })).toBeTruthy();
+    expect(
+      within(data)
+        .getAllByRole("gridcell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["1", "2"]);
+    expect(argsOf(invoke, "open_tab_session")).toEqual([{ connectionId: LOCAL.id }]);
+    expect(argsOf(invoke, "browse_table")[0]).toMatchObject({
+      sessionId: "tab-session-1",
+      database: "shop",
+      name: "customers",
+      options: { rowLimit: 1_000 },
+    });
+    expect(screen.getByRole("tab", { name: "customers", selected: true })).toBeTruthy();
+
+    await openMenu(row("customers"));
+    await choose("Show structure");
     const structure = await screen.findByRole("tabpanel");
-    expect(within(structure).getByRole("heading", { name: "customers" })).toBeTruthy();
     expect(await within(structure).findByText("int unsigned")).toBeTruthy();
     expect(argsOf(invoke, "describe_table")).toEqual([
       { connectionId: LOCAL.id, database: "shop", name: "customers" },
     ]);
-    expect(screen.getByRole("tab", { name: "customers", selected: true })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "customers structure", selected: true })).toBeTruthy();
 
     await openMenu(row("customers"));
     await choose("Show DDL");
@@ -359,7 +388,7 @@ describe("the object tree", () => {
     expect(writeText).toHaveBeenLastCalledWith("customers");
   });
 
-  it("opens a table's structure with Enter or a double click, and a procedure's DDL", async () => {
+  it("opens a table's rows with Enter or a double click, and a procedure's DDL", async () => {
     await renderApp();
     await expandShopTables();
 
@@ -375,9 +404,10 @@ describe("the object tree", () => {
     expect(useTabsStore.getState().tabs).toHaveLength(2);
     expect(screen.getByRole("tab", { name: "orders", selected: true })).toBeTruthy();
 
-    // A procedure has no structure to open.
+    // A procedure has no rows or structure to open.
     await openMenu(row("customer_count"));
     expect(screen.queryByRole("menuitem", { name: "Open" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Show structure" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Show DDL" })).toBeTruthy();
   });
 

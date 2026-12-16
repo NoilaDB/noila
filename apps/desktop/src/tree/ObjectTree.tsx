@@ -16,6 +16,7 @@ import {
   ServerIcon,
   SquareFunctionIcon,
   TableIcon,
+  TablePropertiesIcon,
   Trash2Icon,
   TriangleAlertIcon,
   UnplugIcon,
@@ -59,6 +60,7 @@ import {
   reconnectConnection,
   retryRow,
   showDdl,
+  showStructure,
   toggleRow,
 } from "./tree-actions";
 import { isExpandable, positions, type Row, visibleRows } from "./tree-model";
@@ -385,6 +387,16 @@ function RowMenu({ row }: { row: Row }): ReactNode {
             >
               <TableIcon aria-hidden="true" />
               {t("tree.menu.open")}
+            </ContextMenuItem>
+          ) : null}
+          {hasStructure(row.objectKind) ? (
+            <ContextMenuItem
+              onSelect={() => {
+                showStructure(row);
+              }}
+            >
+              <TablePropertiesIcon aria-hidden="true" />
+              {t("tree.menu.showStructure")}
             </ContextMenuItem>
           ) : null}
           <ContextMenuItem

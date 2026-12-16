@@ -163,6 +163,7 @@ fn server() -> ServerSummary {
     ServerSummary {
         server: "MySQL".to_owned(),
         version: "8.4.3".to_owned(),
+        session_time_zone: "SYSTEM".to_owned(),
     }
 }
 

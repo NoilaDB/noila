@@ -386,14 +386,18 @@ function targetOf(row: RowOf<"object">): TabTarget {
   };
 }
 
-/** Whether "Open" shows an object's structure: tables and views have columns. */
+/** Whether an object has rows and a structure to show: tables and views have columns. */
 export function hasStructure(kind: ObjectKindName): boolean {
   return kind === "table" || kind === "view";
 }
 
-/** Opens an object: the structure of a table or view, the DDL of anything else. */
+/** Opens an object: the rows of a table or view (T3.2), the DDL of anything else. */
 export function openObject(row: RowOf<"object">): void {
-  openTab(hasStructure(row.objectKind) ? "structure" : "ddl", targetOf(row));
+  openTab(hasStructure(row.objectKind) ? "data" : "ddl", targetOf(row));
+}
+
+export function showStructure(row: RowOf<"object">): void {
+  openTab("structure", targetOf(row));
 }
 
 export function showDdl(row: RowOf<"object">): void {
