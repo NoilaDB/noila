@@ -37,6 +37,8 @@
     "allow-list-databases",
     "allow-list-objects",
     "allow-describe-table",
-    "allow-get-ddl"
+    "allow-get-ddl",
+    "allow-execute",
+    "allow-acknowledge-rows"
   ]
 }

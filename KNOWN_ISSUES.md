@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -232,3 +232,33 @@ Last reviewed: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 
 - Since: 2026-12-16 (T3.1a)
 - Detail: MariaDB stores JSON as LONGTEXT and names the type only in its extended result metadata, which `mysql_async` does not request. A JSON column's values therefore arrive as text with the type `TEXT`, and MariaDB keeps the text as it was written, while MySQL returns `JSON` values in its normalized form (ADR-0028). `describe_table` also reports `longtext` on MariaDB (ADR-0024).
 - Closed by: reading MariaDB's extended metadata, or telling JSON columns from the table's description where the grid shows a table (T3.2 or T3.6), with a test on MariaDB.
+
+### KI-44: The full value of a binary cell cannot be fetched yet
+- Area: SQL execution (app)
+- Since: 2026-12-16 (T3.1b)
+- Detail: Binary values and geometry travel to the webview as their length and a preview of their first 64 bytes, as §7.3 asks (ADR-0029). §7.3 also says that the full value is fetched on demand; nothing does that yet, because its first user is the cell viewer, which shows hex and images. No UI shows results yet.
+- Closed by: fetching a cell's full value on demand for the cell viewer (T3.6), with a test with the fixture's BLOBs.
+
+### KI-45: Fractions of seconds have the value's digits, not the column's
+- Area: SQL execution (app)
+- Since: 2026-12-16 (T3.1b)
+- Detail: A TIME, DATETIME or TIMESTAMP with a fraction travels with six digits, and one without a fraction with none: a TIME(3) of 12:00:00.500 arrives as `12:00:00.500000`, and one of 12:00:00.000 as `12:00:00` (ADR-0029). The value is exact, but it is not written as the server writes it, because the driver does not pass on the column's fractional digits. No UI shows results yet.
+- Closed by: passing each column's fractional digits with the result and writing the value with them (T3.2, the cell renderers), with a test of TIME(3) and DATETIME(6).
+
+### KI-46: SQL has no time limit and cannot be stopped yet
+- Area: SQL execution (app)
+- Since: 2026-12-16 (T3.1b)
+- Detail: SQL runs on its tab session without the session manager's 60-second command timeout, because a statement may rightly take longer (ADR-0029). Until statements can be cancelled, a long statement keeps its session busy: the session's next command and closing the session wait for it, and quitting the app waits its 3 seconds and then exits. A session whose server stopped answering without closing the connection waits too. No UI runs SQL yet.
+- Closed by: cancelling with `KILL QUERY` and statement timeouts (T4.4, §7.4), with the test that cancels `SELECT SLEEP(60)` on every server version, and closing a tab session that cancels its statement first.
+
+### KI-47: Chunks are counted in rows, not in bytes
+- Area: SQL execution (MySQL driver and app)
+- Since: 2026-12-16 (T3.1b)
+- Detail: A chunk holds 1,000 rows, whatever their size, and text travels whole: §7.3 shortens only binary values. A result whose rows hold large texts, such as LONGTEXT values of a megabyte each, makes chunks of a gigabyte in the driver, in the app and in the webview. The memory tests use rows of about 65 bytes of JSON (ADR-0028, ADR-0029).
+- Closed by: ending a chunk at a size in bytes too, or shortening long text as binary is shortened (T3.6 or T3.7), with a test of a large-text result.
+
+### KI-48: "Load more" runs the query again
+- Area: SQL execution (app)
+- Since: 2026-12-16 (T3.1b)
+- Detail: "Load more" runs the same SELECT again and receives only the rows after those that the webview holds, as the maintainer chose on 2026-12-16 (ADR-0029). The server reads the held rows again, and the new rows do not continue the held ones exactly if the data changed in between or the query has no ORDER BY. Only SELECT statements that the app writes may load more; the app writes none yet.
+- Closed by: paging a table's rows by its key (T3.3); for SQL that the user writes, Phase 4 decides. Each with a test.

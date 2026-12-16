@@ -4,9 +4,9 @@
 - Phase: 2 — v0.2 Connections and object tree, closing: Checkpoint D is in progress (Phase 1 closed with Checkpoint C on 2026-12-12). Phase 3 — v0.3 Data grid started early, by the maintainer's decision of 2026-12-16.
 - Checkpoint D: v0.2.0 is merged (#33), tagged and built, and the agent checked the draft (release run 49521280866). The records of parts 1 and 2 are on the local branch `docs/checkpoint-d-results`, not pushed. The maintainer runs parts 3 to 12 of `docs/manual-tests/v0.2.md` later.
 - Exception to the phase gate (MASTER.md §13), by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"), after the agent said that §12 and §13 have the agent wait at the checkpoint: T3.1 starts now, and its pull requests are not merged until Checkpoint D passes, so that `main` stays at v0.2.0 for a possible v0.2.1.
-- Current task: **T3.1a** — Streaming execution in the MySQL driver, on branch `feat/T3.1a-driver-streaming` from `main` at `63386db`. T3.1 is split, because it is larger than a day (§13): T3.1a is the driver, T3.1b the app's `execute` command with the `Channel`, backpressure, "load more" and the §7.3 transport rules (ADR-0028). The maintainer was told of the split on 2026-12-16.
-- Status: in progress; the pull request follows and waits for Checkpoint D.
-- Next action: open the T3.1a pull request and let its CI run; do not merge it before Checkpoint D passes. Then T3.1b on a branch of its own, from the T3.1a branch, with the same rule.
+- Current task: **T3.1b** — Streaming results to the webview, on branch `feat/T3.1b-app-streaming` from the T3.1a branch at `93b3f7e`. T3.1 is split, because it is larger than a day (§13): T3.1a is the driver (draft pull request #34), T3.1b the app's `execute` command with the `Channel`, backpressure, "load more" and the §7.3 transport rules (ADR-0028, ADR-0029). The maintainer was told of the split on 2026-12-16.
+- Status: done on its branch; its draft pull request waits for Checkpoint D, after #34.
+- Next action: wait for Checkpoint D. When it passes, merge #34 first, then the T3.1b pull request, rebased on `main`; then T3.2, the data grid.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -60,6 +60,35 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.1b — Streaming results to the webview — 2026-12-16
+- Branch `feat/T3.1b-app-streaming`, from `feat/T3.1a-driver-streaming` at `93b3f7e`, under the same exception as T3.1a: its pull request is not merged until Checkpoint D passes, and after #34.
+- Scope: MASTER.md §13 T3.1, §7.3 and §7.6, the app's part. AC of T3.1 covered here: integration tests for every fixture type through the app, and memory that stays bounded while 1,000,000 rows stream, measured end to end.
+- The maintainer's decision: on 2026-12-16 the agent asked how "load more" should work, and the maintainer chose "Qayta ishga tushirish (Recommended)": the SELECT runs again and the rows after those held are added, only for SQL that the app writes (KI-48).
+- The agent's choices are in ADR-0029:
+  - every outcome is an event of the channel, and the command fails only when the channel cannot be reached;
+  - credits: at most 2 chunks unacknowledged, an acknowledgement for each chunk, and the end of the execution after 30 seconds without one;
+  - no command timeout for SQL until T4.4 (KI-46); a failed statement's message is logged only at debug level (§7.10);
+  - cells as plain JSON values; binary and geometry as their length and a 64-byte preview; the full value with the cell viewer (KI-44); fractions with the value's digits (KI-45); chunks counted in rows (KI-47);
+  - `CommandError` gains `position`.
+- Found on the way:
+  - Tauri's `Channel` has no backpressure: a page that falls behind leaves the chunks in Tauri's queue in the app's process. The test's first page acknowledged chunks while it held one back, so the credit was not seen; the page now holds every acknowledgement and is also busy for 4 seconds, and without the credit the app grew by 28.0 MiB;
+  - specta exports `f32` and `f64` as `number | null`, so cells use the `u32` stand-in of ADR-0007 point 6; the first `pnpm check` failed ESLint on the bindings, whose union had `number` three times and whose `acknowledgeRows` returned `void`, so the numbers became one variant and `acknowledge_rows` returns a `Result` like every other command;
+  - a server error quotes the SQL near the error, which may hold a password that the log's SQL rules do not see there.
+- What was built:
+  - `apps/desktop/src-tauri/src/execute.rs` (new), `execute/cells.rs` (new) and `execute/tests.rs` (new, 21 tests): the commands `execute` and `acknowledge_rows`, the credits, the skip of "load more" and the transport rules;
+  - `sessions/manager.rs`: `run_sql`, without the command timeout; `error.rs`: `ErrorPosition`; `connections.rs`: the position of a server error; `main.rs`, `ipc.rs`, `build.rs`, `capabilities/main.json` and `src/ipc/bindings.ts`: the two commands;
+  - `apps/desktop/src/results/execute.ts` (new) and `execute.test.ts` (new, 10 tests): `execute`, `rerunnableQuery` and `loadMore`;
+  - `apps/desktop/src-tauri/tests/int_execute.rs` (new): the end-to-end test;
+  - docs: ADR-0029, `docs/perf.md`, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-44 to KI-48), `CLAUDE.md`.
+- Evidence:
+  - **end to end** (`int_execute`, 1 passed), the app built for WebDriver on MySQL 8.4.13: every column of `all_types` as the transport rule makes the driver's values, and eleven written out; "load more" gave ids 1,001 to 2,000 after 1 to 1,000, each truncated; a failing batch ended with 1146 after its first statement; 1,000,000 rows, 62.1 MiB of JSON, in order, in 12.4 s with 6 s of pauses; the app's process grew by 0.8 MiB, and 1 chunk came while the acknowledgements were held (`docs/perf.md`);
+  - **mutations**, each restored and compared: without the credit, two unit tests failed, and `int_execute` saw 200 chunks while the acknowledgements were held and 28.0 MiB of growth; without the 2^53 check, and without the skip, one unit test failed each; with the message logged at info level, the logging test failed;
+  - **unit tests**: 21 in `execute/tests.rs`, and the position in `error.rs`'s serialization test; Vitest: 10 in `results/execute.test.ts`.
+- `pnpm check`: all ten steps pass; exit code 0 (the first run failed ESLint on the bindings, see above). cargo test: `noila` 124 passed and 1 ignored; `noila-core` 11; `noila-driver-mysql` 49 passed and 16 ignored; `noila-secrets` 29 passed and 5 ignored; `noila-ssh` 20 passed and 9 ignored; `noila-storage` 43; `noila-test-support` 14 passed and 7 ignored; Vitest: 29 files, 314 tests.
+- `pnpm check:int`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 159.0.4402.55"), PASS integration tests, PASS leftover containers. `int_execute` 1 passed in 32.05 s, `int_smoke` 1 in 11.19 s, `int_connect` 4 in 20.43 s, `int_manual_servers` 1 in 15.24 s, `int_metadata` 4 in 9.65 s, `int_ssh_tunnel` 2 in 10.62 s, `int_stream` 4 in 10.29 s, `int_stream_memory` 1 in 40.31 s, `int_os_store` 5 in 4.28 s, `int_tunnel` 9 in 20.47 s, `int_harness` 5 in 12.93 s, `int_ssh_server` 2 in 3.16 s. Then `int_execute` once more with `--nocapture` on the same build, for the numbers in `docs/perf.md`: 1 passed in 26.99 s.
+- CHANGELOG: no user-visible change (`Changelog: skip`); no UI runs SQL yet.
+- Not verified: Linux and macOS (the pull request's CI runs `pnpm check:int` on Linux), release builds and throughput (T3.7), the webview's own memory (T3.7), results through an SSH tunnel, MariaDB through the app (its values are covered by the driver's tests).
+
 ### T3.1a — Streaming execution in the MySQL driver — 2026-12-16
 - Branch `feat/T3.1a-driver-streaming`, started at the maintainer's "Ha, T3.1ni boshla" on 2026-12-16, from `main` at `63386db`, before Checkpoint D passed (the exception under "Now"). Its pull request is not merged until Checkpoint D passes.
 - Scope: MASTER.md §13 T3.1, §7.3 and §7.5, the driver's part. T3.1 is split into T3.1a and T3.1b because it is larger than a day; the maintainer was told on 2026-12-16 (ADR-0028). AC of T3.1 covered here: integration tests for every fixture type, and memory that stays bounded while 1,000,000 rows stream, measured in the driver. Left for T3.1b: the `Channel`, backpressure from the webview, "load more" and the transport rules, and the end-to-end measurement.

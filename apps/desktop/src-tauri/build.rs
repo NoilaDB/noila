@@ -36,6 +36,8 @@ fn main() {
             "list_objects",
             "describe_table",
             "get_ddl",
+            "execute",
+            "acknowledge_rows",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {error:#}");

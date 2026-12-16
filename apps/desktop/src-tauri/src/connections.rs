@@ -1104,12 +1104,18 @@ impl Service<'_> {
     }
 }
 
-/// The command error for a driver error: its stable code, its message, and the server's error code if the server
-/// sent one (MASTER.md §7.6).
+/// The command error for a driver error: its stable code, its message, and the server's error code and the error's
+/// position if the server sent them (MASTER.md §7.6).
 pub fn db_error(error: &DbError) -> CommandError {
     let command_error = CommandError::new(error.code(), error.to_string());
     match error.server_error() {
-        Some(server) => command_error.with_server_code(server.code.clone()),
+        Some(server) => {
+            let command_error = command_error.with_server_code(server.code.clone());
+            match server.position {
+                Some(position) => command_error.with_position(position.into()),
+                None => command_error,
+            }
+        }
         None => command_error,
     }
 }
