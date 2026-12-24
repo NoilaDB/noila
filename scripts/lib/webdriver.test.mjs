@@ -191,6 +191,7 @@ describe("the WebDriver helpers", () => {
       tauriDriver: "target/webdriver/bin/tauri-driver.exe",
       edgeDriver: "target/webdriver/msedgedriver.exe",
       builtApp: "target/debug/noila.exe",
+      builtRelease: "target/release/noila.exe",
       app: "target/webdriver/noila.exe",
     });
     expect(webdriverPaths("linux").edgeDriver).toBeNull();

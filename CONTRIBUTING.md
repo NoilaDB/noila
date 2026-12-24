@@ -46,6 +46,7 @@ Run `pnpm install` once in the repository root. Then these commands are availabl
 | `pnpm test` | Runs the Vitest tests |
 | `pnpm ipc:bindings` | Writes the TypeScript bindings of the Rust commands to `apps/desktop/src/ipc/bindings.ts`. Run it after changing a command or a type it uses, and commit the file; `pnpm check` fails while it is out of date. |
 | `pnpm check:int` | Integration tests against MySQL and MariaDB containers. Requires Docker with Linux containers; the first run pulls about 680 MB of official images. The tests start and remove their own containers, labeled `noila-test`. |
+| `pnpm perf` | Measures the release build against the performance budgets, on Windows only. Needs what `pnpm check:int` needs, and a computer that does nothing else for about 5 minutes; [docs/perf.md](docs/perf.md) has the numbers. |
 | `pnpm tauri dev` | Runs the app in development mode |
 | `pnpm tauri build --no-sign` | Builds the release binary and the installers for your platform. `--no-sign` skips the updater signatures, whose key only the release pipeline has. |
 | `pnpm tauri build --no-bundle` | Builds only the release binary |

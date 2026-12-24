@@ -3,8 +3,8 @@
 ## Now
 - Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
 - Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
-- Current task: T3.6 (copying and the cell viewer), on `feat/T3.6-copy-viewer`; its pull request is merged when CI passes, at the maintainer's "T3.6 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). T3.5 (#41) was merged as `2af5bdf` on 2026-12-24 with all required checks passed.
-- Next action: T3.7 (performance), once T3.6 is merged, at the maintainer's "T3.6 birlashtirilgach, T3.7 ni boshla" (2026-12-24).
+- Current task: T3.7 (performance), on `perf/T3.7-benchmark`; its pull request is merged when CI passes, at the maintainer's "T3.7 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). T3.6 (#42) was merged as `8aceea2` on 2026-12-24 with all required checks passed.
+- Next action: T3.8 (phase close, Checkpoint D), once T3.7 is merged. The maintainer on 2026-12-24: "T3.7 birlashtirilgach, T3.8 ni boshla"; "T3.8 tayyor bo'lgach, PR och va CI o'tsa birlashtir"; "T3.8 birlashtirilgach, Checkpoint qadamlarini ber"; "Checkpoint o'tgach, v0.3.0 ni e'lon qil". The checkpoint itself is the maintainer's, and the tag, which the draft to test needs before the checkpoint ends, is asked for separately.
 - Open for the maintainer before v0.3 is released: the visual checks of T3.2 (11 items), T3.3 (3 items), T3.4 (3 items), T3.5 (3 items) and T3.6 (4 items), in their entries under Done.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
@@ -59,6 +59,23 @@
 | F | pending | | |
 
 ## Done (newest first)
+
+### T3.7 — Performance — 2026-12-24
+- Branch `perf/T3.7-benchmark`, from `main` at `8aceea2`, at the maintainer's "T3.6 birlashtirilgach, T3.7 ni boshla" (2026-12-24).
+- Scope: MASTER.md §13 T3.7, with the budgets of §11.5. No change to the app itself.
+- The agent's choices are in ADR-0035: `pnpm perf` drives a release build through WebDriver, runs by hand and on Windows only, and fails on wrong behavior, not on slow numbers.
+- What was built:
+  - `apps/desktop/src-tauri/tests/perf_app.rs` (new): starts, memory of the app and its webview, scrolling, every page of 1,000,000 rows, and a table with large texts;
+  - `scripts/perf.mjs`, `scripts/lib/perf.mjs` with 3 tests (new); `scripts/lib/repo-io.mjs` (new), moved out of `scripts/check-int.mjs`; `buildSmokeApp` takes `release`;
+  - docs: ADR-0035, `docs/perf.md`, `KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`, `CONTRIBUTING.md`.
+- Acceptance criteria and evidence:
+  - **numbers recorded:** `docs/perf.md`, "The release build against the budgets", from the second of two runs of `pnpm perf`, both 4/4 PASS: first content after 0.52 s; 119 to 120 frames a second while scrolling; at most 287 MB through the 200 pages and 154 MB 20 s later; 92 MB idle by the private working set and 387 MB by the working set; an installer of 8.7 MB;
+  - **gaps entered:** KI-67 (no mid-range laptop, no start after a restart, and which memory the budget means) and KI-68 (pages far into a table load more slowly). KI-47 now has numbers: 66 MB of text in one chunk took the memory to 559 MB for a moment. KI-35, KI-50 and KI-58 updated.
+- The last pages took 103 ms and the first ones 37 ms. To find out why, the benchmark goes back to the first page at the end: 36 ms, so the reason is the place in the table and not the webview's memory.
+- `pnpm check`: 10/10 passed on Windows 11 (Vitest 42 files, 426 tests).
+- `pnpm check:int`: 4/4 passed, 16 test targets, 54 tests, no `noila-test` container left. It ran with the changed scripts, before the last addition to `perf_app.rs`, which it does not run.
+- CHANGELOG: no entry, because nothing changes for users (`Changelog: skip`).
+- Not verified: a laptop, a start after a restart of Windows, a mouse wheel or a touchpad, a screen reader, a slow link, Linux and macOS, and the benchmark's check for a covered window, which was not made to fail.
 ### T3.6 — Copy and cell viewer — 2026-12-24
 - Branch `feat/T3.6-copy-viewer`, from `main` at `2af5bdf`. The maintainer said "Ha, 8 ta branch'ni o'chir va T3.6 ni boshla" on 2026-12-24; the eight merged branches were deleted first, on GitHub and locally, each after its tip was compared with its pull request's.
 - Scope: MASTER.md §13 T3.6, with §7.3 and §7.5. AC: unit tests for each format with the fixture's awkward values (below).
