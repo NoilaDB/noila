@@ -3424,7 +3424,7 @@ dependencies = [
 
 [[package]]
 name = "noila"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "noila-core",
@@ -3458,7 +3458,7 @@ dependencies = [
 
 [[package]]
 name = "noila-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -3469,7 +3469,7 @@ dependencies = [
 
 [[package]]
 name = "noila-driver-mysql"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "memory-stats",
  "mysql_async",
@@ -3485,7 +3485,7 @@ dependencies = [
 
 [[package]]
 name = "noila-secrets"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "apple-native-keyring-store",
  "argon2",
@@ -3503,7 +3503,7 @@ dependencies = [
 
 [[package]]
 name = "noila-ssh"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "data-encoding",
  "hmac",
@@ -3519,7 +3519,7 @@ dependencies = [
 
 [[package]]
 name = "noila-storage"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3530,7 +3530,7 @@ dependencies = [
 
 [[package]]
 name = "noila-test-support"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.4.3",
  "noila-core",
