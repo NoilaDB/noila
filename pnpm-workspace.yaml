@@ -3,3 +3,9 @@ packages:
 
 # Refuse to install with a Node.js version outside the `engines` range in package.json.
 engineStrict: true
+
+# Glide Data Grid 6.0.4-alpha24 declares marked ^16.0.10 as a peer; the app has marked 18 for its own Markdown.
+# Glide uses marked only for Markdown cells and their overlay editor, which Noila never uses (ADR-0030).
+peerDependencyRules:
+  allowedVersions:
+    "@glideapps/glide-data-grid>marked": "18"

@@ -1,11 +1,12 @@
-// The workspace's tabs (MASTER.md §4.1, T2.8, ADR-0025). A tab shows one object of a connection: the structure of a
-// table or view, or the DDL of any object. Opening the same view of the same object again selects its tab. Tabs are
-// not kept across runs yet (KI-34). This module loads no IPC code, so that the test setup can reset it.
+// The workspace's tabs (MASTER.md §4.1, T2.8, ADR-0025). A tab shows one object of a connection: the rows of a table
+// or view (T3.2, ADR-0030), its structure, or the DDL of any object. Opening the same view of the same object again
+// selects its tab. Tabs are not kept across runs yet (KI-34). This module loads no IPC code, so that the test setup
+// can reset it.
 
 import { create } from "zustand";
 import type { ObjectKindName } from "../ipc/bindings";
 
-export type TabView = "structure" | "ddl";
+export type TabView = "data" | "structure" | "ddl";
 
 /** The object that a tab shows. */
 export interface TabTarget {

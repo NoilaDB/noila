@@ -38,6 +38,27 @@ export default defineConfig(
       globals: globals.browser,
     },
   },
+  // Only the grid's wrapper may import the grid library, so that it can be replaced (ADR-0005, ADR-0030).
+  {
+    files: ["apps/desktop/src/**/*.{ts,tsx}"],
+    ignores: [
+      "apps/desktop/src/results/DataGrid.tsx",
+      "apps/desktop/src/test/fake-data-editor.tsx",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@glideapps/glide-data-grid", "@glideapps/glide-data-grid/*"],
+              message: "Use the DataGrid component in src/results/DataGrid.tsx (ADR-0005).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   {
     files: ["**/*.mjs", "apps/desktop/vite.config.ts"],
     languageOptions: {

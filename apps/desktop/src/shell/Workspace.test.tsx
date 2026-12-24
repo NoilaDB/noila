@@ -251,7 +251,10 @@ describe("the workspace tabs", () => {
         },
         reconnect_connection: () => {
           lost = false;
-          return { kind: "opened", server: { server: "MySQL", version: "8.4.3" } };
+          return {
+            kind: "opened",
+            server: { server: "MySQL", version: "8.4.3", sessionTimeZone: "SYSTEM" },
+          };
         },
         list_databases: () => [],
       }),
@@ -291,32 +294,38 @@ describe("the workspace tabs", () => {
     render(<Workspace />);
 
     const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs()).toEqual(["customers", "active_customers", "customer_count DDL"]);
+    expect(tabs()).toEqual([
+      "customers structure",
+      "active_customers structure",
+      "customer_count DDL",
+    ]);
     const third = screen.getByRole("tab", { name: "customer_count DDL", selected: true });
     // Only the selected tab's panel is shown; the others keep what they loaded.
     expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
 
     fireEvent.keyDown(third, { key: "ArrowRight" });
-    expect(screen.getByRole("tab", { name: "customers", selected: true })).toBe(
+    expect(screen.getByRole("tab", { name: "customers structure", selected: true })).toBe(
       document.activeElement,
     );
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowLeft" });
     expect(screen.getByRole("tab", { name: "customer_count DDL", selected: true })).toBeTruthy();
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Home" });
-    expect(screen.getByRole("tab", { name: "customers", selected: true })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "customers structure", selected: true })).toBeTruthy();
 
     // Closing the selected tab selects the one after it.
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Delete" });
-    expect(tabs()).toEqual(["active_customers", "customer_count DDL"]);
-    expect(screen.getByRole("tab", { name: "active_customers", selected: true })).toBeTruthy();
+    expect(tabs()).toEqual(["active_customers structure", "customer_count DDL"]);
+    expect(
+      screen.getByRole("tab", { name: "active_customers structure", selected: true }),
+    ).toBeTruthy();
 
     fireEvent(
       screen.getByRole("tab", { name: "customer_count DDL" }),
       new MouseEvent("auxclick", { bubbles: true, button: 1 }),
     );
-    expect(tabs()).toEqual(["active_customers"]);
+    expect(tabs()).toEqual(["active_customers structure"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Close active_customers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close active_customers structure" }));
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByText("Nothing is open")).toBeTruthy();
   });

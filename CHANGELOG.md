@@ -8,6 +8,14 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 
 ## [Unreleased]
 
+### Added
+
+- A table's or view's rows in a tab: "Open", a double click or Enter on a table or view shows its first 1,000 rows in a data grid, and "Load more" adds 1,000 more. The grid draws only the rows on screen, its columns can be resized and moved by their headers, and each header shows the column's type. NULL is shown in italic, apart from an empty value and from the text "NULL"; numbers are aligned on the right, or start on the left when they are wider than their column, binary values are shown in hex, and long text is cut with "…". TIMESTAMP columns are labeled with the session's time zone, which the tab also shows. Each data tab has a connection of its own to the server, which closes with the tab. Copying from the grid comes in a later version.
+
+### Changed
+
+- "Open" on a table or view now shows its rows; its structure opens from "Show structure" in the right-click menu, in a tab named "<name> structure".
+
 ### Fixed
 
 - A connection through an SSH tunnel is closed cleanly, after "Test connection" and when Noila disconnects or quits: the database server no longer counts it as an aborted client or logs "Aborted connection" for it (KI-64).

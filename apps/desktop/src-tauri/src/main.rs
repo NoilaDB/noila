@@ -4,6 +4,7 @@
 mod connections;
 mod credentials;
 mod error;
+mod execute;
 mod files;
 mod ipc;
 mod launch;
@@ -48,6 +49,8 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // The session manager: each open connection's tunnel, metadata session and tab sessions (MASTER.md §7.2,
     // ADR-0025, ADR-0026).
     app.manage(sessions::Sessions::default());
+    // The running executions of SQL, whose chunks of rows the webview acknowledges (MASTER.md §7.3, ADR-0029).
+    app.manage(execute::Executions::default());
     Ok(())
 }
 

@@ -59,6 +59,7 @@ export const en = {
       disconnect: "Disconnect",
       refresh: "Refresh",
       open: "Open",
+      showStructure: "Show structure",
       showDdl: "Show DDL",
       copyName: "Copy name",
     },
@@ -84,6 +85,20 @@ export const en = {
     primary: "Primary key",
     unique: "Unique",
     index: "Index",
+  },
+  data: {
+    label: "The rows of {{name}}",
+    rows_one: "{{count, number}} row",
+    rows_other: "{{count, number}} rows",
+    rowsAndMore_one: "The first row; more follow",
+    rowsAndMore_other: "The first {{count, number}} rows; more follow",
+    timeZone: "Session time zone: {{zone}}",
+    loadMore: "Load more",
+    reconnectAndLoadMore: "Reconnect and load more",
+    loadingMore: "Loading…",
+  },
+  grid: {
+    nullDescription: "NULL, no value",
   },
   ddl: {
     label: "The CREATE statement of {{name}}",
@@ -310,6 +325,9 @@ export const en = {
     CONNECTION_NOT_OPEN: "The connection is not open.",
     CONNECTION_LOST: "The connection to the server was lost. Reconnect to go on.",
     SESSION_NOT_OPEN: "The session is not open.",
+    DB_RESULT_DELIVERY_FAILED: "The results could not be shown.",
+    NOTHING_MORE_TO_LOAD: "There are no more rows to load.",
+    RESULT_CHANGED: "The result changed since it was loaded. Refresh it.",
     UNKNOWN: "Something went wrong.",
   },
   workspace: {
@@ -320,6 +338,7 @@ export const en = {
     tabs: "Open tabs",
     closeTab: "Close {{name}}",
     ddlTitle: "{{name}} DDL",
+    structureTitle: "{{name}} structure",
   },
   ai: {
     title: "AI assistant",

@@ -1,10 +1,23 @@
-import { FileCodeIcon, LayoutPanelTopIcon, TableIcon, XIcon } from "lucide-react";
+import {
+  FileCodeIcon,
+  LayoutPanelTopIcon,
+  type LucideIcon,
+  TableIcon,
+  TablePropertiesIcon,
+  XIcon,
+} from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../lib/utils";
 import { TabContent } from "../workspace/ObjectTabs";
-import { closeTab, selectTab, type Tab, useTabsStore } from "../workspace/tabs-store";
+import { closeTab, selectTab, type Tab, type TabView, useTabsStore } from "../workspace/tabs-store";
 import { EmptyState } from "./EmptyState";
+
+const TAB_ICONS: Record<TabView, LucideIcon> = {
+  data: TableIcon,
+  structure: TablePropertiesIcon,
+  ddl: FileCodeIcon,
+};
 
 function tabElementId(index: number): string {
   return `noila-tab-${String(index)}`;
@@ -39,9 +52,13 @@ function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) 
     >
       {tabs.map((tab, index) => {
         const active = tab.id === activeId;
-        const Icon = tab.view === "structure" ? TableIcon : FileCodeIcon;
+        const Icon = TAB_ICONS[tab.view];
         const title =
-          tab.view === "ddl" ? t("workspace.ddlTitle", { name: tab.target.name }) : tab.target.name;
+          tab.view === "data"
+            ? tab.target.name
+            : t(tab.view === "ddl" ? "workspace.ddlTitle" : "workspace.structureTitle", {
+                name: tab.target.name,
+              });
         return (
           <div
             key={tab.id}
@@ -121,7 +138,7 @@ function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) 
 
 /**
  * Center: the tabbed workspace (MASTER.md §4.1). Since T2.8 a table's or a view's structure and an object's DDL open
- * here as tabs; query editors and tools follow in later tasks. Every open tab stays mounted, hidden while another is
+ * here as tabs, and since T3.2 its rows; query editors and tools follow in later tasks. Every open tab stays mounted, hidden while another is
  * selected, so that it keeps what it loaded.
  */
 export function Workspace() {

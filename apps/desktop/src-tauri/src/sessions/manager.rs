@@ -258,6 +258,33 @@ impl Sessions {
     where
         F: for<'s> FnOnce(&'s mut dyn DbSession) -> SessionFuture<'s, T>,
     {
+        self.run_within(target, Some(self.command_timeout), command)
+            .await
+    }
+
+    /// Runs `command`, which runs SQL that the user wrote or asked for, as [`run`](Self::run) does, with two
+    /// differences (ADR-0029):
+    /// - there is no command timeout, because such SQL may rightly take longer. Only an error that ends the session
+    ///   marks it lost. Until statements can be cancelled (T4.4), nothing else stops it, and the session's next
+    ///   command, and closing it, wait for it (KI-46);
+    /// - a failure's message, which may quote the SQL, is logged only at debug level (MASTER.md §7.10).
+    pub async fn run_sql<T, F>(&self, target: Target<'_>, command: F) -> Result<T, CommandError>
+    where
+        F: for<'s> FnOnce(&'s mut dyn DbSession) -> SessionFuture<'s, T>,
+    {
+        self.run_within(target, None, command).await
+    }
+
+    /// Runs `command` within `timeout`, or without a timeout, and then only for SQL (see [`run_sql`](Self::run_sql)).
+    async fn run_within<T, F>(
+        &self,
+        target: Target<'_>,
+        timeout: Option<Duration>,
+        command: F,
+    ) -> Result<T, CommandError>
+    where
+        F: for<'s> FnOnce(&'s mut dyn DbSession) -> SessionFuture<'s, T>,
+    {
         let slot = self.slot(target).await?;
         let mut state = slot.lock().await;
         let (session, tunnel) = match &mut *state {
@@ -265,24 +292,33 @@ impl Sessions {
             State::Lost(error) => return Err(error.clone()),
             State::Closed => return Err(not_open(target)),
         };
-        let reason =
-            match tokio::time::timeout(self.command_timeout, command(session.as_mut())).await {
-                Ok(Ok(value)) => return Ok(value),
-                Ok(Err(error)) if !error.ends_session() => {
+        let running = command(session.as_mut());
+        let finished = match timeout {
+            Some(limit) => tokio::time::timeout(limit, running).await,
+            None => Ok(running.await),
+        };
+        let reason = match finished {
+            Ok(Ok(value)) => return Ok(value),
+            Ok(Err(error)) if !error.ends_session() => {
+                if timeout.is_some() {
                     tracing::info!("a command on {target} failed: {error}");
-                    return Err(db_error(&error));
+                } else {
+                    tracing::info!("SQL on {target} failed with {}", error.code());
+                    tracing::debug!("SQL on {target} failed: {error}");
                 }
-                // A tunnel that ended is the reason, more than the driver's lost connection.
-                Ok(Err(error)) => match tunnel.as_deref().and_then(Tunnel::closed_reason) {
-                    Some(tunnel_error) => tunnel_error.to_string(),
-                    None => error.to_string(),
-                },
-                // The command may still wait for its reply, so the session is never used again (ADR-0004 point 5).
-                Err(_) => format!(
-                    "The server did not answer within {} seconds.",
-                    self.command_timeout.as_secs()
-                ),
-            };
+                return Err(db_error(&error));
+            }
+            // A tunnel that ended is the reason, more than the driver's lost connection.
+            Ok(Err(error)) => match tunnel.as_deref().and_then(Tunnel::closed_reason) {
+                Some(tunnel_error) => tunnel_error.to_string(),
+                None => error.to_string(),
+            },
+            // The command may still wait for its reply, so the session is never used again (ADR-0004 point 5).
+            Err(_) => format!(
+                "The server did not answer within {} seconds.",
+                timeout.unwrap_or(self.command_timeout).as_secs()
+            ),
+        };
         tracing::info!("{target} was lost: {reason}");
         let error = lost(reason);
         *state = State::Lost(error.clone());

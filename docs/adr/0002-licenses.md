@@ -137,6 +137,10 @@ ADR-0021 records the connection manager. The app now depends on `noila-core`, `n
 
 ADR-0022 records the SSH tunnels. `crates/ssh` pins `russh` 0.66.1 (Apache-2.0); the survey below looked up 0.65.4. `Cargo.lock` gains 60 packages and changes no version: `russh`, `russh-cryptovec`, `russh-util` and `pageant` (Apache-2.0), and the RustCrypto crates for the ciphers, key exchanges and key formats it uses (Apache-2.0 OR MIT), among them `rsa`, `ssh-key`, `ed25519-dalek`, `p256`, `ml-kem` and `bcrypt-pbkdf`. `curve25519-dalek` and `ed25519-dalek` are BSD-3-Clause. `cargo deny` passes, without a new exception. The app does not depend on the crate until T2.6b. The test SSH server runs OpenSSH (BSD-style licenses) and `socat` (GPL-2.0) from Alpine packages in a container, only during integration tests, as ADR-0018 point 11 says for the database images; nothing from them is in the repository or the app.
 
+## Update in T3.2 (2026-12-16)
+
+- **`@glideapps/glide-data-grid` 6.0.4-alpha24** is added with its peers `lodash` 4.18.1 and `react-responsive-carousel` 3.2.23, all MIT; `marked` stays at the app's 18.4.0 (MIT) for Glide's peer (ADR-0030). The JavaScript check passes with 302 npm packages, 103 of them production (it counted 275 and 54 before). The production packages' licenses are MIT, ISC, Apache-2.0, Apache-2.0 OR MIT and 0BSD; no new exception is needed.
+
 ## License survey
 
 These are the licenses declared in registry metadata for the latest stable release of each component in MASTER.md §5, plus the candidates the spikes compare. Looked up on 2026-12-04.
