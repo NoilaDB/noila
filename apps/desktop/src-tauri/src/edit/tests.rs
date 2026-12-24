@@ -94,6 +94,7 @@ impl DbSession for FakeSession {
                     sink.begin_result(&[ResultColumn {
                         name: "1".to_owned(),
                         type_name: "BIGINT".to_owned(),
+                        fraction_digits: None,
                     }])
                     .await?;
                 }

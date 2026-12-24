@@ -38,6 +38,9 @@ pub struct ResultColumn {
     pub name: String,
     /// The type as the driver names it, such as `"TIMESTAMP"` or `"BIGINT UNSIGNED"`.
     pub type_name: String,
+    /// The digits of the fraction of a second that a time type holds, 0 to 6, or `None` for another type and when the
+    /// server does not say.
+    pub fraction_digits: Option<u8>,
 }
 
 /// The outcome of one statement, taken when that statement ends, so that a result never shows the next

@@ -60,7 +60,7 @@ fn key_index(name: &str, columns: &[&str], primary: bool) -> IndexDescription {
 }
 
 /// `orders(region, id, note, price, weight, data, total)`, keyed by `(region, id)`; `total` is generated.
-fn orders() -> TableDescription {
+pub(super) fn orders() -> TableDescription {
     let mut total = column("total", "decimal(10,2)", true);
     total.generated = true;
     TableDescription {
@@ -407,6 +407,7 @@ impl DbSession for Scripted {
                     sink.begin_result(&[ResultColumn {
                         name: "1".to_owned(),
                         type_name: "BIGINT".to_owned(),
+                        fraction_digits: None,
                     }])
                     .await?;
                 }

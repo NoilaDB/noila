@@ -79,6 +79,21 @@ export function drawnText(text: string): string {
   return cut(text.replace(/\r\n|\r|\n/g, LINE_BREAK));
 }
 
+/** Whether the webview holds only the first bytes of `cell`; Rust reads the whole value on demand (ADR-0034). */
+export function isCut(cell: Cell | undefined): cell is BinaryCell | GeometryCell {
+  return (
+    typeof cell === "object" &&
+    cell !== null &&
+    !Array.isArray(cell) &&
+    cell.preview.length !== cell.byteLength * 2
+  );
+}
+
+/** The bytes of `cell` in hex, or `null` if the webview holds only the first of them. */
+export function wholePreview(cell: BinaryCell | GeometryCell): string | null {
+  return cell.preview.length === cell.byteLength * 2 ? cell.preview : null;
+}
+
 function bytes(count: number): string {
   return count === 1 ? "1 byte" : `${count.toLocaleString("en-US")} bytes`;
 }

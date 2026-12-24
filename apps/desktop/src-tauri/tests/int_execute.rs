@@ -280,7 +280,7 @@ fn events(state: &Value) -> Vec<Value> {
 }
 
 /// The transport rule (§7.3) for one value, written again here from ADR-0029, independently of the app's code.
-fn expected(value: &DbValue) -> Value {
+fn expected(value: &DbValue, column: &ResultColumn) -> Value {
     let safe = (1_i128 << 53) - 1;
     let integer = |value: i128| {
         if (-safe..=safe).contains(&value) {
@@ -297,12 +297,10 @@ fn expected(value: &DbValue) -> Value {
             .collect();
         (bytes.len(), preview)
     };
-    let fraction = |microseconds: u32| {
-        if microseconds == 0 {
-            String::new()
-        } else {
-            format!(".{microseconds:06}")
-        }
+    // A time has the digits of a second's fraction that its column holds, as the server writes it (KI-45).
+    let fraction = |microseconds: u32| match usize::from(column.fraction_digits.unwrap_or(0)) {
+        0 => String::new(),
+        digits => format!(".{}", &format!("{microseconds:06}")[..digits]),
     };
     match value {
         DbValue::Null => Value::Null,
@@ -582,7 +580,12 @@ async fn the_app_streams_results_to_the_page() {
     let expected_rows: Vec<Vec<Value>> = read
         .rows
         .iter()
-        .map(|row| row.iter().map(expected).collect())
+        .map(|row| {
+            row.iter()
+                .zip(&read.columns)
+                .map(|(value, column)| expected(value, column))
+                .collect()
+        })
         .collect();
     let rows: Vec<Vec<Value>> = ok(
         serde_json::from_value(state["rows"].clone()),
@@ -615,6 +618,8 @@ async fn the_app_streams_results_to_the_page() {
     assert_eq!(cell(0, "c_double"), json!(std::f64::consts::E));
     assert_eq!(cell(0, "c_bit64"), json!("1010".repeat(16)));
     assert_eq!(cell(0, "c_time"), json!("13:45:30.123456"));
+    assert_eq!(cell(1, "c_time"), json!("-838:59:59.000000"));
+    assert_eq!(cell(1, "c_timestamp"), json!("1970-01-01 00:00:01.000000"));
     assert_eq!(
         cell(0, "c_binary"),
         json!({ "byteLength": 16, "preview": "00112233445566778899aabbccddeeff" })

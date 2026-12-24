@@ -3,8 +3,9 @@
 // component's props. The grid is virtualized and draws on a canvas; for screen readers the library keeps a table of
 // the visible cells. Each cell shows its value as `cell-model.ts` says: NULL in its own style, numbers on the right
 // (on the left when they do not fit, so that no sign is cut off), binary values in a monospaced font. Columns can be
-// resized and moved. With `editing` (T3.4, ADR-0032), cells open a text editor, staged edits are marked, and the
-// selection is reported; without it, the grid is read-only. Copying comes with T3.6 (KI-49).
+// resized and moved. The selection of cells, rows or columns is reported, for copying and the cell viewer (T3.6,
+// ADR-0034). With `editing` (T3.4, ADR-0032), cells open a text editor and staged edits are marked; without it, the
+// grid is read-only.
 
 import "@glideapps/glide-data-grid/dist/index.css";
 import {
@@ -28,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import type { Cell } from "../ipc/bindings";
 import { baseType, cellView, columnLayout, editText, typeLabel } from "./cell-model";
 import { monoFontFamily, useGridTheme } from "./grid-theme";
+import { keepLineBreaks } from "./value-view";
 
 /** A column of the grid: its name and its type as the server names it, such as `BIGINT UNSIGNED`. */
 export interface DataGridColumn {
@@ -48,6 +50,10 @@ export interface DataGridProps {
   sort?: { column: string; descending: boolean } | null;
   /** Called with a column's name when the user clicks its header; without it, a click sorts nothing. */
   onHeaderClick?: (column: string) => void;
+  /** The selection changed. */
+  onPick?: (pick: GridPick) => void;
+  /** The user pressed Ctrl+C, or ⌘C on macOS, in the grid. */
+  onCopy?: () => void;
   /** Editing, when the rows can be edited (T3.4); without it, the grid is read-only. */
   editing?: GridEditing;
 }
@@ -55,10 +61,19 @@ export interface DataGridProps {
 /** How a cell with a staged edit is marked: a changed value, a new row's value or default, a deleted row. */
 export type CellMark = "changed" | "inserted" | "default" | "deleted";
 
-/** The selected cell, by row and by column in the order of `columns`, and the selected rows. */
+/** The cells in some rows and columns. Rows are in the grid's order; columns count in the order of `columns`, and are
+ * listed as the user moved them. */
+export interface GridArea {
+  rows: number[];
+  columns: number[];
+}
+
+/** The selected cell, by row and by column in the order of `columns`, the selected rows, and every selected cell. */
 export interface GridPick {
   cell: { row: number; column: number } | null;
   rows: number[];
+  /** The selected rows whole, or the selected columns whole, or the cells of the selected range; `null` for none. */
+  area: GridArea | null;
 }
 
 /** What the grid needs for editing. Columns are counted in the order of `columns`, not as the user moved them. */
@@ -69,8 +84,6 @@ export interface GridEditing {
   mark: (row: number, column: number) => CellMark | null;
   /** The user entered `text` in the cell. */
   onEdit: (row: number, column: number, text: string) => void;
-  /** The selection changed. */
-  onPick: (pick: GridPick) => void;
 }
 
 /** What a NULL cell draws: the SQL keyword, in the muted italic style that no value has. */
@@ -140,8 +153,8 @@ export const numberCellRenderer: CustomRenderer<NumberCell> = {
 const RENDERERS = [nullCellRenderer, numberCellRenderer];
 
 /**
- * The grid copies nothing yet: copying with Noila's own formats comes with T3.6 (ADR-0005). Delete does not clear
- * cells: NULL and deleting rows are the data tab's own actions.
+ * The library's own copy is off: it would copy what screen readers hear, such as "NULL, no value". `onCopy` copies in
+ * Noila's formats (ADR-0034). Delete does not clear cells: NULL and deleting rows are the data tab's own actions.
  */
 const KEYBINDINGS = { copy: false, cut: false, paste: false, delete: false } as const;
 
@@ -261,10 +274,43 @@ function CellEditor({
       value={draft}
       onChange={(event) => {
         setDraft(event.target.value);
-        onChange(textCell(event.target.value));
+        onChange(textCell(keepLineBreaks(text, event.target.value)));
       }}
     />
   );
+}
+
+/** The numbers from `start`, `count` of them. */
+function span(start: number, count: number): number[] {
+  return Array.from({ length: count }, (_, index) => start + index);
+}
+
+/** The cells of `selection` in a grid of `rowCount` rows, whose columns the user put in `order`. */
+export function selectedArea(
+  selection: GridSelection,
+  order: readonly number[],
+  rowCount: number,
+): GridArea | null {
+  const place = (columns: number[]) =>
+    columns.flatMap((column) => {
+      const index = order[column];
+      return index === undefined ? [] : [index];
+    });
+  const rows = selection.rows.toArray().filter((row) => row < rowCount);
+  if (rows.length > 0) {
+    return { rows, columns: [...order] };
+  }
+  const columns = selection.columns.toArray();
+  if (columns.length > 0) {
+    return { rows: span(0, rowCount), columns: place(columns) };
+  }
+  const range = selection.current?.range;
+  return range === undefined
+    ? null
+    : {
+        rows: span(range.y, range.height).filter((row) => row < rowCount),
+        columns: place(span(range.x, range.width)),
+      };
 }
 
 const NO_SELECTION: GridSelection = {
@@ -280,6 +326,8 @@ function Grid({
   label,
   sort = null,
   onHeaderClick,
+  onPick,
+  onCopy,
   editing,
 }: DataGridProps) {
   const { t } = useTranslation();
@@ -455,25 +503,34 @@ function Grid({
         theme={theme}
         headerHeight={HEADER_HEIGHT}
         rowHeight={ROW_HEIGHT}
-        rowMarkers={editing === undefined ? "number" : "clickable-number"}
+        rowMarkers="clickable-number"
         keybindings={KEYBINDINGS}
+        gridSelection={selection}
+        onGridSelectionChange={(next: GridSelection) => {
+          setSelected({ columns, selection: next });
+          const picked = next.current?.cell;
+          const index = picked === undefined ? undefined : order[picked[0]];
+          onPick?.({
+            cell:
+              picked === undefined || index === undefined
+                ? null
+                : { row: picked[1], column: index },
+            rows: next.rows.toArray(),
+            area: selectedArea(next, order, rowCount),
+          });
+        }}
+        onKeyDown={(event) => {
+          // By the key's place too: on a Cyrillic layout the same key types another letter.
+          const c = event.key.toLowerCase() === "c" || event.rawEvent?.code === "KeyC";
+          if (c && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+            event.cancel();
+            onCopy?.();
+          }
+        }}
         {...(editing === undefined
           ? {}
           : {
               provideEditor,
-              gridSelection: selection,
-              onGridSelectionChange: (next: GridSelection) => {
-                setSelected({ columns, selection: next });
-                const picked = next.current?.cell;
-                const index = picked === undefined ? undefined : order[picked[0]];
-                editing.onPick({
-                  cell:
-                    picked === undefined || index === undefined
-                      ? null
-                      : { row: picked[1], column: index },
-                  rows: next.rows.toArray(),
-                });
-              },
               onCellEdited: ([col, row]: Item, value: GridCell) => {
                 const index = order[col];
                 if (index !== undefined && value.kind === GridCellKind.Text) {

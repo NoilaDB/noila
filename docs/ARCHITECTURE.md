@@ -106,7 +106,7 @@ Since T3.1a (ADR-0028) the MySQL driver does step 2's part: it runs SQL text, wh
 Since T3.1b (ADR-0029) the app does steps 1 to 3:
 - The `execute` command runs SQL on a tab session, without the 60-second command timeout (`execute.rs`). Its events travel over a `Channel`: started, each result's columns, rows and status, then finished or failed.
 - The webview acknowledges each chunk with `acknowledge_rows`. At most 2 chunks are on their way, so a page that falls behind holds back the driver and the server, not the app's memory. A page that takes nothing for 30 seconds ends the execution.
-- Cells follow the transport rules as plain JSON values (`execute/cells.rs`). Binary values and geometry travel as their length and a 64-byte preview; fetching the full value comes with the cell viewer (T3.6).
+- Cells follow the transport rules as plain JSON values (`execute/cells.rs`). Binary values and geometry travel as their length and a 64-byte preview; the full value is read on demand (`cell_value`, T3.6).
 - `src/results/execute.ts` collects the events for the UI. Its `loadMore` runs a SELECT that the app wrote again, and adds the rows after those already held (`skipRows`).
 
 Since T3.2 (ADR-0030) the data tab shows a table's or view's rows:
@@ -131,6 +131,10 @@ Since T3.5 (ADR-0033):
 - `begin_transaction`, `commit_transaction` and `rollback_transaction` (`transaction.rs`) act on a tab's session. While its transaction is open, Apply sets a savepoint instead of beginning a transaction, a failed Apply goes back to it, and only the user's Commit saves.
 - Whether a transaction is open is asked of the server before each Apply and Commit, because the server can end one by itself, as after a deadlock. If it does not agree with the webview, nothing runs.
 - The webview keeps each tab's transaction in the tabs store. Closing a tab with an open one asks whether to commit or roll back.
+
+Since T3.6 (ADR-0034):
+- `copy_rows` (`copy.rs`) writes the selected cells as values, CSV, TSV, JSON or SQL `INSERT` with `noila-core`'s `copy_text`; the webview puts the text on the clipboard. Values of which the webview holds only the start are read first, by the row's key, and must still have that start and length; otherwise nothing is copied.
+- The cell viewer (`workspace/CellViewer.tsx`) shows the selected cell's whole value as text, JSON, a hex dump or an image, and stages edits of text and of bytes as the grid does. `cell_value` reads a cut value on the tab's session.
 
 ### 3.4 AI assistant tool call
 
@@ -277,5 +281,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0031](adr/0031-sort-filter-paginate.md) | Sorting, filtering and paging the data tab: `Browse` in `noila-core`, the dialect's literals and condition check, the row key | accepted |
 | [0032](adr/0032-staged-edits.md) | Editing a table's rows: staged edits, the lock-then-update plan, one transaction, rollback reports, the cell editor | accepted |
 | [0033](adr/0033-manual-transactions.md) | Manual transactions in a tab: Begin, Commit and Rollback, a savepoint for each Apply, the transaction's state from the server, and the question before closing | accepted |
+| [0034](adr/0034-copy-and-cell-viewer.md) | Copying cells as values, CSV, TSV, JSON and SQL, written in Rust; reading cut binary values by key; the cell viewer and its edits | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

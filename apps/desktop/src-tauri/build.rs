@@ -39,6 +39,8 @@ fn main() {
             "execute",
             "browse_table",
             "acknowledge_rows",
+            "cell_value",
+            "copy_rows",
             "table_editing",
             "preview_edits",
             "apply_edits",

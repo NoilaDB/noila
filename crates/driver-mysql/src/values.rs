@@ -45,6 +45,8 @@ pub(crate) struct ColumnReader {
     pub(crate) kind: Kind,
     pub(crate) type_name: &'static str,
     pub(crate) unsigned: bool,
+    /// The digits of a time type's fraction of a second.
+    pub(crate) fraction_digits: Option<u8>,
 }
 
 impl ColumnReader {
@@ -54,11 +56,16 @@ impl ColumnReader {
         let binary = column.character_set() == BINARY;
         let unsigned = flags.contains(ColumnFlags::UNSIGNED_FLAG);
         let (kind, type_name) = kind_and_name(column, flags, binary, unsigned);
+        // Other values, such as 31 for a number without fixed digits, say nothing.
+        let fraction_digits = (matches!(kind, Kind::Time | Kind::DateTime)
+            && column.decimals() <= 6)
+            .then(|| column.decimals());
         Self {
             name: column.name_str().into_owned(),
             kind,
             type_name,
             unsigned,
+            fraction_digits,
         }
     }
 
@@ -73,6 +80,7 @@ impl ColumnReader {
         ResultColumn {
             name: self.name.clone(),
             type_name,
+            fraction_digits: self.fraction_digits,
         }
     }
 

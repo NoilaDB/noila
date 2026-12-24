@@ -8,10 +8,12 @@ import {
   type DataEditorProps,
   type GridCell,
   GridCellKind,
+  type GridKeyEventArgs,
   type GridSelection,
   type TextCell,
 } from "@glideapps/glide-data-grid";
-import { useLayoutEffect } from "react";
+import { type KeyboardEvent, useLayoutEffect } from "react";
+import { type Mock, vi } from "vitest";
 
 /** The rows that the stand-in renders, like the library's table for screen readers. */
 export const FAKE_VISIBLE_ROWS = 50;
@@ -23,12 +25,56 @@ export function editedText(text: string): TextCell {
   return { kind: GridCellKind.Text, data: text, displayData: text, allowOverlay: true };
 }
 
+/** A key press in the grid, as the library reports it. */
+export function keyPress(
+  key: string,
+  code: string,
+  held: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {},
+): GridKeyEventArgs & { cancel: Mock<() => void> } {
+  return {
+    bounds: undefined,
+    key,
+    keyCode: 0,
+    altKey: false,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    ...held,
+    cancel: vi.fn<() => void>(),
+    stopPropagation: () => undefined,
+    preventDefault: () => undefined,
+    rawEvent: { code } as KeyboardEvent<HTMLElement>,
+    location: undefined,
+  };
+}
+
 /** A selection of the cell at `col` and `row`, and of the rows `rows`, as the grid reports it. */
 export function selectionOf(col: number, row: number, rows: number[] = []): GridSelection {
   return {
     current: { cell: [col, row], range: { x: col, y: row, width: 1, height: 1 }, rangeStack: [] },
     columns: CompactSelection.empty(),
     rows: rows.reduce((selection, index) => selection.add(index), CompactSelection.empty()),
+  };
+}
+
+/** A selection of `columns`, `rows` and the cells of `range`, as the grid reports it. */
+export function areaSelection({
+  columns = [],
+  rows = [],
+  range,
+}: {
+  columns?: number[];
+  rows?: number[];
+  range?: { x: number; y: number; width: number; height: number };
+}): GridSelection {
+  const set = (indexes: number[]) =>
+    indexes.reduce((selection, index) => selection.add(index), CompactSelection.empty());
+  return {
+    ...(range === undefined
+      ? {}
+      : { current: { cell: [range.x, range.y] as const, range, rangeStack: [] } }),
+    columns: set(columns),
+    rows: set(rows),
   };
 }
 

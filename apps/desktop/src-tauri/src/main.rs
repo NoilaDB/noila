@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod connections;
+mod copy;
 mod credentials;
 mod edit;
 mod error;

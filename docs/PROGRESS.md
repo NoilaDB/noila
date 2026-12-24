@@ -3,9 +3,9 @@
 ## Now
 - Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
 - Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
-- Current task: T3.5 (manual transaction mode), on `feat/T3.5-transactions`; its pull request is merged when CI passes, at the maintainer's "T3.5 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). The pull requests of T3.1 to T3.4 (#34, #35 with #36, #37, #38) and the fix of KI-64 (#40) were merged on 2026-12-24.
-- Next action: T3.6 (copying and the cell viewer), when the maintainer says so.
-- Open for the maintainer before v0.3 is released: the visual checks of T3.2 (11 items), T3.3 (3 items), T3.4 (3 items) and T3.5 (3 items), in their entries under Done.
+- Current task: T3.6 (copying and the cell viewer), on `feat/T3.6-copy-viewer`; its pull request is merged when CI passes, at the maintainer's "T3.6 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). T3.5 (#41) was merged as `2af5bdf` on 2026-12-24 with all required checks passed.
+- Next action: T3.7 (performance), once T3.6 is merged, at the maintainer's "T3.6 birlashtirilgach, T3.7 ni boshla" (2026-12-24).
+- Open for the maintainer before v0.3 is released: the visual checks of T3.2 (11 items), T3.3 (3 items), T3.4 (3 items), T3.5 (3 items) and T3.6 (4 items), in their entries under Done.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -42,7 +42,7 @@
 - Notes for the data grid (T3.1 to T3.7), from ADR-0005 and ADR-0030:
   - done in T3.2: `@glideapps/glide-data-grid` at exactly `6.0.4-alpha24`, with `lodash` and `react-responsive-carousel` pinned and `marked` 18 allowed for its peer (KI-53); only `src/results/DataGrid.tsx` imports it, which ESLint enforces; the choice was reviewed on 2026-12-16 and kept, as there is still no stable 6.0.4;
   - going to a row past 33,554,432 px of grid height must set scrollTop proportionally, because Glide's `scrollTo` lands short (6,640 rows short at row 500,000 of 1,000,000); nothing goes to a row yet (KI-50);
-  - copy must not turn NULL into the text "NULL"; copying is off until T3.6 (KI-49); the accessibility table gets a Narrator check (human check of T3.2);
+  - done in T3.6 (ADR-0034): copying keeps NULL, the empty string and the text "NULL" apart; Glide's own copy stays off; the accessibility table gets a Narrator check (human check of T3.2);
   - Vitest replaces only Glide's `DataEditor`, with `src/test/fake-data-editor.tsx`; the real grid is tested by `int_smoke`.
 - Spike branches are pushed to GitHub and kept, unmerged, as the evidence for their ADRs (`spike/T1.6a-mysql-driver`, `spike/T1.6b-data-grid`, `spike/T1.6c-self-contained`, `spike/T1.6d-ipc-types`). After a spike that changes the app, the release binary is rebuilt from `main`, so that a normally started `noila.exe` is not the spike build.
 - Programs the agent starts from its tools run under its host app, a packaged (MSIX) Windows app, so their app-data writes are redirected to `%LOCALAPPDATA%/Packages/<host app>/LocalCache/…` (found in the T1.5 check). The agent's runs of Noila therefore have their own app database and log file, apart from the ones a normally started Noila uses. To test the app as the maintainer sees it, start it through File Explorer (`explorer.exe` with the path of `noila.exe`), but not a build whose app database schema is newer than the installed release: it would migrate the maintainer's database, which the older version then refuses (KI-9). Since T2.5 the agent's shell runs elevated, so a build started from it cannot be driven with computer use (KI-27).
@@ -59,6 +59,33 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.6 — Copy and cell viewer — 2026-12-24
+- Branch `feat/T3.6-copy-viewer`, from `main` at `2af5bdf`. The maintainer said "Ha, 8 ta branch'ni o'chir va T3.6 ni boshla" on 2026-12-24; the eight merged branches were deleted first, on GitHub and locally, each after its tip was compared with its pull request's.
+- Scope: MASTER.md §13 T3.6, with §7.3 and §7.5. AC: unit tests for each format with the fixture's awkward values (below).
+- The agent's choices are in ADR-0034:
+  - Rust writes every format; Ctrl+C copies the values alone, and the menu CSV, TSV, JSON and SQL INSERT;
+  - NULL is an empty field, the empty string `""`, and the word NULL is quoted; DECIMAL values and integers beyond 2^53 are strings in JSON;
+  - a binary value of which the webview holds only the start is read by the row's key and checked; if that is not possible, nothing is copied (KI-66);
+  - the viewer is a panel under the grid, and its edits are staged like the grid's; spatial and VECTOR values stay read-only (KI-59).
+- What was built:
+  - `crates/core/src/copy.rs` (new): `copy_text`; `edit.rs`: `cell_value_sql`; `driver.rs`: `quote_bits`, `quote_geometry`; `exec.rs`: `ResultColumn::fraction_digits`; `tests/copy.rs` (new);
+  - `crates/driver-mysql`: the literals and the fraction digits; `tests/int_copy.rs` (new);
+  - `apps/desktop/src-tauri/src/copy.rs` (new, 6 tests): `cell_value` and `copy_rows`; `execute/cells.rs`: times with their column's digits; the command list, `build.rs`, the capability and the bindings;
+  - `apps/desktop/src/results/value-view.ts`, `clipboard.ts`, `workspace/copy-model.ts`, `CopyMenu.tsx`, `CellViewer.tsx` (new); `DataGrid.tsx`, `DataView.tsx`, `edit-model.ts`, `i18n/en.ts`; `DataView.copy.test.tsx` (new, 11 tests) and tests of each new module;
+  - docs: ADR-0034, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-44, KI-45 and KI-49 closed, KI-66 added, KI-43, KI-47 and KI-59 updated), `CHANGELOG.md`, `CLAUDE.md`.
+- Evidence:
+  - **unit** (`noila-core`, `tests/copy.rs`): each format with NULL, the empty string, the text "NULL", tabs, line breaks, quotes, backslashes, numbers beyond 2^53, bytes, bits, sets and geometry;
+  - **integration** (`int_copy`, MySQL 8.0 and 8.4, MariaDB 10.11 and 11.8): the copied SQL puts the same values into copies of `all_types`, `texts`, `zero_dates` and a table with a 100,000-byte value and SRID 4326, under three SQL modes (`zero_dates` under two, because the default mode refuses its dates); the server's JSON parser reads the copied JSON; a whole value is read by its key; TIME(3) and DATETIME(6) report their digits; an edit of bytes and bits applies, and does not when the original differs;
+  - **end to end** (`int_smoke`): in the built app, "SQL INSERT" and Ctrl+C copy the selected cell, and the cell viewer shows it. The test keeps the copied text in the page, so the system's clipboard was not tested;
+  - **mutations**, each restored after: line breaks not kept, no key sent for a cut value, the empty string not quoted, a changed value accepted, and an answer for replaced rows accepted. The first four failed tests at once; the last passed at first, so its test was strengthened, and then failed.
+- The first full `pnpm check:int` failed: `int_execute` still expected times without a zero fraction, the behaviour that KI-45 described. It now expects each column's own digits, with two values written out.
+- `pnpm check`: 10/10 passed on Windows 11 (Vitest 41 files, 423 tests).
+- `pnpm check:int`: 4/4 passed: 16 test targets, `int_copy` 4 passed in 10.30 s, `int_smoke` 1 passed in 12.14 s; no `noila-test` container left.
+- `node scripts/runtime-deps.mjs` on a new release binary: passed, 30 of 30 allowed (`noila-core` now uses `serde` and `serde_json`, which were already in the tree).
+- CHANGELOG: "Added" (copying, the cell viewer), and the editing entry's last sentence.
+- Visual items for the human check, with those of T3.2 to T3.5: (1) the cell viewer in the light and the dark theme, with text, JSON, hex and an image; (2) the tab's heading with its new buttons in a narrow window; (3) Ctrl+C and "Copy", pasted into a spreadsheet and a text editor; (4) a selection of rows, columns and a range.
+- Not verified: macOS, Narrator, the system's clipboard on Linux, and pasting into other programs.
+
 ### T3.5 — Manual transaction mode — 2026-12-24
 - Branch `feat/T3.5-transactions`, from `main` at `4cb239f`. The maintainer said "#38 dan keyin T3.5 ni boshla" on 2026-12-24.
 - Scope: MASTER.md §13 T3.5, with §7.2. AC: integration tests (below).

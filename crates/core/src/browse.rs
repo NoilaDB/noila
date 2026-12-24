@@ -413,7 +413,8 @@ pub(crate) fn is_decimal_number(text: &str) -> bool {
 
 /// The bytes of `text`, two hexadecimal digits each, after an optional `0x` and around blanks; `None` if it is
 /// not that.
-pub(crate) fn hex_bytes(text: &str) -> Option<Vec<u8>> {
+#[must_use]
+pub fn hex_bytes(text: &str) -> Option<Vec<u8>> {
     let trimmed = text.trim();
     let digits = trimmed
         .strip_prefix("0x")

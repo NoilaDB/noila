@@ -26,11 +26,11 @@ use crate::test_support::{CapturedLog, log_on_this_thread};
 // The transport rules (MASTER.md §7.3).
 
 fn wire(value: DbValue) -> Value {
-    serde_json::to_value(Cell::from(value)).unwrap()
+    serde_json::to_value(Cell::new(value, None)).unwrap()
 }
 
 fn wire_text(value: DbValue) -> String {
-    serde_json::to_string(&Cell::from(value)).unwrap()
+    serde_json::to_string(&Cell::new(value, None)).unwrap()
 }
 
 #[test]
@@ -224,6 +224,42 @@ fn dates_and_times_keep_their_zero_parts() {
             microseconds: 1
         })),
         json!("2038-01-19 03:14:07.000001")
+    );
+}
+
+#[test]
+fn fractions_of_a_second_have_the_columns_digits() {
+    let time = |microseconds, digits| {
+        let value = DbValue::Time(Time {
+            negative: false,
+            hours: 12,
+            minutes: 0,
+            seconds: 0,
+            microseconds,
+        });
+        serde_json::to_value(Cell::new(value, digits)).unwrap()
+    };
+    assert_eq!(time(500_000, Some(3)), json!("12:00:00.500"));
+    assert_eq!(time(0, Some(3)), json!("12:00:00.000"));
+    assert_eq!(time(0, Some(0)), json!("12:00:00"));
+    assert_eq!(time(1, Some(6)), json!("12:00:00.000001"));
+    // Digits that cannot hold the value never cut it.
+    assert_eq!(time(123_456, Some(3)), json!("12:00:00.123456"));
+    assert_eq!(time(1, Some(0)), json!("12:00:00.000001"));
+    let date_time = DbValue::DateTime(DateTime {
+        date: Date {
+            year: 2026,
+            month: 12,
+            day: 24,
+        },
+        hour: 1,
+        minute: 2,
+        second: 3,
+        microseconds: 0,
+    });
+    assert_eq!(
+        serde_json::to_value(Cell::new(date_time, Some(6))).unwrap(),
+        json!("2026-12-24 01:02:03.000000")
     );
 }
 
@@ -473,6 +509,7 @@ fn column(name: &str, type_name: &str) -> ResultColumn {
     ResultColumn {
         name: name.to_owned(),
         type_name: type_name.to_owned(),
+        fraction_digits: None,
     }
 }
 

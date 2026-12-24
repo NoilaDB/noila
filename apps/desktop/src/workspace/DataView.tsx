@@ -3,8 +3,15 @@
 // table has a key. The tab has a session of its own on the connection, opened when the tab is first shown and closed
 // with the tab. Rust builds the SELECT and the edits' SQL through the engine's dialect. The user can begin a
 // transaction on that session; edits are then applied in it, and saved when the user commits it (T3.5, ADR-0033).
+// The selected cells can be copied, and the selected cell's whole value shown and edited in a panel (T3.6, ADR-0034).
 
-import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, FilterIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronsLeftIcon,
+  FilterIcon,
+  PanelBottomIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button";
@@ -13,6 +20,7 @@ import { useConnectionsStore } from "../connections/connection-store";
 import {
   type ApplyOutcomeItem_Serialize,
   commands,
+  type CopyFormatItem,
   type EditingInfo_Serialize,
   type EditRequest,
   type EditStatementItem,
@@ -21,6 +29,8 @@ import {
 } from "../ipc/bindings";
 import { FailureMessage } from "../ipc/FailureMessage";
 import { type Failure, failureOf, failureText } from "../ipc/failure";
+import { isCut } from "../results/cell-model";
+import { copyWhenReady } from "../results/clipboard";
 import { DataGrid, type GridEditing, type GridPick } from "../results/DataGrid";
 import { browseRows, type StatementResult } from "../results/execute";
 import { withSecrets } from "../secrets/vault-actions";
@@ -35,10 +45,17 @@ import {
   type Page,
   type Query,
 } from "./browse-model";
+import { CellViewer, type Whole } from "./CellViewer";
+import { copyRequest } from "./copy-model";
+import { CopyMenu } from "./CopyMenu";
 import { EditBar, StatementsDialog } from "./EditControls";
 import {
   addRow,
-  columnEditable,
+  cellId,
+  clearCell,
+  columnEditing,
+  type Draft,
+  draftOf,
   type EditProblem,
   type Edits,
   editCount,
@@ -46,6 +63,7 @@ import {
   markOf,
   NO_EDITS,
   rowFindable,
+  rowKey,
   setCell,
   shownRow,
   toggleDeleted,
@@ -109,7 +127,17 @@ const ENDS_TRANSACTION: ReadonlySet<string> = new Set([
   "TRANSACTION_ROLLBACK_FAILED",
 ]);
 
-const NO_PICK: GridPick = { cell: null, rows: [] };
+const NO_PICK: GridPick = { cell: null, rows: [], area: null };
+
+/** The whole binary values that the cell viewer asked for, by cell, of the rows of `result`. */
+interface WholeOf {
+  result: StatementResult | null;
+  values: ReadonlyMap<string, Whole>;
+}
+
+/** What the last copy did. */
+type CopyReport =
+  { kind: "copied"; rows: number; format: CopyFormatItem } | { kind: "failed"; failure: Failure };
 
 function shownResult(load: Load): StatementResult | null {
   switch (load.kind) {
@@ -178,6 +206,10 @@ export function DataView({ target }: { target: TabTarget }) {
   const transactionOpen = transaction === "open";
   const asksToClose = useTabsStore((state) => state.closing === tab) && transactionOpen;
   const [transactionReport, setTransactionReport] = useState<TransactionReport | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const viewerId = useId();
+  const [wholeOf, setWholeOf] = useState<WholeOf>({ result: null, values: new Map() });
+  const [copyReport, setCopyReport] = useState<CopyReport | null>(null);
 
   // Closing the tab asks while edits are not applied (§7.2).
   useEffect(() => {
@@ -373,9 +405,7 @@ export function DataView({ target }: { target: TabTarget }) {
   const shownColumns = shown?.columns ?? null;
   const getRow = useCallback(
     (index: number) =>
-      pageRows === undefined
-        ? undefined
-        : shownRow(edits, pageRows, shownColumns?.length ?? 0, index),
+      pageRows === undefined ? undefined : shownRow(edits, pageRows, shownColumns ?? [], index),
     [pageRows, shownColumns, edits],
   );
   const key = info?.key ?? null;
@@ -384,11 +414,12 @@ export function DataView({ target }: { target: TabTarget }) {
     if (key === null || pageRows === undefined || shownColumns === null) {
       return undefined;
     }
-    const allowed = shownColumns.map((column) =>
-      columnEditable(
-        column,
-        info?.columns.find((found) => found.name === column.name),
-      ),
+    const allowed = shownColumns.map(
+      (column) =>
+        columnEditing(
+          column,
+          info?.columns.find((found) => found.name === column.name),
+        ) === "text",
     );
     return {
       editable: (row, column) =>
@@ -400,7 +431,6 @@ export function DataView({ target }: { target: TabTarget }) {
         setReport(null);
         setEdits((current) => setCell(current, pageRows, row, column, text));
       },
-      onPick: setPick,
     };
   }, [key, pageRows, shownColumns, info, edits, busy]);
 
@@ -413,21 +443,145 @@ export function DataView({ target }: { target: TabTarget }) {
       : ownPicked.length > 0 && ownPicked.every((row) => edits.deletes.has(row))
         ? "restore"
         : "delete";
-  const pickedColumn =
-    pick.cell === null || shownColumns === null ? undefined : shownColumns[pick.cell.column];
-  const canSetNull =
-    pick.cell !== null &&
-    pickedColumn !== undefined &&
-    editing?.editable(pick.cell.row, pick.cell.column) === true &&
-    markOf(edits, pageRows?.length ?? 0, pick.cell.row, pick.cell.column) !== "deleted" &&
-    info?.columns.find((found) => found.name === pickedColumn.name)?.nullable === true;
+
+  /** The whole values of the shown rows; those of the rows before a Refresh do not count. */
+  const wholes = wholeOf.result === shown ? wholeOf.values : null;
+  const wholeHex = (row: number, column: number) => {
+    const whole = wholes?.get(cellId(row, column));
+    return whole?.kind === "ready" ? whole.hex : undefined;
+  };
+  /** The selected cell, with how it can be edited: a value of which only the start is known, once it is whole. */
+  const picked = (() => {
+    const cell = pick.cell;
+    const column = cell === null ? undefined : shownColumns?.[cell.column];
+    const value = cell === null ? undefined : getRow(cell.row)?.[cell.column];
+    if (cell === null || column === undefined || value === undefined || pageRows === undefined) {
+      return null;
+    }
+    const allowed = info?.columns.find((found) => found.name === column.name);
+    const mark = markOf(edits, pageRows.length, cell.row, cell.column);
+    const how = columnEditing(column, allowed);
+    // A text column can hold bytes that are not text; they are shown, and not edited.
+    const fits =
+      typeof value !== "object" || value === null || Array.isArray(value) || how === "hex";
+    const findable =
+      key !== null &&
+      shownColumns !== null &&
+      (cell.row >= pageRows.length || rowFindable(pageRows, shownColumns, key, cell.row));
+    const read = cell.row < pageRows.length ? pageRows[cell.row]?.[cell.column] : undefined;
+    const known = !isCut(read) || wholeHex(cell.row, cell.column) !== undefined;
+    return {
+      cell,
+      column,
+      value,
+      isDefault: mark === "default",
+      findable,
+      editing: !busy && findable && fits && known && mark !== "deleted" ? how : null,
+      nullable: allowed?.nullable === true,
+    };
+  })();
+  const canSetNull = picked !== null && picked.editing !== null && picked.nullable;
+
+  /** Stages `draft` in the selected cell. */
+  const stage = (draft: Draft) => {
+    const cell = pick.cell;
+    if (cell !== null && pageRows !== undefined) {
+      setReport(null);
+      setEdits((current) =>
+        setCell(current, pageRows, cell.row, cell.column, draft, wholeHex(cell.row, cell.column)),
+      );
+    }
+  };
+
+  /** Reads the whole bytes of `cell`, if the page holds only their start and its row has a key. */
+  const readWhole = (cell: GridPick["cell"], again = false) => {
+    const column = cell === null ? undefined : shownColumns?.[cell.column];
+    const value = cell === null ? undefined : pageRows?.[cell.row]?.[cell.column];
+    if (cell === null || column === undefined || !isCut(value) || key === null) {
+      return;
+    }
+    const id = cellId(cell.row, cell.column);
+    const rowsKey =
+      pageRows === undefined || shownColumns === null
+        ? null
+        : rowKey(pageRows, shownColumns, key, cell.row);
+    if (rowsKey === null || (!again && wholes?.has(id) === true)) {
+      return;
+    }
+    const put = (whole: Whole) => {
+      setWholeOf((current) => ({
+        result: shown,
+        values: new Map(current.result === shown ? current.values : []).set(id, whole),
+      }));
+    };
+    // The answer for rows that were replaced meanwhile is dropped.
+    const answer = (whole: Whole) => {
+      setWholeOf((current) =>
+        current.result === shown
+          ? { ...current, values: new Map(current.values).set(id, whole) }
+          : current,
+      );
+    };
+    put({ kind: "loading" });
+    onSession(
+      (sessionId) =>
+        commands.cellValue(sessionId, database, name, {
+          key: rowsKey,
+          column: column.name,
+          shown: { byteLength: value.byteLength, preview: value.preview },
+          srid: "srid" in value ? value.srid : null,
+        }),
+      () => !closed.current,
+    ).then(
+      ({ hex }) => {
+        answer({ kind: "ready", hex });
+      },
+      (error: unknown) => {
+        answer({ kind: "failed", failure: failureOf(error) });
+      },
+    );
+  };
+
+  const copy = (format: CopyFormatItem) => {
+    const request =
+      pick.area === null || pageRows === undefined || shownColumns === null
+        ? null
+        : copyRequest(format, pick.area, shownColumns, {
+            getRow,
+            isDefault: (row, column) => markOf(edits, pageRows.length, row, column) === "default",
+            keyOf: (row) => (key === null ? null : rowKey(pageRows, shownColumns, key, row)),
+            timeZone,
+          });
+    if (request === null) {
+      return;
+    }
+    setCopyReport(null);
+    copyWhenReady(
+      onSession(
+        (sessionId) => commands.copyRows(sessionId, database, name, request),
+        () => !closed.current,
+      ),
+    ).then(
+      () => {
+        setCopyReport({ kind: "copied", rows: request.rows.length, format });
+      },
+      (error: unknown) => {
+        setCopyReport({ kind: "failed", failure: failureOf(error) });
+      },
+    );
+  };
 
   /** The request of the staged edits, or `null` after showing what is wrong with them. */
   const prepare = () => {
     if (key === null || pageRows === undefined || shownColumns === null || info === null) {
       return null;
     }
-    const prepared = editRequest(edits, pageRows, shownColumns, key, info.columns);
+    const whole = new Map(
+      [...(wholes ?? [])].flatMap(([id, value]) =>
+        value.kind === "ready" ? [[id, value.hex] as const] : [],
+      ),
+    );
+    const prepared = editRequest(edits, pageRows, shownColumns, key, info.columns, whole);
     if (prepared.kind === "problem") {
       setReport({ kind: "problem", problem: prepared.problem });
       return null;
@@ -595,6 +749,22 @@ export function DataView({ target }: { target: TabTarget }) {
           <FilterIcon aria-hidden="true" />
           {filters > 0 ? t("data.filterCount", { count: filters }) : t("data.filter")}
         </Button>
+        <CopyMenu disabled={pick.area === null} onCopy={copy} />
+        <Button
+          variant={viewerOpen ? "secondary" : "outline"}
+          size="xs"
+          aria-expanded={viewerOpen}
+          aria-controls={viewerOpen ? viewerId : undefined}
+          onClick={() => {
+            setViewerOpen(!viewerOpen);
+            if (!viewerOpen) {
+              readWhole(pick.cell);
+            }
+          }}
+        >
+          <PanelBottomIcon aria-hidden="true" />
+          {t("data.viewer.label")}
+        </Button>
         <TransactionButtons
           open={transactionOpen}
           busy={busy}
@@ -675,11 +845,7 @@ export function DataView({ target }: { target: TabTarget }) {
                 setEdits((current) => toggleDeleted(current, shown.rows.length, pickedRows));
               }}
               onSetNull={() => {
-                const cell = pick.cell;
-                if (cell !== null) {
-                  setReport(null);
-                  setEdits((current) => setCell(current, shown.rows, cell.row, cell.column, null));
-                }
+                stage(null);
               }}
               onDiscard={() => {
                 setReport(null);
@@ -706,6 +872,11 @@ export function DataView({ target }: { target: TabTarget }) {
               }}
             />
           )}
+          {copyReport?.kind === "failed" ? (
+            <div className="shrink-0 border-b px-3 py-2 text-xs">
+              <FailureMessage failure={copyReport.failure} />
+            </div>
+          ) : null}
           <div className="min-h-0 flex-1">
             <DataGrid
               columns={shown.columns}
@@ -721,9 +892,55 @@ export function DataView({ target }: { target: TabTarget }) {
                       applyQuery({ ...query, sort: nextSort(query.sort, column) });
                     },
                   })}
+              onPick={(next) => {
+                setPick(next);
+                setCopyReport(null);
+                if (viewerOpen) {
+                  readWhole(next.cell);
+                }
+              }}
+              onCopy={() => {
+                copy("values");
+              }}
               {...(editing === undefined ? {} : { editing })}
             />
           </div>
+          {viewerOpen ? (
+            <CellViewer
+              id={viewerId}
+              selected={
+                picked === null
+                  ? null
+                  : {
+                      column: picked.column,
+                      row: picked.cell.row + 1,
+                      cell: picked.value,
+                      isDefault: picked.isDefault,
+                      draft: draftOf(edits, shown.rows.length, picked.cell.row, picked.cell.column),
+                      whole: picked.findable
+                        ? (wholes?.get(cellId(picked.cell.row, picked.cell.column)) ?? {
+                            kind: "unread",
+                          })
+                        : undefined,
+                      editing: picked.editing,
+                      nullable: picked.nullable,
+                    }
+              }
+              onEdit={stage}
+              onUndo={() => {
+                const cell = pick.cell;
+                if (cell !== null) {
+                  setReport(null);
+                  setEdits((current) =>
+                    clearCell(current, shown.rows.length, cell.row, cell.column),
+                  );
+                }
+              }}
+              onRetry={() => {
+                readWhole(pick.cell, true);
+              }}
+            />
+          ) : null}
           <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-1.5 text-xs text-muted-foreground">
             <span role="status" className="select-text">
               {status()}
@@ -738,6 +955,14 @@ export function DataView({ target }: { target: TabTarget }) {
             {timeZone === null ? null : (
               <span className="select-text">{t("data.timeZone", { zone: timeZone })}</span>
             )}
+            {copyReport?.kind === "copied" ? (
+              <span role="status">
+                {t("data.copy.copied", {
+                  count: copyReport.rows,
+                  format: t(`data.copy.formats.${copyReport.format}`),
+                })}
+              </span>
+            ) : null}
             <span className="flex-1" />
             <label className="flex items-center gap-1">
               {t("data.pageSize")}

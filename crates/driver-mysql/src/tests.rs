@@ -100,6 +100,12 @@ fn bytes_are_hex_literals_and_pages_are_limit_and_offset() {
         "X'DEAD000F'"
     );
     assert_eq!(dialect.quote_bytes(&[]), "X''");
+    assert_eq!(dialect.quote_bits("0101"), "b'0101'");
+    // SRID 4326 is 0x10E6, least significant byte first.
+    assert_eq!(
+        dialect.quote_geometry(4326, &[0x01, 0x02]),
+        "X'E61000000102'"
+    );
     assert_eq!(dialect.pagination(1_001, 0), "LIMIT 1001 OFFSET 0");
     assert_eq!(
         dialect.pagination(u64::MAX, u64::MAX),

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs, ADR-0023 for SSH tunnels, ADR-0025 for the object tree, ADR-0026 for reconnecting and the tab sessions).",
+  "description": "Permissions of the main window. Each permission is explained in an ADR (ADR-0010 for the first one, ADR-0015 for the updater and links, ADR-0021 for connections, secrets and file dialogs, ADR-0023 for SSH tunnels, ADR-0025 for the object tree, ADR-0026 for reconnecting and the tab sessions, ADR-0034 for whole values and copying).",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-set-theme",
@@ -41,6 +41,8 @@
     "allow-execute",
     "allow-browse-table",
     "allow-acknowledge-rows",
+    "allow-cell-value",
+    "allow-copy-rows",
     "allow-table-editing",
     "allow-preview-edits",
     "allow-apply-edits",

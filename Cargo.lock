@@ -3461,6 +3461,8 @@ name = "noila-core"
 version = "0.2.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "zeroize",
 ]
