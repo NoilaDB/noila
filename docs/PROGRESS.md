@@ -59,6 +59,16 @@
 | F | pending | | |
 
 ## Done (newest first)
+### KI-64 fixed — SSH tunnels close cleanly — 2026-12-24
+- Started at the maintainer's "KI-64 ni tuzatishni boshla" on 2026-12-24; branch `fix/ssh-tunnel-clean-close` from `main` at `4e90cff`.
+- Cause: `Tunnel::close` stopped the forwarder at once. The goodbye (`COM_QUIT`) that the session had just written to the tunnel's local port was then often not passed on, and the server saw the connection end without it.
+- Fix, in `crates/ssh/src/tunnel.rs`: `close()` tells the forwarder to stop accepting connections and to wait up to 1 s for the open ones to end; then it ends the SSH connection as before (ADR-0022, decision on closing). Dropping a tunnel does not wait.
+- Evidence:
+  - `int_ssh_tunnel` now closes ten sessions through tunnels, five with TLS and five without, and drops one. Without the fix it failed on MySQL 8.4.13 and MariaDB 11.8.10 with `Aborted_clients` 6 higher instead of 1; with the fix it passed three times in a row on both, and again in `pnpm check:int`. So the fault was not only MariaDB's, as step 10.7 may have looked;
+  - `int_tunnel` checks that closing with a client that keeps its connection open takes less than 2.5 s and ends that connection.
+- `pnpm check`: all ten steps pass. `pnpm check:int`: all four steps pass (docker, smoke app, integration tests, leftover containers).
+- Not verified: step 10.7 again in an installed build; the smoke test quits the app without a tunnel.
+
 ### Checkpoint D, the short route — 2026-12-24
 - Steps 5.1, 6.1 and 6.2 passed, as reported by the maintainer; Noila's log has the test and the saved connection at 05:20 UTC. Before it, the log has failed tests to `172.17.0.5`, the address on Docker's network, which Windows cannot reach; that is not a fault of Noila.
 - Steps 6.3 to 6.10 were reported as passed too, but the log has no connection test and no save after 6.1, and the app database had one connection instead of four. The agent did not record them as passed and told the maintainer.

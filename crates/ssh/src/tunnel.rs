@@ -10,13 +10,17 @@ use russh::client::{self, AuthResult, DisconnectReason, Handle, Handler};
 use russh::keys::{Algorithm, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{ChannelOpenFailure, Disconnect, Preferred};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::config::endpoint_text;
 use crate::known_hosts::HostKeyStatus;
 use crate::{AuthMethod, HostKey, KnownHosts, SshConfig, SshError, SshSecrets, key};
 
+/// How long [`Tunnel::close`] waits for the connections through the tunnel to end by themselves. A client that has
+/// just closed its connection needs it: its last bytes, such as a database session's goodbye, may still be on their
+/// way. The app waits 3 seconds for all its connections when it quits (ADR-0026), so this is shorter.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long [`Tunnel::close`] waits for the server to end the connection.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the forwarder waits after the operating system refused to accept a connection, for example because
@@ -44,6 +48,8 @@ struct Shared {
     host_key: Mutex<Option<Result<HostKey, SshError>>>,
     /// The last connection that the SSH server did not forward.
     forward_error: Mutex<Option<SshError>>,
+    /// Tells the forwarder that the tunnel is closing.
+    closing: Notify,
     /// Set once, with the reason, when the SSH connection ends.
     closed: watch::Sender<Option<SshError>>,
 }
@@ -157,9 +163,13 @@ impl Tunnel {
         }
     }
 
-    /// Closes the local port and the connections through it, and ends the SSH connection.
-    pub async fn close(self) {
-        self.forwarder.abort();
+    /// Closes the local port, waits up to a second for the connections through it to end, and ends the SSH
+    /// connection. What a client wrote before it closed its connection reaches the database server; a connection
+    /// that is still open after the wait is closed.
+    pub async fn close(mut self) {
+        self.shared.closing.notify_one();
+        // The forwarder ends by itself, after the wait at the latest. An error means that it panicked.
+        let _ = (&mut self.forwarder).await;
         self.shared.mark_closed(SshError::ConnectionLost {
             reason: "the tunnel was closed".to_owned(),
         });
@@ -308,6 +318,7 @@ async fn connect(
         endpoint: endpoint.to_owned(),
         host_key: Mutex::new(None),
         forward_error: Mutex::new(None),
+        closing: Notify::new(),
         closed,
     });
     let client = Client {
@@ -395,8 +406,8 @@ pub(crate) fn preferred(known_types: &[String]) -> Preferred {
     }
 }
 
-/// Accepts connections on the local port and forwards each one, until the SSH connection ends. Dropping the
-/// listener closes the port; dropping the set ends the connections through it.
+/// Accepts connections on the local port and forwards each one, until the SSH connection ends or the tunnel closes.
+/// Dropping the listener closes the port; dropping the set ends the connections through it.
 async fn forward(
     listener: TcpListener,
     handle: Arc<Handle<Client>>,
@@ -420,8 +431,24 @@ async fn forward(
                 Err(_) => tokio::time::sleep(ACCEPT_RETRY).await,
             },
             () = wait_until_closed(&mut closed) => break,
+            () = shared.closing.notified() => {
+                drop(listener);
+                drain(&mut connections, &mut closed).await;
+                break;
+            }
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
         }
+    }
+}
+
+/// Waits until every connection has ended, the SSH connection has ended, or [`DRAIN_TIMEOUT`] has passed. A
+/// connection ends when both sides have closed it, so the server has then read everything that the client sent.
+async fn drain(connections: &mut JoinSet<()>, closed: &mut watch::Receiver<Option<SshError>>) {
+    let ended = async { while connections.join_next().await.is_some() {} };
+    tokio::select! {
+        () = ended => {}
+        () = wait_until_closed(closed) => {}
+        () = tokio::time::sleep(DRAIN_TIMEOUT) => {}
     }
 }
 

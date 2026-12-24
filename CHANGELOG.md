@@ -8,6 +8,10 @@ Every user-visible change updates the `[Unreleased]` section in the same commit.
 
 ## [Unreleased]
 
+### Fixed
+
+- A connection through an SSH tunnel is closed cleanly, after "Test connection" and when Noila disconnects or quits: the database server no longer counts it as an aborted client or logs "Aborted connection" for it (KI-64).
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

@@ -82,6 +82,7 @@ The maintainer decided two questions on 2026-12-14, in a question dialog:
    - Each connection to the local port gets its own `direct-tcpip` channel. Several may be open at once, which the driver's second connection for `KILL QUERY` needs (ADR-0004).
    - The listener stops when the SSH connection ends.
    - `close()` sends a disconnect and waits up to 5 s for the end. Dropping the tunnel stops the forwarder, and the SSH connection ends with its last handle.
+     Changed on 2026-12-24 (KI-64): `close()` first stops accepting connections and waits up to 1 s for the ones through the tunnel to end. Before, it stopped the forwarder at once, and the goodbye that a database session had just written to the local port was often lost, so the server counted an aborted client. The wait is short because quitting waits 3 s for every connection (ADR-0026); a connection still open after it is closed. Dropping the tunnel does not wait.
 
 6. **Keepalive.** Every 15 s of silence from the server; after 3 unanswered keepalives in a row the connection counts as lost (`SSH_CONNECTION_LOST`, "stopped answering keepalives"). Settings with 0 for either are refused, so keepalives cannot be turned off (§7.9).
 

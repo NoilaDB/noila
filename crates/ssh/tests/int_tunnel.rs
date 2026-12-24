@@ -506,6 +506,34 @@ async fn closing_or_dropping_the_tunnel_ends_the_port_and_the_session() {
     })
     .await;
 
+    // Closing the tunnel does not wait for long for a client that keeps its connection open, and then ends it.
+    let tunnel = setup
+        .open(AuthMethod::Password, &setup.password())
+        .await
+        .expect("opens");
+    let local = tunnel.local_endpoint().clone();
+    let mut open_stream = TcpStream::connect((local.host.as_str(), local.port))
+        .await
+        .expect("connects");
+    open_stream.write_all(b"ping").await.expect("writes");
+    let mut answer = [0_u8; 4];
+    open_stream
+        .read_exact(&mut answer)
+        .await
+        .expect("the echo answers");
+    let started = Instant::now();
+    tunnel.close().await;
+    let waited = started.elapsed();
+    assert!(waited < Duration::from_millis(2500), "closed in {waited:?}");
+    let mut rest = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), open_stream.read_to_end(&mut rest))
+        .await
+        .expect("the open connection ends with the tunnel");
+    eventually("the server ends the session", async || {
+        setup.server.open_sessions().await.expect("ps") == 0
+    })
+    .await;
+
     let tunnel = setup
         .open(AuthMethod::Password, &setup.password())
         .await
