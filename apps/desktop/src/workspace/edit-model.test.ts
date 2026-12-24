@@ -3,7 +3,10 @@ import type { Cell, EditColumn, ResultColumnItem } from "../ipc/bindings";
 import { editText } from "../results/cell-model";
 import {
   addRow,
-  columnEditable,
+  cellId,
+  clearCell,
+  columnEditing,
+  draftOf,
   draftValue,
   editCount,
   editRequest,
@@ -46,17 +49,20 @@ describe("the staged edits", () => {
     expect(editText({ srid: 0, byteLength: 21, preview: "01" })).toBeNull();
   });
 
-  it("edit only columns that are not generated and not bytes, BIT or geometry", () => {
+  it("edit text as text and bytes as hex, and neither generated columns nor geometry", () => {
     const column = (typeName: string): ResultColumnItem => ({ name: "c", typeName });
     const info: EditColumn = { name: "c", nullable: true, generated: false, required: false };
-    expect(columnEditable(column("VARCHAR(10)"), info)).toBe(true);
-    expect(columnEditable(column("INT"), info)).toBe(true);
-    expect(columnEditable(column("DATETIME"), info)).toBe(true);
-    for (const typeName of ["BINARY(4)", "VARBINARY(9)", "BLOB", "BIT(3)", "GEOMETRY", "VECTOR"]) {
-      expect(columnEditable(column(typeName), info)).toBe(false);
+    for (const typeName of ["VARCHAR(10)", "INT", "DATETIME", "BIT(3)"]) {
+      expect(columnEditing(column(typeName), info)).toBe("text");
     }
-    expect(columnEditable(column("INT"), { ...info, generated: true })).toBe(false);
-    expect(columnEditable(column("INT"), undefined)).toBe(false);
+    for (const typeName of ["BINARY(4)", "VARBINARY(9)", "BLOB"]) {
+      expect(columnEditing(column(typeName), info)).toBe("hex");
+    }
+    for (const typeName of ["GEOMETRY", "VECTOR"]) {
+      expect(columnEditing(column(typeName), info)).toBeNull();
+    }
+    expect(columnEditing(column("INT"), { ...info, generated: true })).toBeNull();
+    expect(columnEditing(column("INT"), undefined)).toBeNull();
   });
 
   it("send numbers as number literals and everything else as text", () => {
@@ -73,17 +79,25 @@ describe("the staged edits", () => {
       kind: "hex",
       text: "dead",
     });
-    // A preview that is not the whole value, geometry, and BIT cannot find a row.
+    // BIT is compared and stored as the number that its bits are, all 64 of them.
+    expect(readValue("101", "BIT(3)")).toEqual({ kind: "number", text: "5" });
+    expect(readValue("1".repeat(64), "BIT(64)")).toEqual({
+      kind: "number",
+      text: "18446744073709551615",
+    });
+    expect(readValue(null, "BIT(3)")).toEqual({ kind: "null" });
+    expect(draftValue(" 0110 ", "BIT(4)")).toEqual({ kind: "number", text: "6" });
+    expect(draftValue("0xDE ad", "VARBINARY(9)")).toEqual({ kind: "hex", text: "dead" });
+    // A preview that is not the whole value, and geometry, cannot find a row.
     expect(readValue({ byteLength: 300, preview: "de" }, "BLOB")).toBeNull();
     expect(readValue({ srid: 0, byteLength: 1, preview: "01" }, "POINT")).toBeNull();
-    expect(readValue("101", "BIT(3)")).toBeNull();
   });
 
   it("keep a change only while it differs from the value as read", () => {
     let edits = setCell(NO_EDITS, ROWS, 1, 1, "changed");
     expect(markOf(edits, ROWS.length, 1, 1)).toBe("changed");
     expect(markOf(edits, ROWS.length, 1, 0)).toBeNull();
-    expect(shownRow(edits, ROWS, 4, 1)).toEqual([2, "changed", null, "a\nb"]);
+    expect(shownRow(edits, ROWS, COLUMNS, 1)).toEqual([2, "changed", null, "a\nb"]);
     expect(editCount(edits)).toBe(1);
     edits = setCell(edits, ROWS, 1, 1, "second");
     expect(edits.updates.size).toBe(0);
@@ -99,7 +113,7 @@ describe("the staged edits", () => {
     edits = setCell(edits, ROWS, 4, 1, "new");
     expect(markOf(edits, ROWS.length, 3, 1)).toBe("default");
     expect(markOf(edits, ROWS.length, 4, 1)).toBe("inserted");
-    expect(shownRow(edits, ROWS, 4, 4)).toEqual([null, "new", null, null]);
+    expect(shownRow(edits, ROWS, COLUMNS, 4)).toEqual([null, "new", null, null]);
 
     edits = toggleDeleted(edits, ROWS.length, [0, 3]);
     expect([...edits.deletes]).toEqual([0]);
@@ -157,6 +171,87 @@ describe("the staged edits", () => {
         ],
       },
     });
+  });
+
+  it("undo one cell, of a row as read and of a new row", () => {
+    let edits = setCell(setCell(NO_EDITS, ROWS, 1, 1, "x"), ROWS, 1, 3, null);
+    expect(draftOf(edits, ROWS.length, 1, 3)).toBeNull();
+    expect(draftOf(edits, ROWS.length, 1, 0)).toBeUndefined();
+    edits = clearCell(edits, ROWS.length, 1, 3);
+    expect(draftOf(edits, ROWS.length, 1, 3)).toBeUndefined();
+    expect(draftOf(edits, ROWS.length, 1, 1)).toBe("x");
+    edits = clearCell(edits, ROWS.length, 1, 1);
+    expect(editCount(edits)).toBe(0);
+    expect(editCount(clearCell(edits, ROWS.length, 0, 0))).toBe(0);
+
+    edits = setCell(addRow(edits), ROWS, 3, 1, "new");
+    expect(draftOf(edits, ROWS.length, 3, 1)).toBe("new");
+    edits = clearCell(edits, ROWS.length, 3, 1);
+    expect(markOf(edits, ROWS.length, 3, 1)).toBe("default");
+  });
+
+  it("edit bytes: show them, compare them with the whole value, and send that as the original", () => {
+    const columns: ResultColumnItem[] = [
+      { name: "id", typeName: "INT" },
+      { name: "body", typeName: "BLOB" },
+      { name: "flags", typeName: "BIT(4)" },
+    ];
+    const info: EditColumn[] = columns.map(({ name }) => ({
+      name,
+      nullable: true,
+      generated: false,
+      required: false,
+    }));
+    const start = { byteLength: 300, preview: "ab".repeat(64) };
+    const rows: Cell[][] = [[1, start, "0101"]];
+    const whole = "ab".repeat(300);
+
+    let edits = setCell(NO_EDITS, rows, 0, 1, "00 FF", whole);
+    expect(shownRow(edits, rows, columns, 0)?.[1]).toEqual({ byteLength: 2, preview: "00ff" });
+    edits = setCell(edits, rows, 0, 2, "1111");
+    const key = [{ column: "id", value: { kind: "number", text: "1" } }];
+    expect(
+      editRequest(edits, rows, columns, KEY, info, new Map([[cellId(0, 1), whole]])),
+    ).toMatchObject({
+      kind: "ready",
+      request: {
+        edits: [
+          {
+            kind: "update",
+            key,
+            changes: [
+              {
+                column: "body",
+                original: { kind: "hex", text: whole },
+                value: { kind: "hex", text: "00ff" },
+              },
+              {
+                column: "flags",
+                original: { kind: "number", text: "5" },
+                value: { kind: "number", text: "15" },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    // Without the whole value, its original is not known, so the change is not sent.
+    expect(editRequest(edits, rows, columns, KEY, info)).toMatchObject({
+      kind: "problem",
+      problem: { problem: "notFindable" },
+    });
+    // The value as it was is no change, however its bytes are written.
+    expect(setCell(NO_EDITS, rows, 0, 1, whole.toUpperCase(), whole).updates.size).toBe(0);
+    expect(setCell(NO_EDITS, rows, 0, 1, start.preview, whole).updates.size).toBe(1);
+
+    const half = setCell(NO_EDITS, rows, 0, 1, "00 F", whole);
+    expect(shownRow(half, rows, columns, 0)?.[1]).toBe("00 F");
+    expect(editRequest(half, rows, columns, KEY, info)).toMatchObject({
+      problem: { column: "body", problem: "notHex" },
+    });
+    expect(editRequest(setCell(NO_EDITS, rows, 0, 2, "2"), rows, columns, KEY, info)).toMatchObject(
+      { problem: { column: "flags", problem: "notBits" } },
+    );
   });
 
   it("point at the first value that cannot be sent", () => {

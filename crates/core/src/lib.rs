@@ -9,6 +9,7 @@
 //! - [`Browse`] builds the data tab's SELECT through a dialect, with its filters, sort and page;
 //! - [`plan_edits`] writes the data tab's staged edits as SQL through a dialect, and [`apply_plan`] runs them in
 //!   one transaction;
+//! - [`copy_text`] writes rows as CSV, TSV, JSON or SQL, and [`cell_value_sql`] reads one whole value;
 //! - [`DbError`] is every failure, with a stable [`code`](DbError::code) for the IPC error shape (§7.6);
 //! - [`DbValue`] is a cell value as the server sent it, without lossy conversion (§7.5);
 //! - [`ServerInfo`] carries the flavor and version, by which drivers detect features (§7.1).
@@ -21,6 +22,7 @@
 
 mod browse;
 mod config;
+mod copy;
 mod driver;
 mod edit;
 mod error;
@@ -39,14 +41,15 @@ pub use async_trait::async_trait;
 
 pub use browse::{
     Browse, BrowseError, CheckedBrowse, ConditionError, ConditionProblem, Filter, FilterOperator,
-    FilterValue, SortDirection, SortKey,
+    FilterValue, SortDirection, SortKey, hex_bytes,
 };
 pub use config::{ConnectionConfig, Endpoint, Secret, SecretBundle, TlsConfig, TlsMode};
+pub use copy::{CopyError, CopyFormat, CopyRows, CopyValue, copy_text};
 pub use driver::{CancelHandle, CancelQuery, DbDriver, DbSession, ResultSink, SqlDialect};
 pub use edit::{
     ApplyError, ApplyIn, ApplyOutcome, Change, ColumnValue, EditError, EditKind, EditPlan,
     EditProblem, EditStatement, EditValue, Expect, NotEditable, RollbackReason, RowEdit,
-    apply_plan, plan_edits,
+    apply_plan, cell_value_sql, plan_edits,
 };
 pub use error::{DbError, ServerError, SqlPosition};
 pub use exec::{

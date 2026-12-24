@@ -5,7 +5,8 @@
 //! closes its connection first, so that the server counts no aborted client. Since T3.2 (ADR-0030): the rows show in
 //! the data grid, whose table for screen readers holds each value and NULL as "NULL, no value", on a session of the
 //! tab's own, which closes with the tab. Since T3.3 (ADR-0031): the tab's filter panel sorts and filters the rows on
-//! the server.
+//! the server. Since T3.6 (ADR-0034): a cell is copied, into the page instead of the clipboard, and shown in the cell
+//! viewer.
 //!
 //! It drives the app that `pnpm check:int` builds into `target/webdriver` (scripts/lib/webdriver.mjs): its own
 //! identifier, and every app directory in `target/webdriver/noila-data`, which this test empties first, so nothing
@@ -257,6 +258,46 @@ async fn click(app: &AppSession<'_>, xpath: &str) -> Element {
     element
 }
 
+/// Selects a cell of the grid by focusing it in the grid's table for screen readers. The first focus of the grid selects
+/// its first cell, so the cell is focused until it is selected.
+async fn select_cell(app: &AppSession<'_>, cell: &Element, what: &str) {
+    let started = Instant::now();
+    loop {
+        let selected = ok(
+            app.execute(
+                "arguments[0].focus(); return arguments[0].getAttribute('aria-selected');",
+                serde_json::json!([cell.reference()]),
+            )
+            .await,
+            &format!("selecting {what}"),
+        );
+        if selected == "true" {
+            return;
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            fail(app, &format!("{what} was not selected")).await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// Keeps what the page copies in `window.__copied`, so that the test neither reads nor changes the clipboard of the
+/// person at the computer. The webview's own `ClipboardItem` is used.
+const CLIPBOARD_SCRIPT: &str = r#"
+window.__copied = [];
+if (!navigator.clipboard) {
+  return 'no clipboard in this page';
+}
+navigator.clipboard.write = async (items) => {
+  const blob = await items[0].getType('text/plain');
+  window.__copied.push(await blob.text());
+};
+navigator.clipboard.writeText = async (text) => {
+  window.__copied.push(text);
+};
+return 'ready';
+"#;
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Docker, the WebDriver tools and the app built for them: run with pnpm check:int"]
 async fn the_tree_opens_a_table_of_a_saved_connection() {
@@ -424,25 +465,7 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "row 8's value",
     )
     .await;
-    // The first focus of the grid selects its first cell, so the value's cell is focused until it is selected.
-    let selected = Instant::now();
-    loop {
-        let found = ok(
-            app.execute(
-                "arguments[0].focus(); return arguments[0].getAttribute('aria-selected');",
-                serde_json::json!([value_cell.reference()]),
-            )
-            .await,
-            "selecting row 8's value",
-        );
-        if found == "true" {
-            break;
-        }
-        if selected.elapsed() > Duration::from_secs(10) {
-            fail(&app, "row 8's value was not selected").await;
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    select_cell(&app, &value_cell, "row 8's value").await;
     ok(app.press_keys("N").await, "typing into the grid");
     let editor = find(
         &app,
@@ -497,6 +520,85 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "the saved value, read again",
     )
     .await;
+
+    // The Copy menu and Ctrl+C copy the selected cell, and the cell viewer shows it (T3.6).
+    let clipboard = ok(
+        app.execute(CLIPBOARD_SCRIPT, serde_json::json!([])).await,
+        "keeping what the page copies",
+    );
+    assert_eq!(clipboard, "ready");
+    let saved = find(
+        &app,
+        &format!("({grid}//tr[td])[1]/td[last()]"),
+        "row 8's saved value",
+    )
+    .await;
+    select_cell(&app, &saved, "row 8's saved value").await;
+    click(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//button[normalize-space(.) = 'Copy']",
+    )
+    .await;
+    click(
+        &app,
+        "//*[@role='menuitem' and normalize-space(.) = 'SQL INSERT']",
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='status' and normalize-space(.) = 'Copied 1 row: SQL INSERT']",
+        "the copied row's message",
+    )
+    .await;
+    // WebDriver's keys would need a chord; the grid gets the same event that the keyboard makes.
+    ok(
+        app.execute(
+            "arguments[0].focus(); arguments[0].dispatchEvent(new KeyboardEvent('keydown', \
+             { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true, cancelable: true })); return null;",
+            serde_json::json!([saved.reference()]),
+        )
+        .await,
+        "pressing Ctrl+C in the grid",
+    );
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='status' and normalize-space(.) = 'Copied 1 row: Values only']",
+        "the message of Ctrl+C",
+    )
+    .await;
+    assert_eq!(
+        ok(
+            app.execute("return window.__copied;", serde_json::json!([]))
+                .await,
+            "what was copied",
+        ),
+        serde_json::json!([
+            "INSERT INTO `texts` (`value`) VALUES ('New value');\n",
+            "New value"
+        ])
+    );
+    let viewer =
+        "//*[@role='tabpanel' and not(@hidden)]//button[normalize-space(.) = 'Cell viewer']";
+    click(&app, viewer).await;
+    let shown = find(
+        &app,
+        "//section[@aria-label='Cell viewer']//textarea[@aria-label='Value of value']",
+        "the value in the cell viewer",
+    )
+    .await;
+    assert_eq!(
+        ok(
+            app.execute(
+                "return arguments[0].value;",
+                serde_json::json!([shown.reference()]),
+            )
+            .await,
+            "the cell viewer's text",
+        ),
+        "New value"
+    );
+    click(&app, viewer).await;
+
     // A transaction on the tab's session (T3.5): the tab shows it, closing the tab asks how to end it, and a
     // rollback ends it.
     let begin =

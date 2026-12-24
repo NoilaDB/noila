@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cell } from "../ipc/bindings";
 import {
+  areaSelection,
   editedText,
   FAKE_VISIBLE_ROWS,
   fakeDataEditor,
+  keyPress,
   selectionOf,
 } from "../test/fake-data-editor";
 import {
@@ -12,6 +14,7 @@ import {
   DataGrid,
   type DataGridColumn,
   type GridEditing,
+  type GridPick,
   initialWidth,
   moved,
   nullCellRenderer,
@@ -120,7 +123,7 @@ describe("the data grid", () => {
     }
   });
 
-  it("copies, cuts, pastes and deletes nothing until T3.6", () => {
+  it("leaves copying to its owner, and cuts, pastes and deletes nothing", () => {
     renderGrid();
     expect(props().keybindings).toMatchObject({
       copy: false,
@@ -130,6 +133,72 @@ describe("the data grid", () => {
     });
     expect(props().onPaste).toBeUndefined();
     expect(props().onCellEdited).toBeUndefined();
+  });
+
+  it("reports the copy keys, also on a keyboard layout with other letters", () => {
+    const onCopy = vi.fn();
+    render(
+      <DataGrid
+        columns={COLUMNS}
+        rowCount={1}
+        getRow={() => ROWS[0]}
+        sessionTimeZone={null}
+        label="The rows of t"
+        onCopy={onCopy}
+      />,
+    );
+    const press = (...args: Parameters<typeof keyPress>) => {
+      const event = keyPress(...args);
+      props().onKeyDown?.(event);
+      return event.cancel.mock.calls.length;
+    };
+    expect(press("c", "KeyC", { ctrlKey: true })).toBe(1);
+    expect(press("с", "KeyC", { ctrlKey: true })).toBe(1);
+    expect(press("c", "KeyJ", { metaKey: true })).toBe(1);
+    expect(onCopy).toHaveBeenCalledTimes(3);
+    expect(press("c", "KeyC")).toBe(0);
+    expect(press("C", "KeyC", { ctrlKey: true, shiftKey: true })).toBe(0);
+    expect(press("v", "KeyV", { ctrlKey: true })).toBe(0);
+    expect(onCopy).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports the selected range, columns or rows in the order that the user put the columns", () => {
+    const onPick = vi.fn<(pick: GridPick) => void>();
+    render(
+      <DataGrid
+        columns={COLUMNS}
+        rowCount={3}
+        getRow={(index) => ROWS[index]}
+        sessionTimeZone={null}
+        label="The rows of t"
+        onPick={onPick}
+      />,
+    );
+    act(() => {
+      props().onColumnMoved?.(0, 3);
+    });
+    const area = (selection: Parameters<typeof areaSelection>[0]) => {
+      act(() => {
+        props().onGridSelectionChange?.(areaSelection(selection));
+      });
+      return onPick.mock.lastCall?.[0].area;
+    };
+    const range = { x: 2, y: 1, width: 2, height: 2 };
+    expect(area({ range })).toEqual({
+      rows: [1, 2],
+      columns: [3, 0],
+    });
+    expect(area({ columns: [3, 0] })).toEqual({
+      rows: [0, 1, 2],
+      columns: [1, 0],
+    });
+    expect(area({ range, rows: [2, 0] })).toEqual({
+      rows: [0, 2],
+      columns: [1, 2, 3, 0],
+    });
+    expect(area({})).toBeNull();
+    // Selecting rows, whole, needs their numbers to be clickable, also in a read-only grid.
+    expect(props().rowMarkers).toBe("clickable-number");
   });
 
   it("shows the cells of rows that are not loaded yet as loading", () => {
@@ -415,8 +484,8 @@ describe("editing in the data grid", () => {
         (row: number, column: number) => marks[`${String(row)},${String(column)}`] ?? null,
       ),
       onEdit: vi.fn(),
-      onPick: vi.fn(),
     };
+    const onPick = vi.fn<(pick: GridPick) => void>();
     render(
       <DataGrid
         columns={COLUMNS}
@@ -425,9 +494,10 @@ describe("editing in the data grid", () => {
         sessionTimeZone="+05:00"
         label="The rows of t"
         editing={editing}
+        onPick={onPick}
       />,
     );
-    return editing;
+    return { ...editing, onPick };
   }
 
   it("opens the editor only on cells that can be edited, and keeps the grid's keys", () => {
@@ -475,7 +545,11 @@ describe("editing in the data grid", () => {
     act(() => {
       props().onGridSelectionChange?.(selectionOf(3, 0, [0, 1]));
     });
-    expect(editing.onPick).toHaveBeenLastCalledWith({ cell: { row: 0, column: 1 }, rows: [0, 1] });
+    expect(editing.onPick).toHaveBeenLastCalledWith({
+      cell: { row: 0, column: 1 },
+      rows: [0, 1],
+      area: { rows: [0, 1], columns: [0, 2, 3, 1] },
+    });
     expect(props().gridSelection?.current?.cell).toEqual([3, 0]);
   });
 
@@ -519,7 +593,7 @@ describe("editing in the data grid", () => {
     expect(document.activeElement).toBe(typed);
     expect([typed.selectionStart, typed.selectionEnd]).toEqual([1, 1]);
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "text", data: "x" }));
-    // Bytes are edited in the cell viewer (T3.6), not here.
+    // Bytes are edited in the cell viewer, not here.
     expect(provide?.({ ...cell(2, 0), location: [3, 0] } as never)).toBeUndefined();
   });
 

@@ -119,6 +119,16 @@ export const commands = {
 	/**  Says that the webview has taken a chunk of rows of the execution `execution_id`, so that the next can come. */
 	acknowledgeRows: (executionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("acknowledge_rows", { executionId }, options),
 	/**
+	 *  The whole binary value that `request` names, of the table `name` in `database`, read on the tab session
+	 *  `session_id`.
+	 */
+	cellValue: (sessionId: string, database: string, name: string, request: WholeValueRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WholeValue>("cell_value", { sessionId, database, name, request }, options),
+	/**
+	 *  Rows of the table `name` in `database` as text in the format that `request` asks for. The webview puts it on the
+	 *  clipboard.
+	 */
+	copyRows: (sessionId: string, database: string, name: string, request: CopyRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("copy_rows", { sessionId, database, name, request }, options),
+	/**
 	 *  Whether the rows of the table `name` in `database` can be edited, read on the tab session `session_id`, with
 	 *  what the columns allow.
 	 */
@@ -462,6 +472,47 @@ export type ConnectionSettings_Serialize = {
 	 *  database server as the SSH server sees it.
 	 */
 	ssh: SshSettings | null,
+};
+
+/**  A cell to copy, as the webview shows it. It says what a string means, which the cell alone does not. */
+export type CopyCellItem = { kind: "null" } | 
+/**  A new row's cell without a value. */
+{ kind: "default" } | 
+/**  A number that a JavaScript number holds. */
+{ kind: "number"; value: string } | 
+/**  A DECIMAL, or an integer beyond ±(2^53 − 1). */
+{ kind: "exact"; value: string } | { kind: "text"; value: string } | { kind: "json"; value: string } | { kind: "members"; value: string[] } | { kind: "bits"; value: string } | 
+/**  Binary data. If the preview is only its start, the whole value is read by the row's key. */
+{ kind: "bytes"; value: BinaryCell } | { kind: "geometry"; value: GeometryCell };
+
+/**  The formats of a copy, as `noila_core::CopyFormat` describes them. */
+export type CopyFormatItem = "values" | "csv" | "tsv" | "json" | "sqlInsert";
+
+/**  Rows to copy. */
+export type CopyRequest = CopyRequest_Serialize | CopyRequest_Deserialize;
+
+/**  Rows to copy. */
+export type CopyRequest_Deserialize = {
+	format: CopyFormatItem,
+	columns: string[],
+	/**  The rows, each with one cell per column. */
+	rows: CopyCellItem[][],
+	/**  The key of each row, as it was read, or `null` for a row that cannot be found by a key. */
+	keys: (ColumnValueItem[] | null)[],
+	/**  The session's time zone, if a TIMESTAMP column is copied. */
+	timestampZone?: string | null,
+};
+
+/**  Rows to copy. */
+export type CopyRequest_Serialize = {
+	format: CopyFormatItem,
+	columns: string[],
+	/**  The rows, each with one cell per column. */
+	rows: CopyCellItem[][],
+	/**  The key of each row, as it was read, or `null` for a row that cannot be found by a key. */
+	keys: (ColumnValueItem[] | null)[],
+	/**  The session's time zone, if a TIMESTAMP column is copied. */
+	timestampZone: string | null,
 };
 
 /**  A database of an open connection. */
@@ -1104,3 +1155,32 @@ export type VaultState =
 "locked" | 
 /**  The vault is unlocked until Noila exits. */
 "unlocked";
+
+/**  A whole binary value. */
+export type WholeValue = {
+	/**  Its bytes in lowercase hex; for a spatial value, the bytes of its WKB. */
+	hex: string,
+};
+
+/**  The value to read whole: where it is, and its start as the webview holds it. */
+export type WholeValueRequest = WholeValueRequest_Serialize | WholeValueRequest_Deserialize;
+
+/**  The value to read whole: where it is, and its start as the webview holds it. */
+export type WholeValueRequest_Deserialize = {
+	/**  The row's key, as it was read. */
+	key: ColumnValueItem[],
+	column: string,
+	shown: BinaryCell,
+	/**  A spatial value's SRID. */
+	srid?: number | null,
+};
+
+/**  The value to read whole: where it is, and its start as the webview holds it. */
+export type WholeValueRequest_Serialize = {
+	/**  The row's key, as it was read. */
+	key: ColumnValueItem[],
+	column: string,
+	shown: BinaryCell,
+	/**  A spatial value's SRID. */
+	srid: number | null,
+};

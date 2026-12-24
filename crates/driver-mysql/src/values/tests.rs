@@ -109,10 +109,26 @@ fn type_names_come_from_the_column_type_flags_and_character_set() {
             ResultColumn {
                 name: "c".to_owned(),
                 type_name: expected.to_owned(),
+                // These columns are made without a count of digits, which is 0.
+                fraction_digits: matches!(expected, "TIME" | "DATETIME" | "TIMESTAMP").then_some(0),
             },
             "{column_type:?} {flags:?} {character_set}"
         );
     }
+}
+
+#[test]
+fn a_time_column_says_how_many_fraction_digits_it_holds() {
+    let digits = |column_type, decimals| {
+        ColumnReader::new(&Column::new(column_type).with_decimals(decimals))
+            .result_column()
+            .fraction_digits
+    };
+    assert_eq!(digits(ColumnType::MYSQL_TYPE_TIME, 3), Some(3));
+    assert_eq!(digits(ColumnType::MYSQL_TYPE_DATETIME, 6), Some(6));
+    assert_eq!(digits(ColumnType::MYSQL_TYPE_TIMESTAMP, 0), Some(0));
+    assert_eq!(digits(ColumnType::MYSQL_TYPE_TIME, 31), None);
+    assert_eq!(digits(ColumnType::MYSQL_TYPE_NEWDECIMAL, 2), None);
 }
 
 #[test]

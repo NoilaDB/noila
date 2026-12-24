@@ -157,6 +157,13 @@ pub trait SqlDialect: Send + Sync {
     /// `bytes` as a binary string literal.
     fn quote_bytes(&self, bytes: &[u8]) -> String;
 
+    /// `bits`, which holds only `0` and `1`, as a literal of a BIT value (T3.6, ADR-0034).
+    fn quote_bits(&self, bits: &str) -> String;
+
+    /// The spatial value `wkb`, as the driver read it, with its spatial reference system, as an expression that a
+    /// spatial column takes (T3.6, ADR-0034).
+    fn quote_geometry(&self, srid: u32, wkb: &[u8]) -> String;
+
     /// The clause that returns at most `limit` rows after skipping `offset` (T3.3).
     fn pagination(&self, limit: u64, offset: u64) -> String;
 

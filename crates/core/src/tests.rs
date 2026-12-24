@@ -279,6 +279,14 @@ impl SqlDialect for FakeDialect {
         format!("X'{digits}'")
     }
 
+    fn quote_bits(&self, bits: &str) -> String {
+        format!("B'{bits}'")
+    }
+
+    fn quote_geometry(&self, srid: u32, wkb: &[u8]) -> String {
+        format!("geometry({srid}, {})", self.quote_bytes(wkb))
+    }
+
     fn pagination(&self, limit: u64, offset: u64) -> String {
         format!("LIMIT {limit} OFFSET {offset}")
     }
@@ -395,6 +403,7 @@ impl DbSession for FakeSession {
         sink.begin_result(&[ResultColumn {
             name: "n".to_owned(),
             type_name: "BIGINT".to_owned(),
+            fraction_digits: None,
         }])
         .await?;
         let limit = options
@@ -956,4 +965,5 @@ mod browse {
     }
 }
 
+mod copy;
 mod edit;

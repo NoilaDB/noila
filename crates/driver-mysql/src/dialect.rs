@@ -34,6 +34,16 @@ impl SqlDialect for MySqlDialect {
         format!("X'{}'", hex(bytes))
     }
 
+    fn quote_bits(&self, bits: &str) -> String {
+        format!("b'{bits}'")
+    }
+
+    /// The server's own storage format, which it also sends: the SRID in four little-endian bytes, then the WKB.
+    /// `ST_GeomFromWKB` would need the axis order for a geographic SRID on MySQL, an option that MariaDB lacks.
+    fn quote_geometry(&self, srid: u32, wkb: &[u8]) -> String {
+        format!("X'{}{}'", hex(&srid.to_le_bytes()), hex(wkb))
+    }
+
     fn pagination(&self, limit: u64, offset: u64) -> String {
         format!("LIMIT {limit} OFFSET {offset}")
     }

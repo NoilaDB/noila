@@ -18,7 +18,7 @@
 //! ordered by the table's key, read on the same session, so that each row is on exactly one page.
 
 mod browse;
-mod cells;
+pub mod cells;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -254,6 +254,8 @@ struct ChannelSink {
     /// The rows of the current result set that were skipped, and that were sent.
     skipped: u64,
     sent: u64,
+    /// The fraction digits of the current result set's columns.
+    fraction_digits: Vec<Option<u8>>,
 }
 
 #[async_trait]
@@ -261,6 +263,10 @@ impl ResultSink for ChannelSink {
     async fn begin_result(&mut self, columns: &[ResultColumn]) -> Result<(), DbError> {
         self.skipped = 0;
         self.sent = 0;
+        self.fraction_digits = columns
+            .iter()
+            .map(|column| column.fraction_digits)
+            .collect();
         send(
             &self.channel,
             ExecEvent::ResultStarted {
@@ -279,7 +285,14 @@ impl ResultSink for ChannelSink {
         let rows: Vec<Vec<Cell>> = rows
             .into_iter()
             .skip(usize::try_from(skip).unwrap_or(usize::MAX))
-            .map(|row| row.into_iter().map(Cell::from).collect())
+            .map(|row| {
+                row.into_iter()
+                    .enumerate()
+                    .map(|(at, value)| {
+                        Cell::new(value, self.fraction_digits.get(at).copied().flatten())
+                    })
+                    .collect()
+            })
             .collect();
         self.credits.take(self.ack_timeout).await?;
         self.sent += count - skip;
@@ -367,6 +380,7 @@ pub async fn run(
         skip_rows: u64::from(options.skip_rows),
         skipped: 0,
         sent: 0,
+        fraction_digits: Vec::new(),
     };
     let started = Instant::now();
     let outcome = sessions

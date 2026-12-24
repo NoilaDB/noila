@@ -142,6 +142,43 @@ export const en = {
     firstPage: "First page",
     previousPage: "Previous page",
     nextPage: "Next page",
+    copy: {
+      menu: "Copy",
+      formats: {
+        values: "Values only",
+        csv: "CSV with column names",
+        tsv: "TSV with column names",
+        json: "JSON",
+        sqlInsert: "SQL INSERT",
+      },
+      copied_one: "Copied {{count, number}} row: {{format}}",
+      copied_other: "Copied {{count, number}} rows: {{format}}",
+    },
+    viewer: {
+      label: "Cell viewer",
+      none: "Select a cell to see its whole value.",
+      row: "row {{row, number}}",
+      view: "Show as",
+      modes: { image: "Image", json: "JSON", text: "Text", hex: "Hex", bytes: "Edit bytes" },
+      bytes_one: "{{count, number}} byte",
+      bytes_other: "{{count, number}} bytes",
+      characters_one: "{{count, number}} character",
+      characters_other: "{{count, number}} characters",
+      undo: "Undo change",
+      enter: "Enter a value",
+      read: "Read the whole value",
+      noKey:
+        "Only the first bytes are shown: the row cannot be found by a key, so the rest cannot be read.",
+      notJson: "The text is not valid JSON.",
+      mixedLineBreaks:
+        "This text mixes kinds of line breaks. Editing it here makes each of them a line feed.",
+      dumpCut: "The first {{count, number}} bytes:",
+      tooLongToEdit: "Values of more than {{count, number}} bytes cannot be edited here.",
+      bytesLabel: "Bytes of {{name}}",
+      bytesHint: "Two hex digits for each byte. Blanks and line breaks do not count.",
+      brokenImage: "The image cannot be shown. See its bytes under Hex.",
+      imageLabel: "The image in {{name}}",
+    },
     edit: {
       toolbar: "Edits",
       addRow: "Add row",
@@ -171,6 +208,9 @@ export const en = {
       },
       problems: {
         notANumber: "Row {{row, number}}, {{column}}: enter a number, or set it to NULL.",
+        notBits: "Row {{row, number}}, {{column}}: enter 1 to 64 bits, each 0 or 1.",
+        notHex:
+          "Row {{row, number}}, {{column}}: enter bytes as hex digits, two for each byte, or set it to NULL.",
         required: "Row {{row, number}}, {{column}}: a new row needs a value here.",
         notFindable:
           "Row {{row, number}} cannot be found by its key: its key value is too long to be sent.",
@@ -468,6 +508,13 @@ export const en = {
     DB_RESULT_DELIVERY_FAILED: "The results could not be shown.",
     NOTHING_MORE_TO_LOAD: "There are no more rows to load.",
     RESULT_CHANGED: "The result changed since it was loaded. Refresh it.",
+    VALUE_CHANGED:
+      "The value was changed or its row deleted since the rows were read. Refresh the rows and try again.",
+    VALUE_TOO_LARGE: "The value is too large to be shown whole.",
+    COPY_TOO_LARGE: "The selected binary values are too large to be copied at once.",
+    COPY_VALUE_CUT:
+      "Nothing was copied: only the first bytes of a selected value are loaded, and its row has no key to read the rest by.",
+    COPY_FAILED: "The selected cells could not be copied.",
     FILTER_INVALID: "A filter cannot be used.",
     CONDITION_INVALID: "The SQL condition cannot be used.",
     PAGE_SIZE_INVALID: "This page size cannot be used.",

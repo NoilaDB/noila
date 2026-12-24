@@ -13,6 +13,9 @@ publish.workspace = true
 # Boxes the futures of async trait methods, so that drivers and sessions work as trait objects: an `async fn`
 # in a trait is not dyn compatible on the pinned toolchain (ADR-0017).
 async-trait = "=0.1.92"
+# Copying as JSON: escapes strings and checks that a JSON column's text is JSON (T3.6, ADR-0034).
+serde = { version = "=1.0.230", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 thiserror = "=2.0.21"
 # Wipes secrets from memory when they are dropped (R6).
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }

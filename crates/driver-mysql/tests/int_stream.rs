@@ -211,10 +211,21 @@ async fn query(
     (statement.columns.unwrap_or_default(), statement.rows)
 }
 
+/// A column as the driver describes it. A time type of `all_types` holds six fraction digits, the others none.
 fn column(name: &str, type_name: &str) -> ResultColumn {
+    let time = matches!(type_name, "TIME" | "DATETIME" | "TIMESTAMP");
     ResultColumn {
         name: name.to_owned(),
         type_name: type_name.to_owned(),
+        fraction_digits: time.then_some(6),
+    }
+}
+
+/// A column of a time type without a fraction of a second.
+fn whole_seconds(name: &str, type_name: &str) -> ResultColumn {
+    ResultColumn {
+        fraction_digits: Some(0),
+        ..column(name, type_name)
     }
 }
 
@@ -590,10 +601,10 @@ async fn zero_dates(session: &mut MySqlSession, image: ServerImage) {
         columns,
         vec![
             column("c_date", "DATE"),
-            column("c_datetime", "DATETIME"),
-            column("c_timestamp", "TIMESTAMP"),
+            whole_seconds("c_datetime", "DATETIME"),
+            whole_seconds("c_timestamp", "TIMESTAMP"),
             column("c_year", "YEAR"),
-            column("c_time", "TIME"),
+            whole_seconds("c_time", "TIME"),
         ],
         "{image}"
     );

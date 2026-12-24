@@ -304,6 +304,41 @@ pub fn plan_edits(
     })
 }
 
+/// The SELECT that reads the whole value of `column` in the row of `table` with `key`, for a value of which the
+/// result holds only the first bytes (T3.6, ADR-0034).
+///
+/// # Errors
+///
+/// An [`EditProblem`] if the table has no such column, or `key` does not name the columns of its row key.
+pub fn cell_value_sql(
+    dialect: &dyn SqlDialect,
+    table: &TableRef,
+    description: &TableDescription,
+    key: &[ColumnValue],
+    column: &str,
+) -> Result<String, EditProblem> {
+    let row_key = description.row_key().ok_or(EditProblem::KeyMismatch)?;
+    if !description.columns.iter().any(|found| found.name == column) {
+        return Err(EditProblem::UnknownColumn(column.to_owned()));
+    }
+    let target = format!(
+        "{}.{}",
+        dialect.quote_identifier(&table.database),
+        dialect.quote_identifier(&table.name)
+    );
+    let planner = Planner {
+        dialect,
+        description,
+        key: &row_key,
+        target: &target,
+    };
+    let condition = planner.key_condition(key)?;
+    Ok(format!(
+        "SELECT {} FROM {target} WHERE {condition}",
+        dialect.quote_identifier(column)
+    ))
+}
+
 struct Planner<'a> {
     dialect: &'a dyn SqlDialect,
     description: &'a TableDescription,

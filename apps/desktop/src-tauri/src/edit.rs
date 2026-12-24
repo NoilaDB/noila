@@ -166,7 +166,8 @@ impl From<EditValueItem> for EditValue {
     }
 }
 
-fn values(items: Vec<ColumnValueItem>) -> Vec<ColumnValue> {
+/// The core's values of `items`.
+pub fn values(items: Vec<ColumnValueItem>) -> Vec<ColumnValue> {
     items
         .into_iter()
         .map(|item| ColumnValue {

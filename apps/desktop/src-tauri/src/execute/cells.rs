@@ -5,14 +5,14 @@
 //!   decimal text. DECIMAL is always its text.
 //! - FLOAT and DOUBLE are numbers, written with the fewest digits that read back as the same value.
 //! - Binary values and geometry travel as their length and a preview of their first [`PREVIEW_BYTES`] bytes in hex.
-//!   The full value is not sent with the result (KI-44).
-//! - Dates and times are their text as the server writes it, with zero parts kept; BIT is its bits as `0` and `1`;
+//!   The full value is fetched on demand (`cell_value` in copy.rs, ADR-0034).
+//! - Dates and times are their text as the server writes it, with zero parts and the column's fraction digits kept; BIT is its bits as `0` and `1`;
 //!   SET is the list of its members.
 
 use std::fmt::Write as _;
 
 use noila_core::{Date, DateTime, DbValue, Time};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The largest integer that a JavaScript number holds exactly: 2^53 − 1.
 pub const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
@@ -56,7 +56,7 @@ pub enum NumberCell {
 }
 
 /// A binary value: its length and its first bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BinaryCell {
     /// The value's length in bytes. LONGBLOB, the largest, holds less than 2^32 bytes.
@@ -67,7 +67,7 @@ pub struct BinaryCell {
 }
 
 /// A spatial value: its spatial reference system and its well-known binary (WKB), shortened as a binary value is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryCell {
     /// The spatial reference system ID; 0 when none is set.
@@ -78,8 +78,10 @@ pub struct GeometryCell {
     pub preview: String,
 }
 
-impl From<DbValue> for Cell {
-    fn from(value: DbValue) -> Self {
+impl Cell {
+    /// The cell of `value`, in a column whose time type holds `fraction_digits` digits of a second's fraction
+    /// ([`ResultColumn::fraction_digits`](noila_core::ResultColumn::fraction_digits)).
+    pub fn new(value: DbValue, fraction_digits: Option<u8>) -> Self {
         match value {
             DbValue::Null => Self::Null,
             DbValue::Int(int) => integer(i128::from(int)),
@@ -101,8 +103,8 @@ impl From<DbValue> for Cell {
             DbValue::Bit { bits, width } => Self::Text(bit_text(bits, width)),
             DbValue::Year(year) => Self::Number(NumberCell::Integer(i64::from(year))),
             DbValue::Date(date) => Self::Text(date_text(date)),
-            DbValue::Time(time) => Self::Text(time_text(time)),
-            DbValue::DateTime(date_time) => Self::Text(date_time_text(date_time)),
+            DbValue::Time(time) => Self::Text(time_text(time, fraction_digits)),
+            DbValue::DateTime(date_time) => Self::Text(date_time_text(date_time, fraction_digits)),
             DbValue::Set(members) => Self::Members(members),
             DbValue::Geometry { srid, wkb } => Self::Geometry(GeometryCell {
                 srid,
@@ -129,9 +131,13 @@ fn length(bytes: &[u8]) -> u32 {
 
 /// The first [`PREVIEW_BYTES`] of `bytes` in lowercase hex.
 fn preview(bytes: &[u8]) -> String {
-    let shown = &bytes[..bytes.len().min(PREVIEW_BYTES)];
-    let mut text = String::with_capacity(shown.len() * 2);
-    for byte in shown {
+    hex(&bytes[..bytes.len().min(PREVIEW_BYTES)])
+}
+
+/// `bytes` in lowercase hex.
+pub fn hex(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
         // Writing to a String cannot fail.
         let _ = write!(text, "{byte:02x}");
     }
@@ -151,34 +157,41 @@ fn date_text(date: Date) -> String {
     format!("{:04}-{:02}-{:02}", date.year, date.month, date.day)
 }
 
-/// `.ffffff` when there is a fraction of a second, else nothing. The digits are the value's, not the column's: a
-/// TIME(3) of 12:00:00.500 is `12:00:00.500000`, and one of 12:00:00.000 is `12:00:00` (KI-45).
-fn fraction(microseconds: u32) -> String {
-    if microseconds == 0 {
-        String::new()
-    } else {
-        format!(".{microseconds:06}")
+/// The fraction of a second with the column's `digits`, as the server writes it: `.500` in a TIME(3), and nothing in
+/// a TIME. Without `digits`, or when they cannot hold the value, all six digits of a value that has a fraction.
+fn fraction(microseconds: u32, digits: Option<u8>) -> String {
+    let all = format!("{microseconds:06}");
+    match digits.map(usize::from) {
+        Some(digits) if digits <= 6 && all[digits..].bytes().all(|digit| digit == b'0') => {
+            if digits == 0 {
+                String::new()
+            } else {
+                format!(".{}", &all[..digits])
+            }
+        }
+        _ if microseconds == 0 => String::new(),
+        _ => format!(".{all}"),
     }
 }
 
-fn time_text(time: Time) -> String {
+fn time_text(time: Time, digits: Option<u8>) -> String {
     format!(
         "{}{:02}:{:02}:{:02}{}",
         if time.negative { "-" } else { "" },
         time.hours,
         time.minutes,
         time.seconds,
-        fraction(time.microseconds)
+        fraction(time.microseconds, digits)
     )
 }
 
-fn date_time_text(value: DateTime) -> String {
+fn date_time_text(value: DateTime, digits: Option<u8>) -> String {
     format!(
         "{} {:02}:{:02}:{:02}{}",
         date_text(value.date),
         value.hour,
         value.minute,
         value.second,
-        fraction(value.microseconds)
+        fraction(value.microseconds, digits)
     )
 }
