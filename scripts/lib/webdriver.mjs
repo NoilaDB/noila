@@ -118,6 +118,8 @@ export function webdriverPaths(platform) {
     edgeDriver: platform === "win32" ? `${WEBDRIVER_DIR}/msedgedriver.exe` : null,
     /** Where the smoke build of the app ends up. */
     builtApp: `target/debug/${exe("noila", platform)}`,
+    /** The same for the release build that `pnpm perf` measures. */
+    builtRelease: `target/release/${exe("noila", platform)}`,
     /** Where the smoke test starts it: a copy, because `cargo test` builds the app again in target/debug. */
     app: `${WEBDRIVER_DIR}/${exe("noila", platform)}`,
   };

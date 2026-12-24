@@ -71,9 +71,10 @@ export function harnessContainers(run) {
  * updates itself. An old copy of the app is removed first, so that a failed build leaves none to test.
  *
  * @param {CheckIntIo} io
+ * @param {{ release?: boolean }} options `release` for the optimized build that `pnpm perf` measures
  * @returns {boolean}
  */
-export function buildSmokeApp(io) {
+export function buildSmokeApp(io, { release = false } = {}) {
   const { run, log } = io;
   const paths = webdriverPaths(io.platform);
   const missing = [paths.tauriDriver, paths.edgeDriver].filter(
@@ -100,11 +101,13 @@ export function buildSmokeApp(io) {
     SMOKE_CONFIG,
     `${JSON.stringify(smokeConfig(JSON.parse(io.read(APP_CONFIG))), null, 2)}\n`,
   );
-  const pnpm = io.pnpm(SMOKE_BUILD_ARGS);
+  const pnpm = io.pnpm(
+    release ? SMOKE_BUILD_ARGS.filter((arg) => arg !== "--debug") : SMOKE_BUILD_ARGS,
+  );
   if (run(pnpm.command, pnpm.args).status !== 0) {
     return false;
   }
-  io.copy(paths.builtApp, paths.app);
+  io.copy(release ? paths.builtRelease : paths.builtApp, paths.app);
   log(`Built ${paths.app}.`);
   return true;
 }

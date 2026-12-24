@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and KI-49 closed, KI-66 added, KI-43, KI-47 and KI-59 updated, ADR-0034). Before that: 2026-12-24 (T3.5: manual transactions, KI-65 added; KI-62 updated, ADR-0033). Before that: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish before it closes, with `int_ssh_tunnel` checking `Aborted_clients`, ADR-0022). Before that: 2026-12-24 (Checkpoint D: KI-64 added; its number follows KI-40 to KI-63, which Phase 3 uses; KI-2 and KI-18 updated). Before that: 2026-12-16 (T3.4: editing a table's rows, KI-59 to KI-63 added; KI-49 updated, ADR-0032). Before that: 2026-12-16 (T3.3: sorting, filtering and paging the data tab, KI-54 to KI-58 added; KI-40, KI-48 and KI-50 updated, ADR-0031). Before that: 2026-12-16 (T3.2: the data grid, KI-49 to KI-53 added; KI-40, KI-41 and KI-43 to KI-48 updated, ADR-0030). Before that: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-24 (T3.7: the budgets measured, KI-67 and KI-68 added, KI-35, KI-47, KI-50 and KI-58 updated, ADR-0035). Before that: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and KI-49 closed, KI-66 added, KI-43, KI-47 and KI-59 updated, ADR-0034). Before that: 2026-12-24 (T3.5: manual transactions, KI-65 added; KI-62 updated, ADR-0033). Before that: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish before it closes, with `int_ssh_tunnel` checking `Aborted_clients`, ADR-0022). Before that: 2026-12-24 (Checkpoint D: KI-64 added; its number follows KI-40 to KI-63, which Phase 3 uses; KI-2 and KI-18 updated). Before that: 2026-12-16 (T3.4: editing a table's rows, KI-59 to KI-63 added; KI-49 updated, ADR-0032). Before that: 2026-12-16 (T3.3: sorting, filtering and paging the data tab, KI-54 to KI-58 added; KI-40, KI-48 and KI-50 updated, ADR-0031). Before that: 2026-12-16 (T3.2: the data grid, KI-49 to KI-53 added; KI-40, KI-41 and KI-43 to KI-48 updated, ADR-0030). Before that: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -183,7 +183,7 @@ Last reviewed: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and K
 - Area: object tree, performance
 - Since: 2026-12-14 (T2.8, object tree)
 - Detail: The filter above the tree matches the databases and objects that are already loaded (ADR-0025). It does not open connections or load folders, so an object in a folder that was never expanded is not found. Every visible row is rendered: a database with thousands of tables renders thousands of rows. This was not measured; MASTER.md §11.5 sets no time budget for the tree.
-- Closed by: a virtualized tree and a measurement with a large schema in `docs/perf.md` (created in T3.7); a search that also asks the server, if users need it.
+- Closed by: a virtualized tree and a measurement with a large schema in `docs/perf.md` (T3.7 did not measure the tree); a search that also asks the server, if users need it.
 
 ### KI-36: The WebDriver smoke test covers one path, and does not run on macOS or in CI on Windows
 - Area: testing
@@ -242,8 +242,8 @@ Last reviewed: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and K
 ### KI-47: Chunks are counted in rows, not in bytes
 - Area: SQL execution (MySQL driver and app)
 - Since: 2026-12-16 (T3.1b)
-- Detail: A chunk holds 1,000 rows, whatever their size, and text travels whole: §7.3 shortens only binary values. A result whose rows hold large texts, such as LONGTEXT values of a megabyte each, makes chunks of a gigabyte in the driver, in the app and in the webview. The memory tests use rows of about 65 bytes of JSON (ADR-0028, ADR-0029).
-- Closed by: ending a chunk at a size in bytes too, or shortening long text as binary is shortened (T3.7), with a test of a large-text result. T3.6 did not change it: copying and the cell viewer use the whole text that the webview holds.
+- Detail: A chunk holds 1,000 rows, whatever their size, and text travels whole: §7.3 shortens only binary values. A result whose rows hold large texts, such as LONGTEXT values of a megabyte each, makes chunks of a gigabyte in the driver, in the app and in the webview. The memory tests use rows of about 65 bytes of JSON (ADR-0028, ADR-0029). Measured in T3.7 (`docs/perf.md`): opening 1,000 rows with 64 KiB of text each, 66 MB in one chunk, took 1 s, and the app's and its webview's memory rose from 156 MB to 559 MB for a moment. Larger values were not tried.
+- Closed by: ending a chunk at a size in bytes too, or shortening long text as binary is shortened, with a test of a large-text result. T3.6 did not change it: copying and the cell viewer use the whole text that the webview holds.
 
 ### KI-48: "Load more" runs the query again
 - Area: SQL execution (app)
@@ -255,7 +255,7 @@ Last reviewed: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and K
 - Area: data grid
 - Since: 2026-12-16 (T3.2)
 - Detail: ADR-0005 found that Glide's `scrollTo` lands short past 33,554,432 px of grid height (6,640 rows short at row 500,000 of 1,000,000), and asks for scrollTop to be set proportionally there. Nothing goes to a row yet, so the workaround is not written and the test at rows 500,000 and 999,999 of 1,000,000 has not run (ADR-0030). Since T3.3 the data tab holds one page of at most 5,000 rows, 150,000 px, far below the limit (ADR-0031); a grid of more than 1,118,481 rows of 30 px would reach it.
-- Closed by: the first grid that can hold that many rows, or a "go to row" (T3.7's benchmark at the latest), with the workaround and the test.
+- Closed by: the first grid that can hold that many rows, or a "go to row", with the workaround and the test. T3.7 did not need it: its benchmark goes through the 1,000,000 rows in pages of 5,000.
 
 ### KI-51: Column widths and order are not kept
 - Area: data grid
@@ -303,7 +303,8 @@ Last reviewed: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and K
 - Area: data tab (performance)
 - Since: 2026-12-16 (T3.3)
 - Detail: Before each page, `browse_table` describes the table on the tab session to find its key (ADR-0031): one more round trip and the metadata queries of `describe_table` for each page. Over a slow link or an SSH tunnel each page waits for them.
-- Closed by: keeping the key with the tab until Refresh, if T3.7's measurements show that it matters, with a test.
+- Measured in T3.7 (`docs/perf.md`): with a local server, a page of 5,000 rows is drawn 38 ms after the click, the key's query included, so it does not matter there. A slow link was not measured.
+- Closed by: keeping the key with the tab until Refresh, if a measurement over a slow link shows that it matters, with a test.
 
 ### KI-59: Spatial and VECTOR values, and long binary values, cannot be edited
 - Area: data tab (editing)
@@ -345,3 +346,15 @@ Last reviewed: 2026-12-24 (T3.6: copying and the cell viewer: KI-44, KI-45 and K
 - Since: 2026-12-24 (T3.6)
 - Detail: The webview holds the first 64 bytes of a binary value or geometry, and Rust reads the rest by the row's key (ADR-0034). In a view, in a table without a primary key or a unique key of NOT NULL columns, and for a row with a key longer than the preview, the rest cannot be read: the cell viewer shows the first bytes and says so, and a copy that includes such a value copies nothing and says why. The same happens over the limits: 16 MiB for a value in the viewer, and 64 MiB of such values in one copy.
 - Closed by: the export wizard (T8.1), which streams a table from the server, or reading the value by the page's own query, with tests.
+
+### KI-67: The performance budgets are measured on one fast workstation only
+- Area: performance
+- Since: 2026-12-24 (T3.7)
+- Detail: MASTER.md §11.5 asks for a cold start under 2 s on a mid-range Windows laptop. The start took 0.5 s, but on a workstation with 24 cores and an NVMe disk, and with the program's files already in Windows' memory (`docs/perf.md`). A laptop, and a start after a restart of Windows, were not measured. Scrolling was measured by setting the scroll position, not with a mouse wheel or a touchpad. The budget of 250 MB of idle memory does not say how to count: the private working set is 92 MB, but the sum of the working sets, which counts memory that the processes share once for each of them, is 387 MB.
+- Closed by: `pnpm perf`, or a start timed by hand, on a mid-range laptop after a restart, and the maintainer's decision on which measure of memory the budget means.
+
+### KI-68: Pages far into a large table load more slowly
+- Area: data tab (performance)
+- Since: 2026-12-24 (T3.7; the pages since T3.3)
+- Detail: A page is read with `LIMIT … OFFSET …` (ADR-0031), so the server reads and drops every row before it. In a table of 1,000,000 short rows sorted by its key, with a local server, the last pages of 5,000 rows took about 105 ms and the first ones 37 ms (`docs/perf.md`). Larger tables, wider rows and a sort without an index will be slower; this was not measured.
+- Closed by: reading the next page from the last row's key where the sort allows it, with a test, if users meet it.
