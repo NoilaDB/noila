@@ -1,11 +1,10 @@
 # Progress
 
 ## Now
-- Phase: 2 — v0.2 Connections and object tree (Phase 1 closed with Checkpoint C on 2026-12-12)
-- Current task: **Checkpoint D**, `docs/manual-tests/v0.2.md`: run and recorded, v0.2.0 published on 2026-12-24 (entries "Checkpoint D, …" under Done).
-- Status: waiting for the maintainer. The pull request from `docs/checkpoint-d-results` records the results; the checkpoint is passed, and Phase 2 closed, when the maintainer says so. Step 10.7 failed through SSH (KI-64), and steps of parts 6 to 10 were not run, both by the maintainer's decision.
-- Exception to the phase gate (MASTER.md §13), by the maintainer's decision of 2026-12-16: the maintainer runs parts 3 to 12 later and asked the agent to start T3.1 meanwhile ("Ha, T3.1ni boshla"), after the agent said that §12 and §13 have the agent wait at the checkpoint. T3.1 runs on its own branch from `main` at `63386db`; its pull request is not merged until Checkpoint D passes, so that `main` stays at v0.2.0 for a possible v0.2.1.
-- Next action: after the maintainer closes the checkpoint, fix KI-64 in its own pull request; then merge the pull requests of T3.1 to T3.4, each rebased on `main` and at the maintainer's word: #34, #35, #37, #38. #36 (T3.2) was already squash-merged on 2026-12-16, into the branch of #35 and not into `main`, so #35 now also contains T3.2. Then T3.5.
+- Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
+- Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
+- Current task: merge the pull requests of T3.1 to T3.4 into `main`, one after another, each at the maintainer's word. #34 (T3.1a) was merged on 2026-12-24 as `39bc407`; #40 (the fix of KI-64) is this change. Next is #35 (T3.1b, which also contains T3.2, because #36 was squash-merged into its branch on 2026-12-16 and not into `main`), at the maintainer's "#40 dan keyin #35 ni ham main ga birlashtir"; then #37 (T3.3) and #38 (T3.4).
+- Next action: #35, #37 and #38, each with `main` merged into its branch, its base changed to `main`, and its CI run again. Then T3.5.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -54,7 +53,7 @@
 | A | passed | 2026-12-04 | Approved starting application code and accepted ADR-0001 to ADR-0003. All answers are in the "Checkpoint A" entry under Done. |
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
 | C | passed | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, passed ("7.1 ham o'tdi"). Details in "Checkpoint C, part 1" and "part 2" under Done. |
-| D | in progress | | The script, `docs/manual-tests/v0.2.md`, is written in T2.10. Part 1 (2026-12-15): v0.2.0 prepared by the agent and merged (#33). Part 2 (2026-12-15): the maintainer tagged `v0.2.0` and approved the release run, run 49521280866 passed, and the agent checked the draft. Details in "Checkpoint D, part 1" and "part 2" under Done. Parts 3 to 12 (2026-12-24): the short route passed except 10.7 through SSH (KI-64); v0.2.0 published. Waiting for the maintainer to close the checkpoint. |
+| D | passed, 10.7 failed through SSH (KI-64) | 2026-12-24 | The script, `docs/manual-tests/v0.2.md`, is written in T2.10. Part 1 (2026-12-15): v0.2.0 prepared by the agent and merged (#33). Part 2 (2026-12-15): the maintainer tagged `v0.2.0` and approved the release run, run 49521280866 passed, and the agent checked the draft. Details in "Checkpoint D, part 1" and "part 2" under Done. Parts 3 to 12 (2026-12-24): the short route passed except 10.7 through SSH (KI-64); v0.2.0 published. Closed by the maintainer with the merge of #39. |
 | E | pending | | |
 | F | pending | | |
 
@@ -102,6 +101,37 @@
   - 3.1 passed ("Qayta o'tkazdim, 3.1 va 4.3 o'tdi"): the log has "Noila 0.1.1 starting" at 05:04:43 UTC and "no update available" twice. 0.2.0 was not installed yet at that report, so the agent asked for 4.2 and 4.3 again;
   - 4.1 passed: the maintainer's output shows the installer's SHA-256 (`770ab947…0374`) equal to its line in `SHA256SUMS.txt`;
   - 4.2 and 4.3 passed ("0.2.0 ni ustidan o'rnatdim, 4.3 o'tdi"): the installed version is 0.2.0, the log has "Noila 0.2.0 starting" at 05:07:14 UTC and no `start-up failed`, the app database went from schema 1 to 3, and the saved window size and position are the same as after 0.1.1 (960 × 761 at 1122, 212). The theme, the panel widths and the update setting are as the maintainer reported them.
+
+### T3.1a — Streaming execution in the MySQL driver — 2026-12-16
+- Branch `feat/T3.1a-driver-streaming`, started at the maintainer's "Ha, T3.1ni boshla" on 2026-12-16, from `main` at `63386db`, before Checkpoint D passed (the exception under "Now"). Its pull request, #34, waited for Checkpoint D, which closed on 2026-12-24; then `main` was merged into the branch, with conflicts only in `KNOWN_ISSUES.md` and this file.
+- Scope: MASTER.md §13 T3.1, §7.3 and §7.5, the driver's part. T3.1 is split into T3.1a and T3.1b because it is larger than a day; the maintainer was told on 2026-12-16 (ADR-0028). AC of T3.1 covered here: integration tests for every fixture type, and memory that stays bounded while 1,000,000 rows stream, measured in the driver. Left for T3.1b: the `Channel`, backpressure from the webview, "load more" and the transport rules, and the end-to-end measurement.
+- The agent's choices are in ADR-0028:
+  - every statement runs as text (`query_iter`), and each value is read by its column's type, flags and character set, with no conversion;
+  - chunks of `chunk_rows`; the next row is read only after the sink has taken the chunk;
+  - rows past the row limit are read and dropped, so that the statement ends at once and its locks go; a pause at the limit was not chosen, because the open statement would hold metadata locks and the server drops it after `net_write_timeout`;
+  - a result set's warnings are reported as unknown when the next statement has no result set; `StatementStatus::warnings` became `Option<u32>`;
+  - after a sink failure the rest of the batch is read and dropped; statement timeouts return `NotSupportedYet` until T4.4;
+  - memory is measured with `memory-stats` 1.2.0 (tests only), because the workspace forbids the `unsafe` code of a counting allocator.
+- Found on the way:
+  - `mysql_async`'s `QueryResult::next()` returns the end of a result set only after it has read the next statement's reply, whose OK packet replaces the result set's warnings; and an error in that reply cannot be told from an error in a row (KI-42);
+  - a `QueryResult` that is dropped unread is read by the connection's next query, which then reports its errors: the first version of the failing-sink test passed without the drain, so the test now ends its batch with a failing statement;
+  - the WebView2 Runtime was updated to 159.0.4402.55 overnight, so the first `pnpm check:int` failed its "smoke app" step on the WebDriver version (its tests passed); `pnpm webdriver:setup` installed Microsoft Edge WebDriver 159.0.4402.55, signed by Microsoft, into `target/webdriver`.
+- What was built:
+  - `crates/driver-mysql/src/values.rs` (new), with `values/tests.rs` (new, 14 tests): `ColumnReader`, the type names and the values of the text protocol;
+  - `crates/driver-mysql/src/execute.rs` (new): the batch, chunks, the row limit, statuses and the drain;
+  - `session.rs`: `execute_stream`; `lib.rs`: the crate's description;
+  - `crates/core/src/exec.rs`: `StatementStatus::warnings` is `Option<u32>`;
+  - tests: `crates/driver-mysql/tests/int_stream.rs` (new) and `int_stream_memory.rs` (new); `memory-stats` in the crate's development dependencies;
+  - docs: ADR-0028, `docs/perf.md` (new), ADR-0001, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-40 to KI-43), `CLAUDE.md`.
+- Evidence:
+  - **integration tests** (`int_stream`, 4 passed in 9.65 s), on MySQL 8.0.46 and 8.4.13 and MariaDB 10.11.20 and 11.8.10: every column of `all_types` in its three rows, as the expected values per flavor say (MySQL's JSON normalized and typed `JSON`, MariaDB's as written and typed `TEXT`); the spatial values equal the server's `ST_SRID` and `ST_AsBinary`, and POINT(1 2) equals its WKB written by hand; MariaDB's INET6, UUID, INET4 and VECTOR; `texts`, `zero_dates` and `no_primary_key`; chunks of 1,000 (1,000, 1,000, 500) and of 7; the default limit with the next statement still run, a limit of the row count, a limit of 0, an empty result; the statuses of a six-statement batch, with the warning of `SELECT 1/0` kept before a result set and at the end, and unknown before `UPDATE` and `DO 1`; an error in the second statement of a batch and in the first, with the next call unaffected; a failing sink, after which the batch's INSERT ran and its missing table did not affect the next call; a statement timeout refused; a call dropped after 500 ms, after which the session is closed;
+  - **mutations**: always reading the status after a result set, stopping at the row limit instead of reading on, and not draining after a sink failure each made `int_stream` fail on MySQL 8.4 (the last one after the test was strengthened); `execute.rs` was restored and compared;
+  - **memory** (`int_stream_memory`, 1 passed in 41.24 s): 1,000,000 rows, 203.3 MiB of values, streamed in 8.9 s on MySQL 8.4.13 and 9.1 s on MariaDB 11.8.10 with a 2-second pause; the process grew by 0.5 MiB and 0.3 MiB, and not during the pause; the default limit took 2.7 s and 3.2 s (`docs/perf.md`);
+  - **unit tests**: 14 in `values/tests.rs`.
+- `pnpm check`: all ten steps pass; exit code 0. cargo test: `noila` 103 passed and 1 ignored; `noila-core` 11; `noila-driver-mysql` 49 passed and 16 ignored; `noila-secrets` 29 passed and 5 ignored; `noila-ssh` 20 passed and 9 ignored; `noila-storage` 43; `noila-test-support` 14 passed and 7 ignored; Vitest: 28 files, 304 tests.
+- `pnpm check:int`, after `pnpm webdriver:setup`: PASS docker, PASS smoke app ("Microsoft Edge WebDriver and the WebView2 Runtime are both 159.0.4402.55"), PASS integration tests, PASS leftover containers. `int_smoke` 1 passed in 9.32 s, `int_connect` 4 in 17.14 s, `int_manual_servers` 1 in 15.64 s, `int_metadata` 4 in 9.34 s, `int_ssh_tunnel` 2 in 9.64 s, `int_stream` 4 in 9.65 s, `int_stream_memory` 1 in 41.24 s, `int_os_store` 5 in 4.15 s, `int_tunnel` 9 in 19.71 s, `int_harness` 5 in 13.22 s, `int_ssh_server` 2 in 3.05 s.
+- CHANGELOG: no user-visible change (`Changelog: skip`); no UI runs SQL yet.
+- Not verified: release builds, Linux and macOS (the pull request's CI runs `pnpm check:int` on Linux); results through an SSH tunnel; a server error in the middle of a result set's rows; MariaDB's `… RETURNING`. The release binary was not rebuilt: the new dependency is for tests only.
 
 ### Checkpoint D, part 2 — v0.2.0 tagged, built and checked — 2026-12-15
 - Script: `docs/manual-tests/v0.2.md`, steps 2.1 to 2.3; the results are also in its "Results" table.
