@@ -1,6 +1,7 @@
 //! One connection to a MySQL or MariaDB server.
 
 use std::fmt;
+use std::time::Instant;
 
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Params, Row};
@@ -11,6 +12,7 @@ use noila_core::{
 };
 
 use crate::error::session_error;
+use crate::execute::{self, Failure};
 use crate::metadata::{self, ColumnRow, ForeignKeyRow, IndexRow};
 
 /// The prefix that older MariaDB servers put before their version, so that old MySQL clients accept them.
@@ -317,11 +319,34 @@ impl DbSession for MySqlSession {
 
     async fn execute_stream(
         &mut self,
-        _sql: &str,
-        _options: ExecOptions,
-        _sink: &mut dyn ResultSink,
+        sql: &str,
+        options: ExecOptions,
+        sink: &mut dyn ResultSink,
     ) -> Result<ExecSummary, DbError> {
-        Err(not_yet("running SQL"))
+        // `max_execution_time` and `max_statement_time` come with T4.4 (§7.4).
+        if options.timeout.is_some() {
+            return Err(not_yet("statement timeouts"));
+        }
+        let started = Instant::now();
+        let conn = self.begin_command()?;
+        match execute::run(conn, sql, &options, sink)
+            .await
+            .map_err(|failure| *failure)
+        {
+            Ok(statements) => {
+                self.in_command = false;
+                Ok(ExecSummary {
+                    statements,
+                    elapsed: started.elapsed(),
+                })
+            }
+            Err(Failure::Server(error)) => self.end_command(Err(error)),
+            // The rest of the batch was read, so the session stays open unless that lost the connection.
+            Err(Failure::Stopped { error, drained }) => match self.end_command(drained) {
+                Err(lost) if lost.ends_session() => Err(lost),
+                _ => Err(error),
+            },
+        }
     }
 
     async fn begin(&mut self, _mode: TxMode) -> Result<(), DbError> {

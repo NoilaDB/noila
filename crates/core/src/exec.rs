@@ -48,8 +48,10 @@ pub struct StatementStatus {
     pub affected_rows: u64,
     /// The value that the statement generated for an AUTO_INCREMENT column, if any.
     pub last_insert_id: Option<u64>,
-    /// The number of warnings that the server reported.
-    pub warnings: u32,
+    /// The number of warnings that the server reported, or `None` when the driver could not read the count for
+    /// this statement. On MySQL and MariaDB that happens to a result set that is followed, in the same batch, by
+    /// a statement without one, whose status replaces it before the driver can read it (ADR-0028).
+    pub warnings: Option<u32>,
     /// The server's information message, such as "Rows matched: 1  Changed: 1  Warnings: 0".
     pub info: Option<String>,
     /// The rows passed to the sink, if the statement returned a result set.

@@ -191,6 +191,7 @@ Exact versions, as pinned in `rust-toolchain.toml`, `package.json` files and `Ca
 | `hmac`, `sha1`, `data-encoding` (crates, in `crates/ssh`, for hashed `known_hosts` names) | 0.13.0, 0.11.0, 2.11.1 | T2.6a; the versions russh already brings |
 | `rand` (crate, tests of `crates/ssh` only) | 0.10.5 | T2.6a; the version russh already brings |
 | `alpine` (Docker image of the test SSH server, built from `crates/test-support/docker/sshd`) | 3.25.0 | T2.6a (ADR-0022) |
+| `memory-stats` (crate, tests of `crates/driver-mysql` only) | 1.2.0 | T3.1a (ADR-0028); the T1.6a spike's version |
 
 ## Consequences
 
