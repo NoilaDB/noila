@@ -90,7 +90,7 @@
   - **gaps entered:** KI-67 (no mid-range laptop, no start after a restart, and which memory the budget means) and KI-68 (pages far into a table load more slowly). KI-47 now has numbers: 66 MB of text in one chunk took the memory to 559 MB for a moment. KI-35, KI-50 and KI-58 updated.
 - The last pages took 103 ms and the first ones 37 ms. To find out why, the benchmark goes back to the first page at the end: 36 ms, so the reason is the place in the table and not the webview's memory.
 - `pnpm check`: 10/10 passed on Windows 11 (Vitest 42 files, 426 tests).
-- `pnpm check:int`: 4/4 passed, 16 test targets, 54 tests, no `noila-test` container left. It ran with the changed scripts, before the last addition to `perf_app.rs`, which it does not run.
+- `pnpm check:int`: 4/4 passed, 16 test targets, 55 tests, no `noila-test` container left. It ran with the changed scripts, before the last addition to `perf_app.rs`, which it does not run.
 - CHANGELOG: no entry, because nothing changes for users (`Changelog: skip`).
 - Not verified: a laptop, a start after a restart of Windows, a mouse wheel or a touchpad, a screen reader, a slow link, Linux and macOS, and the benchmark's check for a covered window, which was not made to fail.
 ### T3.6 — Copy and cell viewer — 2026-12-24
