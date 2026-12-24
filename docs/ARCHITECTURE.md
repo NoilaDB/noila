@@ -283,5 +283,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0033](adr/0033-manual-transactions.md) | Manual transactions in a tab: Begin, Commit and Rollback, a savepoint for each Apply, the transaction's state from the server, and the question before closing | accepted |
 | [0034](adr/0034-copy-and-cell-viewer.md) | Copying cells as values, CSV, TSV, JSON and SQL, written in Rust; reading cut binary values by key; the cell viewer and its edits | accepted |
 | [0035](adr/0035-performance-benchmark.md) | How the performance budgets are measured: `pnpm perf` on a release build | accepted |
+| [0036](adr/0036-phase-3-close.md) | Phase 3 close: a shorter manual test script, and the data and commands that it needs | accepted |
 
 New ADRs use the [template](adr/0000-template.md).

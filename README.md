@@ -2,7 +2,7 @@
 
 Open-source desktop database client with a safe, multi-provider AI assistant. Works with MySQL and MariaDB; PostgreSQL next.
 
-**Status: pre-alpha.** Version 0.2 connects to MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, with TLS and through SSH tunnels, and shows each server's databases and objects in a tree, with tabs for a table's structure and an object's DDL. It cannot query or edit data yet: the data grid comes in v0.3 and the SQL editor in v0.4. Linux and macOS are not tested yet (KI-2, KI-15). See [Install](#install) and [Saved connections](#saved-connections).
+**Status: pre-alpha.** Version 0.3 connects to MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.8, with TLS and through SSH tunnels, and shows each server's databases and objects in a tree. A table's rows open in a data grid, where you can sort, filter, edit and copy them, and save your edits in one transaction. You cannot write your own SQL yet: the SQL editor comes in v0.4. Linux and macOS are not tested yet (KI-2, KI-15). See [Install](#install) and [Saved connections](#saved-connections).
 
 ## What Noila is built to be
 

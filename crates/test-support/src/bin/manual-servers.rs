@@ -1,6 +1,7 @@
-//! `pnpm manual:servers`: starts the test servers of the manual test script (`docs/manual-tests/v0.2.md`,
+//! `pnpm manual:servers`: starts the test servers of the manual test script (`docs/manual-tests/`,
 //! ADR-0027), prints how to connect to them, and keeps them until `quit` or Ctrl+C, which removes them. Commands in
-//! between help with the script's steps: `clients`, `kill`, `aborted`, `hostkey`, `pause` and `resume`.
+//! between help with the script's steps: `password`, `people`, `change`, `clients`, `kill`, `aborted`, `hostkey`,
+//! `pause` and `resume`.
 //!
 //! The containers are labeled `noila-test`; if this program is killed before it removes them, remove them with the
 //! command in the script.
@@ -11,11 +12,17 @@
 )]
 
 use std::io::Write as _;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 
 use noila_test_support::{HarnessError, ManualServers, manual_dir};
 
+/// The row of `noila_manual.people` that `change` changes.
+const CHANGED_PERSON: u32 = 3;
+
 const HELP: &str = "Commands:
+  password  put the root password of MySQL 8.4 on the clipboard (Windows only)
+  people    the rows of noila_manual.people on MySQL 8.4, as another connection sees them
+  change    add 1 to the balance of person 3 there, as another user would
   clients   Noila's connections on each server
   kill      end every connection on every server, as a server restart would
   aborted   each server's count of connections that were dropped without closing
@@ -88,8 +95,43 @@ async fn main() -> ExitCode {
     }
 }
 
+/// Puts `text` on the clipboard with Windows' own `clip`, which reads it from standard input, so that it is in no
+/// command line.
+fn copy(text: &str) -> Result<(), HarnessError> {
+    if !cfg!(windows) {
+        return Err(HarnessError::InvalidArgument(
+            "only on Windows; copy it from the list above".to_owned(),
+        ));
+    }
+    let mut clip = Command::new("clip.exe").stdin(Stdio::piped()).spawn()?;
+    if let Some(mut input) = clip.stdin.take() {
+        input.write_all(text.as_bytes())?;
+    }
+    let status = clip.wait()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(HarnessError::InvalidArgument(format!(
+            "clip.exe ended with {status}"
+        )))
+    }
+}
+
 async fn run(servers: &ManualServers, command: &str) -> Result<(), HarnessError> {
     match command {
+        "password" => {
+            copy(servers.main_password()?.expose())?;
+            println!("  The root password of MySQL 8.4 is on the clipboard.");
+        }
+        "people" => {
+            for line in servers.people().await?.lines() {
+                println!("  {line}");
+            }
+        }
+        "change" => {
+            servers.change_person(CHANGED_PERSON).await?;
+            println!("  Added 1 to the balance of person {CHANGED_PERSON}.");
+        }
         "clients" => {
             for (image, ids) in servers.clients().await? {
                 println!("  {:<16} {} connection(s)", image.to_string(), ids.len());
