@@ -1,0 +1,601 @@
+//! Staged edits of a table's rows, written as SQL through the dialect and applied in one transaction (MASTER.md
+//! §7.5, T3.4, ADR-0032).
+//!
+//! The data tab stages inserts, updates and deletes and sends them together. [`plan_edits`] checks them against the
+//! table's description and writes one statement for each, or two for an update; [`apply_plan`] runs the statements
+//! in one transaction. Each statement must touch exactly one row; otherwise everything is rolled back and the
+//! outcome names the edit.
+//!
+//! A row is found by its key ([`TableDescription::row_key`]): the primary key, or a unique key of NOT NULL
+//! columns. An update also finds the row only if each column that it changes still holds the value that the user
+//! saw, so that a change by another session since the rows were read is not overwritten: the update locks the row
+//! with `SELECT … FOR UPDATE`, which must return exactly one row, before it changes it.
+
+use std::fmt;
+use std::time::{Duration, Instant};
+
+use crate::browse::{hex_bytes, is_decimal_number};
+use crate::{
+    DbError, DbSession, ExecOptions, ResultColumn, ResultSink, SqlDialect, StatementStatus,
+    TableDescription, TableRef, TxMode, async_trait,
+};
+
+/// A value of an edit, with the kind of literal it becomes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditValue {
+    /// SQL NULL.
+    Null,
+    /// A string literal: text, a date or time, an ENUM or SET value, JSON.
+    Text(String),
+    /// A number literal, written as it is once it is checked to be a decimal number, so that a BIGINT beyond 2^53
+    /// or a DECIMAL is written and compared exactly.
+    Number(String),
+    /// Bytes in hexadecimal, with or without `0x`, as the grid shows a binary value.
+    Hex(String),
+}
+
+/// A column and its value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnValue {
+    /// The column's name.
+    pub column: String,
+    /// Its value.
+    pub value: EditValue,
+}
+
+/// A change of one column of a row: the value that the user saw and the one that replaces it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// The column's name.
+    pub column: String,
+    /// The value that the row held when it was read.
+    pub original: EditValue,
+    /// The new value.
+    pub value: EditValue,
+}
+
+/// One staged edit of a row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowEdit {
+    /// A new row with these values; the other columns get their defaults.
+    Insert {
+        /// The columns that the user filled in.
+        values: Vec<ColumnValue>,
+    },
+    /// Changes of the row with this key.
+    Update {
+        /// The row's key, as it was read: each column of the table's row key.
+        key: Vec<ColumnValue>,
+        /// The changed columns.
+        changes: Vec<Change>,
+    },
+    /// The row with this key goes.
+    Delete {
+        /// The row's key, as it was read.
+        key: Vec<ColumnValue>,
+    },
+}
+
+/// Why a table's rows cannot be edited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotEditable {
+    /// It has no primary key and no unique key of NOT NULL columns, as a view (§7.5).
+    NoKey,
+    /// A column of its key has values that SQL cannot compare exactly, such as FLOAT.
+    KeyNotComparable {
+        /// The column.
+        column: String,
+    },
+}
+
+impl fmt::Display for NotEditable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoKey => formatter.write_str(
+                "The table has no primary key and no unique key of NOT NULL columns, so a row cannot be told apart \
+                 from the others. Its rows are read-only.",
+            ),
+            Self::KeyNotComparable { column } => write!(
+                formatter,
+                "The key column {column} has values that cannot be compared exactly, so its rows are read-only."
+            ),
+        }
+    }
+}
+
+/// What is wrong with one edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditProblem {
+    /// The table has no such column.
+    UnknownColumn(String),
+    /// The column is generated: the server computes it.
+    Generated(String),
+    /// A column is named twice.
+    DuplicateColumn(String),
+    /// The key does not name exactly the columns of the table's row key.
+    KeyMismatch,
+    /// A key value is NULL, which no key column holds.
+    NullKey(String),
+    /// A value that should be a number is not a decimal number.
+    NotANumber(String),
+    /// A value that should be bytes is not hexadecimal.
+    NotHex(String),
+    /// An insert without values, or an update without changes.
+    Empty,
+}
+
+impl fmt::Display for EditProblem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownColumn(column) => write!(formatter, "The table has no column {column}."),
+            Self::Generated(column) => write!(
+                formatter,
+                "The column {column} is generated by the server and cannot be set."
+            ),
+            Self::DuplicateColumn(column) => {
+                write!(formatter, "The column {column} is named twice.")
+            }
+            Self::KeyMismatch => formatter.write_str(
+                "The row's key does not match the table's key. The table may have changed; refresh it.",
+            ),
+            Self::NullKey(column) => write!(formatter, "The key column {column} is NULL."),
+            Self::NotANumber(column) => write!(formatter, "The value of {column} is not a number."),
+            Self::NotHex(column) => write!(
+                formatter,
+                "The value of {column} is not bytes in hexadecimal, two digits per byte."
+            ),
+            Self::Empty => formatter.write_str("The edit changes nothing."),
+        }
+    }
+}
+
+/// Why edits cannot become SQL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditError {
+    /// The table's rows cannot be edited at all.
+    NotEditable(NotEditable),
+    /// Edit number `edit`, counted from 0 in the order sent, is wrong.
+    Invalid {
+        /// The edit's index.
+        edit: usize,
+        /// What is wrong.
+        problem: EditProblem,
+    },
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotEditable(reason) => reason.fmt(formatter),
+            Self::Invalid { edit, problem } => write!(formatter, "Edit {}: {problem}", edit + 1),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}
+
+/// What a statement of a plan must do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expect {
+    /// A `SELECT … FOR UPDATE` that must return exactly one row: the row is still there with the values that the
+    /// user saw, and is now locked.
+    OneRow,
+    /// A statement that must affect exactly one row: an insert or a delete.
+    OneAffected,
+    /// An update of the row that the statement before it locked. It affects that row or, when the new values equal
+    /// the stored ones after the server's conversion, no row: MySQL and MariaDB count changed rows.
+    AtMostOneAffected,
+}
+
+/// What an edit does, for the counts of an applied plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditKind {
+    /// An insert.
+    Insert,
+    /// An update.
+    Update,
+    /// A delete.
+    Delete,
+}
+
+/// One statement of a plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditStatement {
+    /// The index of the edit that it belongs to, in the order sent.
+    pub edit: usize,
+    /// What that edit does.
+    pub kind: EditKind,
+    /// The statement.
+    pub sql: String,
+    /// What it must do.
+    pub expect: Expect,
+}
+
+/// The statements of a set of edits, in the order that they run: deletes, then updates, then inserts, so that a
+/// row can be deleted and a new one with its key inserted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditPlan {
+    /// The statements.
+    pub statements: Vec<EditStatement>,
+}
+
+/// Checks `edits` against `description`, the table's description, and writes their statements for `table`.
+///
+/// # Errors
+///
+/// [`EditError::NotEditable`] if the table has no row key or its key cannot be compared, and
+/// [`EditError::Invalid`] for the first edit that is wrong.
+pub fn plan_edits(
+    dialect: &dyn SqlDialect,
+    table: &TableRef,
+    description: &TableDescription,
+    edits: &[RowEdit],
+) -> Result<EditPlan, EditError> {
+    let key = description
+        .row_key()
+        .ok_or(EditError::NotEditable(NotEditable::NoKey))?;
+    for column in &key {
+        if let Some(found) = description
+            .columns
+            .iter()
+            .find(|found| &found.name == column)
+            && !dialect.compares_exactly(&found.data_type)
+        {
+            return Err(EditError::NotEditable(NotEditable::KeyNotComparable {
+                column: column.clone(),
+            }));
+        }
+    }
+    let target = format!(
+        "{}.{}",
+        dialect.quote_identifier(&table.database),
+        dialect.quote_identifier(&table.name)
+    );
+    let planner = Planner {
+        dialect,
+        description,
+        key: &key,
+        target: &target,
+    };
+    let mut deletes = Vec::new();
+    let mut updates = Vec::new();
+    let mut inserts = Vec::new();
+    for (index, edit) in edits.iter().enumerate() {
+        let invalid = |problem| EditError::Invalid {
+            edit: index,
+            problem,
+        };
+        match edit {
+            RowEdit::Delete { key } => {
+                let condition = planner.key_condition(key).map_err(invalid)?;
+                deletes.push(EditStatement {
+                    edit: index,
+                    kind: EditKind::Delete,
+                    sql: format!("DELETE FROM {target} WHERE {condition}"),
+                    expect: Expect::OneAffected,
+                });
+            }
+            RowEdit::Update { key, changes } => {
+                let (lock, update) = planner.update(key, changes).map_err(invalid)?;
+                for (sql, expect) in [(lock, Expect::OneRow), (update, Expect::AtMostOneAffected)] {
+                    updates.push(EditStatement {
+                        edit: index,
+                        kind: EditKind::Update,
+                        sql,
+                        expect,
+                    });
+                }
+            }
+            RowEdit::Insert { values } => {
+                let sql = planner.insert(values).map_err(invalid)?;
+                inserts.push(EditStatement {
+                    edit: index,
+                    kind: EditKind::Insert,
+                    sql,
+                    expect: Expect::OneAffected,
+                });
+            }
+        }
+    }
+    deletes.extend(updates);
+    deletes.extend(inserts);
+    Ok(EditPlan {
+        statements: deletes,
+    })
+}
+
+struct Planner<'a> {
+    dialect: &'a dyn SqlDialect,
+    description: &'a TableDescription,
+    key: &'a [String],
+    target: &'a str,
+}
+
+impl Planner<'_> {
+    /// The literal of `value` for `column`.
+    fn literal(&self, column: &str, value: &EditValue) -> Result<String, EditProblem> {
+        Ok(match value {
+            EditValue::Null => "NULL".to_owned(),
+            EditValue::Text(text) => self.dialect.quote_string(text),
+            EditValue::Number(text) => {
+                let trimmed = text.trim();
+                if !is_decimal_number(trimmed) {
+                    return Err(EditProblem::NotANumber(column.to_owned()));
+                }
+                trimmed.to_owned()
+            }
+            EditValue::Hex(text) => self.dialect.quote_bytes(
+                &hex_bytes(text).ok_or_else(|| EditProblem::NotHex(column.to_owned()))?,
+            ),
+        })
+    }
+
+    /// Checks that `column` exists and may be set.
+    fn settable(&self, column: &str) -> Result<(), EditProblem> {
+        let found = self
+            .description
+            .columns
+            .iter()
+            .find(|found| found.name == column)
+            .ok_or_else(|| EditProblem::UnknownColumn(column.to_owned()))?;
+        if found.generated {
+            return Err(EditProblem::Generated(column.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// `key = value AND …` for the row's key, which must name each key column once.
+    fn key_condition(&self, key: &[ColumnValue]) -> Result<String, EditProblem> {
+        if key.len() != self.key.len()
+            || !self
+                .key
+                .iter()
+                .all(|column| key.iter().any(|part| &part.column == column))
+        {
+            return Err(EditProblem::KeyMismatch);
+        }
+        let mut parts = Vec::with_capacity(key.len());
+        for column in self.key {
+            let part = key
+                .iter()
+                .find(|part| &part.column == column)
+                .ok_or(EditProblem::KeyMismatch)?;
+            if part.value == EditValue::Null {
+                return Err(EditProblem::NullKey(column.clone()));
+            }
+            parts.push(format!(
+                "{} = {}",
+                self.dialect.quote_identifier(column),
+                self.literal(column, &part.value)?
+            ));
+        }
+        Ok(parts.join(" AND "))
+    }
+
+    /// The `SELECT … FOR UPDATE` that finds and locks the row, and the `UPDATE`.
+    fn update(
+        &self,
+        key: &[ColumnValue],
+        changes: &[Change],
+    ) -> Result<(String, String), EditProblem> {
+        if changes.is_empty() {
+            return Err(EditProblem::Empty);
+        }
+        let mut condition = vec![self.key_condition(key)?];
+        let mut assignments = Vec::with_capacity(changes.len());
+        for (at, change) in changes.iter().enumerate() {
+            if changes[..at]
+                .iter()
+                .any(|before| before.column == change.column)
+            {
+                return Err(EditProblem::DuplicateColumn(change.column.clone()));
+            }
+            self.settable(&change.column)?;
+            let column = self.dialect.quote_identifier(&change.column);
+            let comparable = self
+                .description
+                .columns
+                .iter()
+                .find(|found| found.name == change.column)
+                .is_some_and(|found| self.dialect.compares_exactly(&found.data_type));
+            let original = self.literal(&change.column, &change.original)?;
+            // A key column is already compared; a column that cannot be compared exactly is not compared.
+            if comparable && !self.key.contains(&change.column) {
+                condition.push(self.dialect.not_distinct(&column, &original));
+            }
+            assignments.push(format!(
+                "{column} = {}",
+                self.literal(&change.column, &change.value)?
+            ));
+        }
+        let condition = condition.join(" AND ");
+        Ok((
+            format!("SELECT 1 FROM {} WHERE {condition} FOR UPDATE", self.target),
+            format!(
+                "UPDATE {} SET {} WHERE {condition}",
+                self.target,
+                assignments.join(", ")
+            ),
+        ))
+    }
+
+    /// The `INSERT` of a row with `values`.
+    fn insert(&self, values: &[ColumnValue]) -> Result<String, EditProblem> {
+        if values.is_empty() {
+            return Err(EditProblem::Empty);
+        }
+        let mut columns = Vec::with_capacity(values.len());
+        let mut literals = Vec::with_capacity(values.len());
+        for (at, value) in values.iter().enumerate() {
+            if values[..at]
+                .iter()
+                .any(|before| before.column == value.column)
+            {
+                return Err(EditProblem::DuplicateColumn(value.column.clone()));
+            }
+            self.settable(&value.column)?;
+            columns.push(self.dialect.quote_identifier(&value.column));
+            literals.push(self.literal(&value.column, &value.value)?);
+        }
+        Ok(format!(
+            "INSERT INTO {} ({}) VALUES ({})",
+            self.target,
+            columns.join(", "),
+            literals.join(", ")
+        ))
+    }
+}
+
+/// Why an apply was rolled back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RollbackReason {
+    /// The statement found or affected `rows` rows instead of one: another session changed or deleted the row since
+    /// it was read, or its key matched no row.
+    Rows {
+        /// The rows found or affected.
+        rows: u64,
+    },
+    /// The server reported `count` warnings for the statement, as when it cut or converted a value to fit the
+    /// column; nothing is applied with a value that the server changed.
+    Warnings {
+        /// The warnings.
+        count: u32,
+    },
+    /// The server refused the statement, as for a duplicate key or a value that the column does not accept.
+    Failed(DbError),
+}
+
+/// The outcome of [`apply_plan`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum ApplyOutcome {
+    /// Every statement did what it must, and the transaction is committed.
+    Applied {
+        /// The rows inserted.
+        inserted: u32,
+        /// The rows updated.
+        updated: u32,
+        /// The rows deleted.
+        deleted: u32,
+        /// The time from the transaction's start to its commit.
+        elapsed: Duration,
+    },
+    /// A statement did not, and the transaction is rolled back: nothing is applied.
+    RolledBack {
+        /// The index of its edit, in the order sent.
+        edit: usize,
+        /// The statement.
+        sql: String,
+        /// What went wrong.
+        reason: RollbackReason,
+    },
+}
+
+/// A failure of [`apply_plan`] around the statements.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ApplyError {
+    /// The transaction could not start, or the session was lost before the commit: nothing is applied, because the
+    /// server rolls back the transaction of a connection that ends.
+    NotApplied(DbError),
+    /// The rollback failed without ending the session, so the transaction may still be open: the caller must close
+    /// the session, which rolls it back.
+    RollbackFailed(DbError),
+    /// The commit failed. If the session was lost, whether the edits were saved is not known.
+    CommitFailed(DbError),
+}
+
+/// Runs `plan` on `session` in one transaction (§7.2: the session is the tab's own).
+///
+/// # Errors
+///
+/// [`ApplyError`] when the transaction cannot start, is lost, cannot be rolled back, or cannot be committed.
+pub async fn apply_plan(
+    session: &mut dyn DbSession,
+    plan: &EditPlan,
+) -> Result<ApplyOutcome, ApplyError> {
+    let started = Instant::now();
+    session
+        .begin(TxMode::ReadWrite)
+        .await
+        .map_err(ApplyError::NotApplied)?;
+    let mut counts = [0_u32; 3];
+    for statement in &plan.statements {
+        let mut sink = CountingSink::default();
+        let options = ExecOptions {
+            row_limit: Some(2),
+            chunk_rows: 2,
+            timeout: None,
+        };
+        let reason = match session
+            .execute_stream(&statement.sql, options, &mut sink)
+            .await
+        {
+            Ok(_) => {
+                let status = sink.status.unwrap_or_default();
+                let rows = match statement.expect {
+                    Expect::OneRow => status.rows,
+                    Expect::OneAffected | Expect::AtMostOneAffected => status.affected_rows,
+                };
+                let fits = match statement.expect {
+                    Expect::OneRow | Expect::OneAffected => rows == 1,
+                    Expect::AtMostOneAffected => rows <= 1,
+                };
+                match status.warnings {
+                    Some(count) if count > 0 => Some(RollbackReason::Warnings { count }),
+                    _ if !fits => Some(RollbackReason::Rows { rows }),
+                    _ => None,
+                }
+            }
+            Err(error) if error.ends_session() => return Err(ApplyError::NotApplied(error)),
+            Err(error) => Some(RollbackReason::Failed(error)),
+        };
+        if let Some(reason) = reason {
+            return match session.rollback().await {
+                Ok(()) => Ok(ApplyOutcome::RolledBack {
+                    edit: statement.edit,
+                    sql: statement.sql.clone(),
+                    reason,
+                }),
+                Err(error) if error.ends_session() => Err(ApplyError::NotApplied(error)),
+                Err(error) => Err(ApplyError::RollbackFailed(error)),
+            };
+        }
+        if statement.expect != Expect::OneRow {
+            let slot = match statement.kind {
+                EditKind::Insert => 0,
+                EditKind::Update => 1,
+                EditKind::Delete => 2,
+            };
+            counts[slot] += 1;
+        }
+    }
+    session.commit().await.map_err(ApplyError::CommitFailed)?;
+    let [inserted, updated, deleted] = counts;
+    Ok(ApplyOutcome::Applied {
+        inserted,
+        updated,
+        deleted,
+        elapsed: started.elapsed(),
+    })
+}
+
+/// Keeps the status of the one statement that runs; the rows of a lock are counted in it.
+#[derive(Default)]
+struct CountingSink {
+    status: Option<StatementStatus>,
+}
+
+#[async_trait]
+impl ResultSink for CountingSink {
+    async fn begin_result(&mut self, _columns: &[ResultColumn]) -> Result<(), DbError> {
+        Ok(())
+    }
+
+    async fn rows(&mut self, _rows: Vec<Vec<crate::DbValue>>) -> Result<(), DbError> {
+        Ok(())
+    }
+
+    async fn end_statement(&mut self, status: &StatementStatus) -> Result<(), DbError> {
+        self.status = Some(status.clone());
+        Ok(())
+    }
+}

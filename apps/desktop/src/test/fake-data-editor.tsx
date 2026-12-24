@@ -3,7 +3,14 @@
 // its last props for the tests that call the editor's callbacks. The real editor is tested by the WebDriver smoke
 // test and by the visual checks (ADR-0030).
 
-import { type DataEditorProps, type GridCell, GridCellKind } from "@glideapps/glide-data-grid";
+import {
+  CompactSelection,
+  type DataEditorProps,
+  type GridCell,
+  GridCellKind,
+  type GridSelection,
+  type TextCell,
+} from "@glideapps/glide-data-grid";
 import { useLayoutEffect } from "react";
 
 /** The rows that the stand-in renders, like the library's table for screen readers. */
@@ -11,10 +18,25 @@ export const FAKE_VISIBLE_ROWS = 50;
 
 export const fakeDataEditor: { props: DataEditorProps | null } = { props: null };
 
+/** A text cell holding `text`, as the grid's cell editor gives it to `onCellEdited`. */
+export function editedText(text: string): TextCell {
+  return { kind: GridCellKind.Text, data: text, displayData: text, allowOverlay: true };
+}
+
+/** A selection of the cell at `col` and `row`, and of the rows `rows`, as the grid reports it. */
+export function selectionOf(col: number, row: number, rows: number[] = []): GridSelection {
+  return {
+    current: { cell: [col, row], range: { x: col, y: row, width: 1, height: 1 }, rangeStack: [] },
+    columns: CompactSelection.empty(),
+    rows: rows.reduce((selection, index) => selection.add(index), CompactSelection.empty()),
+  };
+}
+
 function cellText(cell: GridCell): string {
   switch (cell.kind) {
     case GridCellKind.Text:
-      return cell.displayData;
+      // As the library's table for screen readers: a text cell's data, which may differ from what it draws.
+      return cell.data;
     case GridCellKind.Custom:
       return cell.copyData;
     default:

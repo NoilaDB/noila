@@ -1,0 +1,325 @@
+// The data tab's staged edits (MASTER.md §7.5, T3.4, ADR-0032): changed cells, deleted rows and new rows of the
+// page that the tab shows, until the user applies or discards them. Nothing here talks to Rust: `editRequest` turns
+// the edits into the values that `apply_edits` checks and writes as SQL, so the webview writes no SQL.
+
+import type {
+  Cell,
+  EditColumn,
+  EditItem,
+  EditRequest,
+  EditValueItem,
+  ResultColumnItem,
+} from "../ipc/bindings";
+import { baseType, columnLayout, editText } from "../results/cell-model";
+
+/** What the user entered in a cell: text, or SQL NULL. */
+export type Draft = string | null;
+
+/** The staged edits of a page. Rows count from the page's first row; new rows follow the page's rows. */
+export interface Edits {
+  /** The changed cells of the page's rows: row → column → value. */
+  updates: ReadonlyMap<number, ReadonlyMap<number, Draft>>;
+  /** The page's rows that are to be deleted. */
+  deletes: ReadonlySet<number>;
+  /** The new rows: column → value. A column without a value gets its default. */
+  inserts: readonly ReadonlyMap<number, Draft>[];
+}
+
+export const NO_EDITS: Edits = { updates: new Map(), deletes: new Set(), inserts: [] };
+
+/** How the grid marks a cell. */
+export type Mark = "changed" | "inserted" | "default" | "deleted";
+
+/** The number of rows that the edits change, delete or add. */
+export function editCount(edits: Edits): number {
+  return edits.updates.size + edits.deletes.size + edits.inserts.length;
+}
+
+/**
+ * Whether the values of `column` can be edited as text: not bytes, BIT or geometry, which the cell viewer edits
+ * later (T3.6), and not a generated column.
+ */
+export function columnEditable(column: ResultColumnItem, info: EditColumn | undefined): boolean {
+  return info !== undefined && !info.generated && columnLayout(column.typeName) !== "binary";
+}
+
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+/** The value of `draft` for a column of `typeName`: a number literal for a number column, else text. */
+export function draftValue(draft: Draft, typeName: string): EditValueItem {
+  if (draft === null) {
+    return { kind: "null" };
+  }
+  return columnLayout(typeName) === "number"
+    ? { kind: "number", text: draft.trim() }
+    : { kind: "text", text: draft };
+}
+
+/**
+ * The value that `cell`, as read, is sent as: to find its row by its key, and to compare a changed column with what
+ * the user saw. `null` if it cannot be sent exactly: bytes or geometry of which the grid has only the first bytes.
+ */
+export function readValue(cell: Cell, typeName: string): EditValueItem | null {
+  if (baseType(typeName) === "BIT") {
+    // BIT comes as its bits in text, which the server would not compare as the value.
+    return null;
+  }
+  if (cell === null) {
+    return { kind: "null" };
+  }
+  if (typeof cell === "number") {
+    return { kind: "number", text: Object.is(cell, -0) ? "-0" : String(cell) };
+  }
+  if (typeof cell === "string") {
+    // DECIMAL values and integers beyond 2^53 are strings.
+    return columnLayout(typeName) === "number"
+      ? { kind: "number", text: cell }
+      : { kind: "text", text: cell };
+  }
+  if (Array.isArray(cell)) {
+    return { kind: "text", text: cell.join(",") };
+  }
+  if (
+    "srid" in cell ||
+    cell.preview.length !== cell.byteLength * 2 ||
+    baseType(typeName) === "BIT"
+  ) {
+    return null;
+  }
+  return { kind: "hex", text: cell.preview };
+}
+
+/** Whether `draft` equals what `cell` holds, so that entering it changes nothing. */
+function unchanged(cell: Cell | undefined, draft: Draft): boolean {
+  if (cell === undefined) {
+    return false;
+  }
+  if (draft === null || cell === null) {
+    return draft === null && cell === null;
+  }
+  return editText(cell) === draft;
+}
+
+/** The edits with the cell at `row` and `column` set to `draft`. `rows` are the page's rows as read. */
+export function setCell(
+  edits: Edits,
+  rows: readonly (readonly Cell[])[],
+  row: number,
+  column: number,
+  draft: Draft,
+): Edits {
+  if (row >= rows.length) {
+    const at = row - rows.length;
+    const inserted = edits.inserts[at];
+    if (inserted === undefined) {
+      return edits;
+    }
+    const next = new Map(inserted).set(column, draft);
+    return {
+      ...edits,
+      inserts: edits.inserts.map((values, index) => (index === at ? next : values)),
+    };
+  }
+  if (edits.deletes.has(row)) {
+    return edits;
+  }
+  const updates = new Map(edits.updates);
+  const changes = new Map(updates.get(row) ?? []);
+  if (unchanged(rows[row]?.[column], draft)) {
+    changes.delete(column);
+  } else {
+    changes.set(column, draft);
+  }
+  if (changes.size === 0) {
+    updates.delete(row);
+  } else {
+    updates.set(row, changes);
+  }
+  return { ...edits, updates };
+}
+
+/** The edits with a new, empty row after the others. */
+export function addRow(edits: Edits): Edits {
+  return { ...edits, inserts: [...edits.inserts, new Map()] };
+}
+
+/**
+ * The edits with `selected` rows deleted: a page's row is marked, and its changes dropped; a new row goes. If every
+ * selected row is marked already, they are restored instead.
+ */
+export function toggleDeleted(edits: Edits, pageRows: number, selected: readonly number[]): Edits {
+  const own = selected.filter((row) => row < pageRows);
+  if (own.length > 0 && own.every((row) => edits.deletes.has(row))) {
+    const deletes = new Set(edits.deletes);
+    for (const row of own) {
+      deletes.delete(row);
+    }
+    return { ...edits, deletes };
+  }
+  const deletes = new Set(edits.deletes);
+  const updates = new Map(edits.updates);
+  for (const row of own) {
+    deletes.add(row);
+    updates.delete(row);
+  }
+  const dropped = new Set(selected.filter((row) => row >= pageRows).map((row) => row - pageRows));
+  return {
+    updates,
+    deletes,
+    inserts: edits.inserts.filter((_, index) => !dropped.has(index)),
+  };
+}
+
+/** The cells that the grid shows for `row`: the row as read with its changes, or a new row's values. */
+export function shownRow(
+  edits: Edits,
+  rows: readonly (readonly Cell[])[],
+  columnCount: number,
+  row: number,
+): readonly Cell[] | undefined {
+  if (row >= rows.length) {
+    const inserted = edits.inserts[row - rows.length];
+    if (inserted === undefined) {
+      return undefined;
+    }
+    return Array.from({ length: columnCount }, (_, column) => inserted.get(column) ?? null);
+  }
+  const read = rows[row];
+  const changes = edits.updates.get(row);
+  if (read === undefined || changes === undefined) {
+    return read;
+  }
+  return read.map((cell, column) => (changes.has(column) ? (changes.get(column) ?? null) : cell));
+}
+
+/** How the grid marks the cell at `row` and `column`, or `null` for a cell as read. */
+export function markOf(edits: Edits, pageRows: number, row: number, column: number): Mark | null {
+  if (row >= pageRows) {
+    return edits.inserts[row - pageRows]?.has(column) === true ? "inserted" : "default";
+  }
+  if (edits.deletes.has(row)) {
+    return "deleted";
+  }
+  return edits.updates.get(row)?.has(column) === true ? "changed" : null;
+}
+
+/** Whether the page's row `row` can be found by its key: each key value can be sent exactly. */
+export function rowFindable(
+  rows: readonly (readonly Cell[])[],
+  columns: readonly ResultColumnItem[],
+  key: readonly string[],
+  row: number,
+): boolean {
+  return key.every((name) => {
+    const index = columns.findIndex((column) => column.name === name);
+    const cell = rows[row]?.[index];
+    const column = columns[index];
+    return (
+      cell !== undefined &&
+      column !== undefined &&
+      cell !== null &&
+      readValue(cell, column.typeName) !== null
+    );
+  });
+}
+
+/** What is wrong with a staged value, at its row and column of the grid. */
+export interface EditProblem {
+  row: number;
+  column: string;
+  problem: "notANumber" | "required" | "notFindable";
+}
+
+/** The request of `edits`, and the grid row of each edit for the report; or the first problem found. */
+export type Prepared =
+  | { kind: "ready"; request: EditRequest; rowOfEdit: number[] }
+  | { kind: "problem"; problem: EditProblem };
+
+/**
+ * Turns `edits` of the page's `rows`, with `columns` as the page read them, into the request of `apply_edits`:
+ * updates, deletes, then new rows, each in grid order. `key` names the row key's columns; `info` says what the
+ * table's columns allow.
+ */
+export function editRequest(
+  edits: Edits,
+  rows: readonly (readonly Cell[])[],
+  columns: readonly ResultColumnItem[],
+  key: readonly string[],
+  info: readonly EditColumn[],
+): Prepared {
+  const items: EditItem[] = [];
+  const rowOfEdit: number[] = [];
+  const keyOf = (row: number) =>
+    key.map((name) => {
+      const index = columns.findIndex((column) => column.name === name);
+      const column = columns[index];
+      const value =
+        column === undefined ? null : readValue(rows[row]?.[index] ?? null, column.typeName);
+      return { column: name, value: value ?? { kind: "null" as const } };
+    });
+  const problem = (row: number, column: string, kind: EditProblem["problem"]): Prepared => ({
+    kind: "problem",
+    problem: { row, column, problem: kind },
+  });
+  const badNumber = (draft: Draft, column: ResultColumnItem) =>
+    draft !== null && columnLayout(column.typeName) === "number" && !DECIMAL.test(draft.trim());
+
+  for (const [row, changes] of [...edits.updates].sort(([a], [b]) => a - b)) {
+    if (!rowFindable(rows, columns, key, row)) {
+      return problem(row, key[0] ?? "", "notFindable");
+    }
+    const list = [];
+    for (const [index, draft] of [...changes].sort(([a], [b]) => a - b)) {
+      const column = columns[index];
+      if (column === undefined) {
+        continue;
+      }
+      if (badNumber(draft, column)) {
+        return problem(row, column.name, "notANumber");
+      }
+      const original = readValue(rows[row]?.[index] ?? null, column.typeName);
+      if (original === null) {
+        // Only bytes of which the grid has the first part cannot be sent, and those cells are not edited as text.
+        return problem(row, column.name, "notFindable");
+      }
+      list.push({ column: column.name, original, value: draftValue(draft, column.typeName) });
+    }
+    items.push({ kind: "update", key: keyOf(row), changes: list });
+    rowOfEdit.push(row);
+  }
+  for (const row of [...edits.deletes].sort((a, b) => a - b)) {
+    if (!rowFindable(rows, columns, key, row)) {
+      return problem(row, key[0] ?? "", "notFindable");
+    }
+    items.push({ kind: "delete", key: keyOf(row) });
+    rowOfEdit.push(row);
+  }
+  for (const [at, inserted] of edits.inserts.entries()) {
+    const row = rows.length + at;
+    for (const required of info.filter((column) => column.required)) {
+      const index = columns.findIndex((column) => column.name === required.name);
+      const draft = inserted.get(index);
+      if (draft === undefined || draft === null) {
+        return problem(row, required.name, "required");
+      }
+    }
+    const values = [];
+    for (const [index, draft] of [...inserted].sort(([a], [b]) => a - b)) {
+      const column = columns[index];
+      if (column === undefined) {
+        continue;
+      }
+      if (badNumber(draft, column)) {
+        return problem(row, column.name, "notANumber");
+      }
+      values.push({ column: column.name, value: draftValue(draft, column.typeName) });
+    }
+    if (values.length === 0) {
+      const first = info.find((column) => !column.generated);
+      return problem(row, first?.name ?? "", "required");
+    }
+    items.push({ kind: "insert", values });
+    rowOfEdit.push(row);
+  }
+  return { kind: "ready", request: { edits: items }, rowOfEdit };
+}

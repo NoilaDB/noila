@@ -10,7 +10,16 @@ import { type KeyboardEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../lib/utils";
 import { TabContent } from "../workspace/ObjectTabs";
-import { closeTab, selectTab, type Tab, type TabView, useTabsStore } from "../workspace/tabs-store";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import {
+  cancelCloseTab,
+  closeTab,
+  requestCloseTab,
+  selectTab,
+  type Tab,
+  type TabView,
+  useTabsStore,
+} from "../workspace/tabs-store";
 import { EmptyState } from "./EmptyState";
 
 const TAB_ICONS: Record<TabView, LucideIcon> = {
@@ -29,7 +38,7 @@ function panelElementId(index: number): string {
 
 /**
  * The tab strip, as in the tabs pattern of the ARIA Authoring Practices: the arrows, Home and End move between tabs
- * and select them, Delete or a middle click closes one.
+ * and select them, Delete or a middle click closes one. A tab with edits that are not applied asks first.
  */
 function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) {
   const { t } = useTranslation();
@@ -88,7 +97,7 @@ function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) 
               }}
               onAuxClick={(event) => {
                 if (event.button === 1) {
-                  closeTab(tab.id);
+                  requestCloseTab(tab.id);
                 }
               }}
               onKeyDown={(event) => {
@@ -107,7 +116,7 @@ function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) 
                     return;
                   case "Delete":
                     event.preventDefault();
-                    closeTab(tab.id);
+                    requestCloseTab(tab.id);
                     return;
                   default:
                     return;
@@ -124,7 +133,7 @@ function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) 
               title={t("workspace.closeTab", { name: title })}
               className="mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               onClick={() => {
-                closeTab(tab.id);
+                requestCloseTab(tab.id);
               }}
             >
               <XIcon aria-hidden="true" className="size-3.5" />
@@ -145,6 +154,8 @@ export function Workspace() {
   const { t } = useTranslation();
   const tabs = useTabsStore((state) => state.tabs);
   const activeId = useTabsStore((state) => state.activeId);
+  const closing = useTabsStore((state) => state.closing);
+  const unapplied = useTabsStore((state) => state.unapplied);
   if (tabs.length === 0) {
     return (
       <main className="flex h-full flex-col bg-background">
@@ -159,8 +170,25 @@ export function Workspace() {
       </main>
     );
   }
+  const closingTab = tabs.find((tab) => tab.id === closing);
   return (
     <main className="flex h-full flex-col bg-background">
+      <ConfirmDialog
+        open={closingTab !== undefined}
+        title={t("data.edit.discardTitle")}
+        message={t("data.edit.discardMessage", {
+          count: closingTab === undefined ? 0 : (unapplied[closingTab.id] ?? 0),
+          name: closingTab?.target.name ?? "",
+        })}
+        confirmLabel={t("data.edit.discardAndClose")}
+        onConfirm={() => {
+          if (closingTab !== undefined) {
+            closeTab(closingTab.id);
+          }
+          return Promise.resolve(null);
+        }}
+        onClose={cancelCloseTab}
+      />
       <TabStrip tabs={tabs} activeId={activeId} />
       {tabs.map((tab, index) => (
         <div

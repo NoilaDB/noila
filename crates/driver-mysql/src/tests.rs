@@ -108,6 +108,39 @@ fn bytes_are_hex_literals_and_pages_are_limit_and_offset() {
 }
 
 #[test]
+fn compares_with_null_safe_equality_and_leaves_out_types_that_do_not_compare_as_their_text() {
+    let dialect = MySqlDialect;
+    assert_eq!(dialect.not_distinct("`note`", "NULL"), "`note` <=> NULL");
+    for data_type in [
+        "int",
+        "bigint unsigned",
+        "decimal(30,10)",
+        "double",
+        "varchar(40)",
+        "longtext",
+        "binary(16)",
+        "datetime(6)",
+        "enum('a','b')",
+        "set('x','y')",
+    ] {
+        assert!(dialect.compares_exactly(data_type), "{data_type}");
+    }
+    for data_type in [
+        "float",
+        "float unsigned",
+        "float(7,4)",
+        "FLOAT",
+        "json",
+        "geometry",
+        "point",
+        "multipolygon",
+        "geomcollection",
+    ] {
+        assert!(!dialect.compares_exactly(data_type), "{data_type}");
+    }
+}
+
+#[test]
 fn a_condition_is_accepted_only_when_it_cannot_leave_its_parentheses() {
     let dialect = MySqlDialect;
     for accepted in [

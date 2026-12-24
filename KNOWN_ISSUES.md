@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish before it closes, with `int_ssh_tunnel` checking `Aborted_clients`, ADR-0022). Before that: 2026-12-24 (Checkpoint D: KI-64 added; its number follows KI-40 to KI-63, which Phase 3 uses; KI-2 and KI-18 updated). Before that: 2026-12-16 (T3.3: sorting, filtering and paging the data tab, KI-54 to KI-58 added; KI-40, KI-48 and KI-50 updated, ADR-0031). Before that: 2026-12-16 (T3.2: the data grid, KI-49 to KI-53 added; KI-40, KI-41 and KI-43 to KI-48 updated, ADR-0030). Before that: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish before it closes, with `int_ssh_tunnel` checking `Aborted_clients`, ADR-0022). Before that: 2026-12-24 (Checkpoint D: KI-64 added; its number follows KI-40 to KI-63, which Phase 3 uses; KI-2 and KI-18 updated). Before that: 2026-12-16 (T3.4: editing a table's rows, KI-59 to KI-63 added; KI-49 updated, ADR-0032). Before that: 2026-12-16 (T3.3: sorting, filtering and paging the data tab, KI-54 to KI-58 added; KI-40, KI-48 and KI-50 updated, ADR-0031). Before that: 2026-12-16 (T3.2: the data grid, KI-49 to KI-53 added; KI-40, KI-41 and KI-43 to KI-48 updated, ADR-0030). Before that: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -266,7 +266,7 @@ Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish be
 ### KI-49: Nothing can be copied from the data grid yet
 - Area: data grid
 - Since: 2026-12-16 (T3.2)
-- Detail: The data grid's keyboard copy, cut, paste and delete are off (ADR-0030). Glide's own copy would copy what screen readers hear for a NULL cell, "NULL, no value", and its own text formats, while ADR-0005 asks for Noila's formats and never NULL as text. Cells and their selection can be read, not copied.
+- Detail: The data grid's keyboard copy, cut, paste and delete are off (ADR-0030). Since T3.4 cells are edited in a text box, and Delete does not clear a cell: "Set to NULL" and "Delete rows" are the data tab's buttons (ADR-0032). Glide's own copy would copy what screen readers hear for a NULL cell, "NULL, no value", and its own text formats, while ADR-0005 asks for Noila's formats and never NULL as text. Cells and their selection can be read, not copied.
 - Closed by: copying a selection as CSV, TSV, JSON and SQL INSERT (T3.6), with unit tests for each format with the fixture's NULL, empty string and the text "NULL".
 
 ### KI-50: Going to a row of a large result is not offered yet
@@ -322,3 +322,33 @@ Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish be
 - Since: 2026-12-16 (T3.3)
 - Detail: Before each page, `browse_table` describes the table on the tab session to find its key (ADR-0031): one more round trip and the metadata queries of `describe_table` for each page. Over a slow link or an SSH tunnel each page waits for them.
 - Closed by: keeping the key with the tab until Refresh, if T3.7's measurements show that it matters, with a test.
+
+### KI-59: Binary, BIT and spatial values cannot be edited yet
+- Area: data tab (editing)
+- Since: 2026-12-16 (T3.4)
+- Detail: The cell editor edits text, numbers, dates and times, ENUM and SET values and JSON as text (ADR-0032). Cells of BINARY, VARBINARY, BLOB, BIT, geometry and VECTOR columns, and of generated columns, are read-only; a row whose key is a binary value longer than the 64-byte preview cannot be changed or deleted, and the data tab says so.
+- Closed by: editing them in the cell viewer (T3.6), with the full value fetched, with tests.
+
+### KI-60: A concurrent change of a FLOAT, JSON or spatial value is not detected
+- Area: data tab (editing)
+- Since: 2026-12-16 (T3.4)
+- Detail: An update finds its row by the key and by the values that the user saw in the columns that it changes, so that another session's change is not overwritten (ADR-0032). FLOAT, JSON and geometry values are left out of that comparison, because their text in the grid does not compare equal to the stored value. If another session changed such a value since the page was read, Apply overwrites it. A table whose key is such a column is read-only.
+- Closed by: comparing them by their stored form (the full value, fetched with the page), with an integration test of the concurrent change.
+
+### KI-61: A concurrent change that the collation counts as equal is not detected
+- Area: data tab (editing)
+- Since: 2026-12-16 (T3.4)
+- Detail: The values that the user saw are compared with `<=>`, in the column's collation (ADR-0032). In a case-insensitive collation, such as MySQL's default `utf8mb4_0900_ai_ci`, a change by another session from "abc" to "ABC", or one that only adds trailing spaces in a PAD SPACE collation, compares equal, and Apply overwrites it.
+- Closed by: comparing with a binary collation where the column's character set allows it, with an integration test.
+
+### KI-62: Quitting the app or deleting a connection with staged edits does not ask
+- Area: data tab (editing)
+- Since: 2026-12-16 (T3.4)
+- Detail: Closing a data tab with staged edits asks first (MASTER.md §7.2, ADR-0032). Closing the window quits the app, and deleting a connection closes its tabs, without asking; their staged edits are lost. Nothing is written, because nothing was applied.
+- Closed by: asking before the window closes and before a connection with such tabs is deleted, with tests.
+
+### KI-63: Staged edits lock the page
+- Area: data tab (editing)
+- Since: 2026-12-16 (T3.4)
+- Detail: Edits are kept for the page that they were made on (ADR-0032). While any are staged, the sort, the filters, the page size, the pages and Refresh are disabled, and the toolbar says to apply or discard them first.
+- Closed by: keeping edits by row key across pages, if users ask for it, with tests.

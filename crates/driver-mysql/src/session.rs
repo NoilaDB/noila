@@ -143,6 +143,13 @@ impl MySqlSession {
         self.end_command(result)
     }
 
+    /// Runs `sql`, a statement without a result, as text.
+    async fn simple(&mut self, sql: &str) -> Result<(), DbError> {
+        let conn = self.begin_command()?;
+        let result = conn.query_drop(sql).await;
+        self.end_command(result)
+    }
+
     /// Whether the user can see `database`.
     async fn database_exists(&mut self, database: &str) -> Result<bool, DbError> {
         let rows = self.rows(metadata::DATABASE_EXISTS, (database,)).await?;
@@ -349,16 +356,20 @@ impl DbSession for MySqlSession {
         }
     }
 
-    async fn begin(&mut self, _mode: TxMode) -> Result<(), DbError> {
-        Err(not_yet("transactions"))
+    async fn begin(&mut self, mode: TxMode) -> Result<(), DbError> {
+        self.simple(match mode {
+            TxMode::ReadWrite => "START TRANSACTION READ WRITE",
+            TxMode::ReadOnly => "START TRANSACTION READ ONLY",
+        })
+        .await
     }
 
     async fn commit(&mut self) -> Result<(), DbError> {
-        Err(not_yet("transactions"))
+        self.simple("COMMIT").await
     }
 
     async fn rollback(&mut self) -> Result<(), DbError> {
-        Err(not_yet("transactions"))
+        self.simple("ROLLBACK").await
     }
 
     fn cancel_handle(&self) -> CancelHandle {

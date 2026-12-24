@@ -11,7 +11,9 @@ import {
   closeTab,
   closeTabsOf,
   openTab,
+  setUnapplied,
   type TabTarget,
+  tabId,
   useTabsStore,
 } from "../workspace/tabs-store";
 import { Workspace } from "./Workspace";
@@ -328,6 +330,36 @@ describe("the workspace tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close active_customers structure" }));
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByText("Nothing is open")).toBeTruthy();
+  });
+
+  it("asks before it closes a tab with edits that are not applied", async () => {
+    respond(invoke, handlers());
+    act(() => {
+      openTab("structure", CUSTOMERS);
+      openTab("structure", ACTIVE);
+      setUnapplied(tabId("structure", CUSTOMERS), 2);
+    });
+    render(<Workspace />);
+    const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "customers structure" }), { key: "Delete" });
+    const dialog = screen.getByRole("dialog", { name: "Discard the edits?" });
+    expect(within(dialog).getByText(/^customers has 2 edited rows/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(tabs()).toEqual(["customers structure", "active_customers structure"]);
+
+    // A tab without edits closes at once.
+    fireEvent.click(screen.getByRole("button", { name: "Close active_customers structure" }));
+    expect(tabs()).toEqual(["customers structure"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close customers structure" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Discard and close" }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(useTabsStore.getState()).toMatchObject({ unapplied: {}, closing: null });
   });
 
   it("selects the tab before a closed last tab, and closes the tabs of a deleted connection", () => {

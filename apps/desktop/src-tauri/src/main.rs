@@ -3,6 +3,7 @@
 
 mod connections;
 mod credentials;
+mod edit;
 mod error;
 mod execute;
 mod files;

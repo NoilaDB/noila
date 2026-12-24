@@ -20,6 +20,9 @@
   --accent: oklch(0.94 0.008 250);
   --accent-foreground: oklch(0.22 0.012 250);
   --destructive: oklch(0.58 0.2 27);
+  /* The data grid's marks of staged edits (T3.4): a changed cell, and a new row. */
+  --changed: oklch(0.74 0.15 75);
+  --inserted: oklch(0.62 0.14 150);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.22 0.012 250);
   --sidebar: oklch(0.975 0.004 250);
@@ -43,6 +46,8 @@
   --accent: oklch(0.28 0.012 250);
   --accent-foreground: oklch(0.93 0.006 250);
   --destructive: oklch(0.65 0.19 25);
+  --changed: oklch(0.78 0.14 75);
+  --inserted: oklch(0.7 0.14 150);
   --popover: oklch(0.23 0.01 250);
   --popover-foreground: oklch(0.93 0.006 250);
   --sidebar: oklch(0.21 0.009 250);

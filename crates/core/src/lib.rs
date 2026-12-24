@@ -7,6 +7,8 @@
 //!   transactions, and a [`CancelHandle`] that stops the running statement from outside;
 //! - [`SqlDialect`] owns the engine's SQL syntax, such as identifier quoting and literals;
 //! - [`Browse`] builds the data tab's SELECT through a dialect, with its filters, sort and page;
+//! - [`plan_edits`] writes the data tab's staged edits as SQL through a dialect, and [`apply_plan`] runs them in
+//!   one transaction;
 //! - [`DbError`] is every failure, with a stable [`code`](DbError::code) for the IPC error shape (§7.6);
 //! - [`DbValue`] is a cell value as the server sent it, without lossy conversion (§7.5);
 //! - [`ServerInfo`] carries the flavor and version, by which drivers detect features (§7.1).
@@ -20,6 +22,7 @@
 mod browse;
 mod config;
 mod driver;
+mod edit;
 mod error;
 mod exec;
 mod meta;
@@ -40,6 +43,10 @@ pub use browse::{
 };
 pub use config::{ConnectionConfig, Endpoint, Secret, SecretBundle, TlsConfig, TlsMode};
 pub use driver::{CancelHandle, CancelQuery, DbDriver, DbSession, ResultSink, SqlDialect};
+pub use edit::{
+    ApplyError, ApplyOutcome, Change, ColumnValue, EditError, EditKind, EditPlan, EditProblem,
+    EditStatement, EditValue, Expect, NotEditable, RollbackReason, RowEdit, apply_plan, plan_edits,
+};
 pub use error::{DbError, ServerError, SqlPosition};
 pub use exec::{
     DEFAULT_CHUNK_ROWS, DEFAULT_ROW_LIMIT, ExecOptions, ExecSummary, ResultColumn, StatementStatus,

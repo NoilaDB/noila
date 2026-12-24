@@ -27,10 +27,16 @@ export function Heading({ target, children }: { target: TabTarget; children: Rea
   );
 }
 
-export function RefreshButton({ onClick }: { onClick: () => void }) {
+export function RefreshButton({
+  onClick,
+  disabled = false,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <Button variant="outline" size="xs" onClick={onClick}>
+    <Button variant="outline" size="xs" disabled={disabled} onClick={onClick}>
       <RefreshCwIcon aria-hidden="true" />
       {t("tree.menu.refresh")}
     </Button>

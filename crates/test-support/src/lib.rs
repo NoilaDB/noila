@@ -47,6 +47,6 @@ pub use server::{LABEL, TestServer, random_password};
 pub use ssh::{TestKey, TestSshServer, TestTarget, ensure_harness_ssh_endpoint};
 pub use tls::{ServerTls, TestCertificates};
 pub use webdriver::{
-    AppSession, Button, ELEMENT_KEY, Element, FIND_TIMEOUT, TauriDriver, WebDriverTools,
-    capabilities, click_actions, error_text, program, webdriver_dir,
+    AppSession, Button, ELEMENT_KEY, ENTER, Element, FIND_TIMEOUT, TauriDriver, WebDriverTools,
+    capabilities, click_actions, error_text, key_actions, program, webdriver_dir,
 };

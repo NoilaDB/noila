@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use noila_storage::{ConnectionFields, Storage};
 use noila_test_support::{
-    AppSession, Element, ServerImage, TauriDriver, TestServer, WebDriverTools, program,
+    AppSession, ENTER, Element, ServerImage, TauriDriver, TestServer, WebDriverTools, program,
     webdriver_dir,
 };
 
@@ -285,7 +285,8 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         server
             .query(&format!(
                 "CREATE USER '{SMOKE_USER}'@'%' IDENTIFIED BY ''; \
-                 GRANT SELECT, SHOW VIEW ON noila_fixture.* TO '{SMOKE_USER}'@'%'"
+                 GRANT SELECT, SHOW VIEW ON noila_fixture.* TO '{SMOKE_USER}'@'%'; \
+                 GRANT UPDATE ON noila_fixture.texts TO '{SMOKE_USER}'@'%'"
             ))
             .await,
         "creating the smoke test's user",
@@ -409,6 +410,100 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
     )
     .await;
 
+    // The grid edits row 8's value: focusing a cell of the grid's table for screen readers selects it, a typed key
+    // opens the cell's editor with that key, and Enter keeps the value (T3.4). Apply writes it in one transaction.
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='toolbar' and @aria-label='Edits']",
+        "the edit toolbar of a table with a key",
+    )
+    .await;
+    let value_cell = find(
+        &app,
+        &format!("({grid}//tr[td])[1]/td[last()]"),
+        "row 8's value",
+    )
+    .await;
+    // The first focus of the grid selects its first cell, so the value's cell is focused until it is selected.
+    let selected = Instant::now();
+    loop {
+        let found = ok(
+            app.execute(
+                "arguments[0].focus(); return arguments[0].getAttribute('aria-selected');",
+                serde_json::json!([value_cell.reference()]),
+            )
+            .await,
+            "selecting row 8's value",
+        );
+        if found == "true" {
+            break;
+        }
+        if selected.elapsed() > Duration::from_secs(10) {
+            fail(&app, "row 8's value was not selected").await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    ok(app.press_keys("N").await, "typing into the grid");
+    let editor = find(
+        &app,
+        "//textarea[@aria-label='Value of value']",
+        "the cell's editor",
+    )
+    .await;
+    ok(
+        app.type_text(&editor, "ew value").await,
+        "typing the new value",
+    );
+    ok(
+        app.press_keys(&ENTER.to_string()).await,
+        "keeping the new value",
+    );
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='toolbar' and @aria-label='Edits']//*[normalize-space(.) = '1 row edited']",
+        "the staged edit",
+    )
+    .await;
+    find(
+        &app,
+        &format!("({grid}//tr[td])[1]/td[last()][normalize-space(.) = 'New value, changed']"),
+        "the changed value, marked",
+    )
+    .await;
+    click(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='toolbar']//button[normalize-space(.) = 'Apply']",
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='status' and normalize-space(.) = 'Saved: 0 added, 1 changed, 0 deleted.']",
+        "the applied edit",
+    )
+    .await;
+    assert_eq!(
+        ok(
+            server
+                .query("SELECT value FROM noila_fixture.texts WHERE id = 8")
+                .await,
+            "reading row 8",
+        )
+        .trim(),
+        "New value"
+    );
+    find(
+        &app,
+        &format!("({grid}//tr[td])[1]/td[last()][normalize-space(.) = 'New value']"),
+        "the saved value, read again",
+    )
+    .await;
+    // A staged new row makes closing the tab ask; that is checked at the end, when the tab closes.
+    click(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='toolbar']//button[normalize-space(.) = 'Add row']",
+    )
+    .await;
+
     // The context menu opens the structure in a second tab.
     ok(
         app.context_click(&table, 0).await,
@@ -467,8 +562,19 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "unexpected DDL:\n{text}"
     );
 
-    // Closing the data tab closes its session.
+    // Closing the data tab asks, because of its new row, and then closes its session.
     click(&app, "//button[@aria-label='Close texts']").await;
+    find(
+        &app,
+        "//dialog[@open]//*[normalize-space(.) = 'Discard the edits?']",
+        "the question before closing a tab with edits",
+    )
+    .await;
+    click(
+        &app,
+        "//dialog[@open]//button[normalize-space(.) = 'Discard and close']",
+    )
+    .await;
     wait_for_connections(
         &server,
         "the data tab's session, closed with its tab",

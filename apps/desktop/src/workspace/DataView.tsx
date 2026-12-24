@@ -1,17 +1,26 @@
-// The data tab of a table or view (MASTER.md §4.1, §7.2, §7.3, T3.2, T3.3, ADR-0030, ADR-0031): its rows in the
-// data grid, one page at a time, filtered and sorted on the server. The tab has a session of its own on the
-// connection, opened when the tab is first shown and closed with the tab. Rust builds the SELECT through the
-// engine's dialect.
+// The data tab of a table or view (MASTER.md §4.1, §7.2, §7.3, §7.5, T3.2, T3.3, T3.4, ADR-0030, ADR-0031,
+// ADR-0032): its rows in the data grid, one page at a time, filtered and sorted on the server, and edited when the
+// table has a key. The tab has a session of its own on the connection, opened when the tab is first shown and closed
+// with the tab. Rust builds the SELECT and the edits' SQL through the engine's dialect.
 
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, FilterIcon } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button";
 import { requestHostKeyDecision } from "../connections/host-key-store";
-import { commands, type ResultColumnItem, type TabSessionOutcome } from "../ipc/bindings";
+import { useConnectionsStore } from "../connections/connection-store";
+import {
+  type ApplyOutcomeItem_Serialize,
+  commands,
+  type EditingInfo_Serialize,
+  type EditRequest,
+  type EditStatementItem,
+  type ResultColumnItem,
+  type TabSessionOutcome,
+} from "../ipc/bindings";
 import { FailureMessage } from "../ipc/FailureMessage";
-import { type Failure, failureOf } from "../ipc/failure";
-import { DataGrid } from "../results/DataGrid";
+import { type Failure, failureOf, failureText } from "../ipc/failure";
+import { DataGrid, type GridEditing, type GridPick } from "../results/DataGrid";
 import { browseRows, type StatementResult } from "../results/execute";
 import { withSecrets } from "../secrets/vault-actions";
 import { withOpen } from "../tree/tree-actions";
@@ -25,9 +34,24 @@ import {
   type Page,
   type Query,
 } from "./browse-model";
+import { EditBar, StatementsDialog } from "./EditControls";
+import {
+  addRow,
+  columnEditable,
+  type EditProblem,
+  type Edits,
+  editCount,
+  editRequest,
+  markOf,
+  NO_EDITS,
+  rowFindable,
+  setCell,
+  shownRow,
+  toggleDeleted,
+} from "./edit-model";
 import { FilterPanel } from "./FilterPanel";
 import { Heading, Loading, RefreshButton } from "./tab-parts";
-import type { TabTarget } from "./tabs-store";
+import { setUnapplied, type TabTarget, tabId } from "./tabs-store";
 
 /** A tab session: its ID and the session's time zone, which labels TIMESTAMP columns. */
 interface Session {
@@ -40,6 +64,27 @@ type Load =
   | { kind: "loading"; previous: StatementResult | null }
   | { kind: "ready"; result: StatementResult }
   | { kind: "failed"; failure: Failure };
+
+/** What the last apply or its check found, shown under the edit toolbar. */
+type Report =
+  | { kind: "applied"; outcome: Extract<ApplyOutcomeItem_Serialize, { kind: "applied" }> }
+  | {
+      kind: "rolledBack";
+      row: number;
+      outcome: Extract<ApplyOutcomeItem_Serialize, { kind: "rolledBack" }>;
+    }
+  | { kind: "problem"; problem: EditProblem }
+  | { kind: "failed"; failure: Failure };
+
+/** The dialog that shows the edits' SQL: only to read, or to confirm on a production connection. */
+interface Dialog {
+  kind: "preview" | "production";
+  statements: EditStatementItem[];
+  request: EditRequest;
+  rowOfEdit: number[];
+}
+
+const NO_PICK: GridPick = { cell: null, rows: [] };
 
 function shownResult(load: Load): StatementResult | null {
   switch (load.kind) {
@@ -89,6 +134,31 @@ export function DataView({ target }: { target: TabTarget }) {
   const knownColumns = useRef<readonly ResultColumnItem[]>([]);
   const panelId = useId();
   const { connectionId, database, name } = target;
+  // What the table allows to edit, read on the tab session with each Refresh; `null` until then, read-only.
+  const [info, setInfo] = useState<EditingInfo_Serialize | null>(null);
+  const [edits, setEdits] = useState<Edits>(NO_EDITS);
+  const [pick, setPick] = useState<GridPick>(NO_PICK);
+  const [report, setReport] = useState<Report | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [busy, setBusy] = useState(false);
+  const connection = useConnectionsStore((state) =>
+    state.connections.find((found) => found.id === connectionId),
+  );
+  const production = connection?.settings.production === true;
+  const tab = tabId("data", target);
+  const edited = editCount(edits);
+  const dirty = edited > 0;
+
+  // Closing the tab asks while edits are not applied (§7.2).
+  useEffect(() => {
+    setUnapplied(tab, edited);
+  }, [tab, edited]);
+  useEffect(
+    () => () => {
+      setUnapplied(tab, 0);
+    },
+    [tab],
+  );
 
   // The session closes with the tab. One that is still opening closes when it opens.
   useEffect(() => {
@@ -107,19 +177,24 @@ export function DataView({ target }: { target: TabTarget }) {
     if (session.current !== null) {
       return session.current;
     }
+    // Every call that waits for the same opening shares it, so a session that opens after the tab closed is closed
+    // once, however many calls wait for it.
     opening.current ??= sessionFrom(() =>
       withOpen(connectionId, () => commands.openTabSession(connectionId)),
-    ).finally(() => {
-      opening.current = null;
-    });
-    const opened = await opening.current;
-    if (closed.current) {
-      commands.closeTabSession(opened.sessionId).catch(() => undefined);
-      throw commandFailure("SESSION_NOT_OPEN", "The tab was closed.");
-    }
-    session.current = opened;
-    setTimeZone(opened.timeZone);
-    return opened;
+    )
+      .then((opened) => {
+        if (closed.current) {
+          commands.closeTabSession(opened.sessionId).catch(() => undefined);
+          throw commandFailure("SESSION_NOT_OPEN", "The tab was closed.");
+        }
+        session.current = opened;
+        setTimeZone(opened.timeZone);
+        return opened;
+      })
+      .finally(() => {
+        opening.current = null;
+      });
+    return opening.current;
   }, [connectionId]);
 
   /**
@@ -166,6 +241,9 @@ export function DataView({ target }: { target: TabTarget }) {
     ).then(
       (result) => {
         if (current) {
+          // Staged edits belong to the rows that they were made on.
+          setEdits(NO_EDITS);
+          setPick(NO_PICK);
           setLoad({ kind: "ready", result });
           if (result.columns !== null) {
             knownColumns.current = result.columns;
@@ -183,6 +261,29 @@ export function DataView({ target }: { target: TabTarget }) {
       current = false;
     };
   }, [onSession, database, name, round, query, page]);
+
+  useEffect(() => {
+    let current = true;
+    onSession(
+      (sessionId) => commands.tableEditing(sessionId, database, name),
+      () => current,
+    ).then(
+      (read) => {
+        if (current) {
+          setInfo(read);
+        }
+      },
+      () => {
+        // Without it the rows stay read-only; the rows' own load shows what failed.
+        if (current) {
+          setInfo(null);
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [onSession, database, name, round]);
 
   // A new load shows the rows that it replaces until its own come.
   const loading = () => {
@@ -232,8 +333,130 @@ export function DataView({ target }: { target: TabTarget }) {
     });
   };
 
-  const getRow = useCallback((index: number) => shownResult(load)?.rows[index], [load]);
   const shown = shownResult(load);
+  const pageRows = shown?.rows;
+  const shownColumns = shown?.columns ?? null;
+  const getRow = useCallback(
+    (index: number) =>
+      pageRows === undefined
+        ? undefined
+        : shownRow(edits, pageRows, shownColumns?.length ?? 0, index),
+    [pageRows, shownColumns, edits],
+  );
+  const key = info?.key ?? null;
+
+  const editing = useMemo<GridEditing | undefined>(() => {
+    if (key === null || pageRows === undefined || shownColumns === null) {
+      return undefined;
+    }
+    const allowed = shownColumns.map((column) =>
+      columnEditable(
+        column,
+        info?.columns.find((found) => found.name === column.name),
+      ),
+    );
+    return {
+      editable: (row, column) =>
+        !busy &&
+        allowed[column] === true &&
+        (row >= pageRows.length || rowFindable(pageRows, shownColumns, key, row)),
+      mark: (row, column) => markOf(edits, pageRows.length, row, column),
+      onEdit: (row, column, text) => {
+        setReport(null);
+        setEdits((current) => setCell(current, pageRows, row, column, text));
+      },
+      onPick: setPick,
+    };
+  }, [key, pageRows, shownColumns, info, edits, busy]);
+
+  /** The rows that the delete button acts on: the selected rows, or the selected cell's row. */
+  const pickedRows = pick.rows.length > 0 ? pick.rows : pick.cell === null ? [] : [pick.cell.row];
+  const ownPicked = pickedRows.filter((row) => pageRows !== undefined && row < pageRows.length);
+  const deleting =
+    pickedRows.length === 0
+      ? null
+      : ownPicked.length > 0 && ownPicked.every((row) => edits.deletes.has(row))
+        ? "restore"
+        : "delete";
+  const pickedColumn =
+    pick.cell === null || shownColumns === null ? undefined : shownColumns[pick.cell.column];
+  const canSetNull =
+    pick.cell !== null &&
+    pickedColumn !== undefined &&
+    editing?.editable(pick.cell.row, pick.cell.column) === true &&
+    markOf(edits, pageRows?.length ?? 0, pick.cell.row, pick.cell.column) !== "deleted" &&
+    info?.columns.find((found) => found.name === pickedColumn.name)?.nullable === true;
+
+  /** The request of the staged edits, or `null` after showing what is wrong with them. */
+  const prepare = () => {
+    if (key === null || pageRows === undefined || shownColumns === null || info === null) {
+      return null;
+    }
+    const prepared = editRequest(edits, pageRows, shownColumns, key, info.columns);
+    if (prepared.kind === "problem") {
+      setReport({ kind: "problem", problem: prepared.problem });
+      return null;
+    }
+    return prepared;
+  };
+
+  const showStatements = (kind: Dialog["kind"]) => {
+    const prepared = prepare();
+    if (prepared === null) {
+      return;
+    }
+    setReport(null);
+    setBusy(true);
+    onSession(
+      (sessionId) => commands.previewEdits(sessionId, database, name, prepared.request),
+      () => !closed.current,
+    ).then(
+      (statements) => {
+        setBusy(false);
+        setDialog({ kind, statements, request: prepared.request, rowOfEdit: prepared.rowOfEdit });
+      },
+      (error: unknown) => {
+        setBusy(false);
+        setReport({ kind: "failed", failure: failureOf(error) });
+      },
+    );
+  };
+
+  const runApply = (request: EditRequest, rowOfEdit: number[]) => {
+    setDialog(null);
+    setReport(null);
+    setBusy(true);
+    onSession(
+      (sessionId) => commands.applyEdits(sessionId, database, name, request),
+      () => !closed.current,
+    ).then(
+      (outcome) => {
+        setBusy(false);
+        if (outcome.kind === "applied") {
+          setReport({ kind: "applied", outcome });
+          setEdits(NO_EDITS);
+          reload();
+        } else {
+          setReport({ kind: "rolledBack", row: rowOfEdit[outcome.edit] ?? 0, outcome });
+        }
+      },
+      (error: unknown) => {
+        setBusy(false);
+        setReport({ kind: "failed", failure: failureOf(error) });
+      },
+    );
+  };
+
+  const apply = () => {
+    if (production) {
+      showStatements("production");
+      return;
+    }
+    const prepared = prepare();
+    if (prepared !== null) {
+      runApply(prepared.request, prepared.rowOfEdit);
+    }
+  };
 
   const filters = activeCount(query);
   const first = page.offset + 1;
@@ -258,7 +481,7 @@ export function DataView({ target }: { target: TabTarget }) {
           size="xs"
           aria-expanded={panelOpen}
           aria-controls={panelOpen ? panelId : undefined}
-          disabled={columns.length === 0}
+          disabled={columns.length === 0 || dirty}
           onClick={() => {
             setPanelOpen((open) => !open);
           }}
@@ -266,9 +489,9 @@ export function DataView({ target }: { target: TabTarget }) {
           <FilterIcon aria-hidden="true" />
           {filters > 0 ? t("data.filterCount", { count: filters }) : t("data.filter")}
         </Button>
-        <RefreshButton onClick={reload} />
+        <RefreshButton onClick={reload} disabled={dirty || busy} />
       </Heading>
-      {panelOpen ? (
+      {panelOpen && !dirty ? (
         <FilterPanel id={panelId} columns={columns} query={query} onApply={applyQuery} />
       ) : null}
       {load.kind === "loading" && load.previous === null ? <Loading /> : null}
@@ -297,17 +520,79 @@ export function DataView({ target }: { target: TabTarget }) {
       ) : null}
       {shown?.columns != null ? (
         <>
+          {editing === undefined ? (
+            info?.readOnly == null ? null : (
+              <p
+                role="note"
+                className="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground"
+              >
+                {info.readOnly.kind === "noKey"
+                  ? t("data.edit.readOnly.noKey")
+                  : t("data.edit.readOnly.keyNotComparable", { column: info.readOnly.column })}
+              </p>
+            )
+          ) : (
+            <EditBar
+              count={edited}
+              busy={busy}
+              deleting={deleting}
+              canSetNull={canSetNull}
+              onAddRow={() => {
+                setReport(null);
+                setEdits(addRow);
+              }}
+              onDelete={() => {
+                setReport(null);
+                setEdits((current) => toggleDeleted(current, shown.rows.length, pickedRows));
+              }}
+              onSetNull={() => {
+                const cell = pick.cell;
+                if (cell !== null) {
+                  setReport(null);
+                  setEdits((current) => setCell(current, shown.rows, cell.row, cell.column, null));
+                }
+              }}
+              onDiscard={() => {
+                setReport(null);
+                setEdits(NO_EDITS);
+              }}
+              onPreview={() => {
+                showStatements("preview");
+              }}
+              onApply={apply}
+            />
+          )}
+          {report === null ? null : (
+            <EditReport
+              report={report}
+              onReconnect={() => {
+                reconnect(
+                  () => {
+                    setReport(null);
+                  },
+                  (failure) => {
+                    setReport({ kind: "failed", failure });
+                  },
+                );
+              }}
+            />
+          )}
           <div className="min-h-0 flex-1">
             <DataGrid
               columns={shown.columns}
-              rowCount={shown.rows.length}
+              rowCount={shown.rows.length + edits.inserts.length}
               getRow={getRow}
               sessionTimeZone={timeZone}
               label={t("data.label", { name })}
               sort={query.sort}
-              onHeaderClick={(column) => {
-                applyQuery({ ...query, sort: nextSort(query.sort, column) });
-              }}
+              {...(dirty
+                ? {}
+                : {
+                    onHeaderClick: (column: string) => {
+                      applyQuery({ ...query, sort: nextSort(query.sort, column) });
+                    },
+                  })}
+              {...(editing === undefined ? {} : { editing })}
             />
           </div>
           <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-1.5 text-xs text-muted-foreground">
@@ -330,7 +615,7 @@ export function DataView({ target }: { target: TabTarget }) {
               <select
                 className="h-6 rounded-md border bg-background px-1 text-xs text-foreground"
                 value={page.size}
-                disabled={load.kind === "loading"}
+                disabled={load.kind === "loading" || dirty}
                 onChange={(event) => {
                   showPage({ size: Number(event.target.value), offset: 0 });
                 }}
@@ -346,7 +631,7 @@ export function DataView({ target }: { target: TabTarget }) {
               variant="outline"
               size="icon-xs"
               aria-label={t("data.firstPage")}
-              disabled={load.kind === "loading" || page.offset === 0}
+              disabled={load.kind === "loading" || dirty || page.offset === 0}
               onClick={() => {
                 showPage({ ...page, offset: 0 });
               }}
@@ -357,7 +642,7 @@ export function DataView({ target }: { target: TabTarget }) {
               variant="outline"
               size="icon-xs"
               aria-label={t("data.previousPage")}
-              disabled={load.kind === "loading" || page.offset === 0}
+              disabled={load.kind === "loading" || dirty || page.offset === 0}
               onClick={() => {
                 showPage({ ...page, offset: Math.max(0, page.offset - page.size) });
               }}
@@ -368,7 +653,7 @@ export function DataView({ target }: { target: TabTarget }) {
               variant="outline"
               size="icon-xs"
               aria-label={t("data.nextPage")}
-              disabled={load.kind === "loading" || shown.status?.truncated !== true}
+              disabled={load.kind === "loading" || dirty || shown.status?.truncated !== true}
               onClick={() => {
                 showPage({ ...page, offset: page.offset + page.size });
               }}
@@ -378,6 +663,86 @@ export function DataView({ target }: { target: TabTarget }) {
           </footer>
         </>
       ) : null}
+      <StatementsDialog
+        open={dialog !== null}
+        title={
+          dialog?.kind === "production"
+            ? t("data.edit.productionTitle")
+            : t("data.edit.previewTitle")
+        }
+        intro={
+          dialog?.kind === "production"
+            ? t("data.edit.productionIntro", { connection: connection?.settings.name ?? "" })
+            : t("data.edit.previewIntro")
+        }
+        statements={dialog?.statements ?? []}
+        warn={production}
+        {...(dialog?.kind === "production"
+          ? {
+              onApply: () => {
+                runApply(dialog.request, dialog.rowOfEdit);
+              },
+            }
+          : {})}
+        onClose={() => {
+          setDialog(null);
+        }}
+      />
     </div>
   );
+}
+
+/** What the last apply found: saved, rolled back with the edit's row, a value to correct, or a failure. */
+function EditReport({ report, onReconnect }: { report: Report; onReconnect: () => void }) {
+  const { t } = useTranslation();
+  const box = "flex shrink-0 flex-col gap-1 border-b px-3 py-2 text-xs";
+  switch (report.kind) {
+    case "applied":
+      return (
+        <p role="status" className={box}>
+          {t("data.edit.applied", report.outcome)}
+        </p>
+      );
+    case "problem": {
+      const { row, column, problem } = report.problem;
+      return (
+        <p role="alert" className={`${box} text-destructive`}>
+          {t(`data.edit.problems.${problem}`, { row: row + 1, column })}
+        </p>
+      );
+    }
+    case "rolledBack": {
+      const { reason, sql } = report.outcome;
+      const row = report.row + 1;
+      return (
+        <div role="alert" className={box}>
+          <p className="text-destructive">
+            {reason.kind === "rows"
+              ? t("data.edit.rolledBack.rows", { row, rows: reason.rows })
+              : reason.kind === "warnings"
+                ? t("data.edit.rolledBack.warnings", { row, count: reason.count })
+                : t("data.edit.rolledBack.failed", { row })}
+          </p>
+          {reason.kind === "failed" ? <p>{failureText(t, failureOf(reason.error))}</p> : null}
+          <pre
+            aria-label={t("data.edit.statement")}
+            className="font-mono break-all whitespace-pre-wrap text-muted-foreground select-text"
+          >
+            {sql}
+          </pre>
+        </div>
+      );
+    }
+    case "failed":
+      return (
+        <div className={box}>
+          <FailureMessage failure={report.failure} />
+          {report.failure.code === "CONNECTION_LOST" ? (
+            <Button variant="outline" size="xs" className="self-start" onClick={onReconnect}>
+              {t("tree.menu.reconnect")}
+            </Button>
+          ) : null}
+        </div>
+      );
+  }
 }
