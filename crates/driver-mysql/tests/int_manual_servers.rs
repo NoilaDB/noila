@@ -104,7 +104,7 @@ async fn the_manual_test_servers_work_as_the_report_says() {
     for manual in servers.servers() {
         let mut session = root_session(&driver, &servers, manual).await;
         let names = ok(databases(&mut session).await, "the databases");
-        for expected in ["noila_fixture", "noila_meta"] {
+        for expected in ["noila_fixture", "noila_manual", "noila_meta"] {
             assert!(
                 names.iter().any(|name| name == expected),
                 "{expected} is not in {names:?}"
@@ -115,6 +115,40 @@ async fn the_manual_test_servers_work_as_the_report_says() {
     for (image, ids) in ok(servers.clients().await, "the clients") {
         assert_eq!(ids.len(), 1, "{image}: {ids:?}");
     }
+
+    // The rows of v0.3's script: the picture everywhere, the large table on MySQL 8.4, and `people` and `change`.
+    for manual in servers.servers() {
+        let picture = ok(
+            manual
+                .server()
+                .query("SELECT HEX(LEFT(picture, 4)) FROM noila_manual.documents WHERE id = 1")
+                .await,
+            "the picture",
+        );
+        assert_eq!(
+            picture.trim(),
+            "89504E47",
+            "{} has no PNG",
+            manual.server().image()
+        );
+    }
+    let big_rows = ok(
+        servers.servers()[1]
+            .server()
+            .query("SELECT COUNT(*) FROM noila_fixture.big_rows")
+            .await,
+        "the large table",
+    );
+    assert_eq!(big_rows.trim(), "1000000");
+    let people = ok(servers.people().await, "people");
+    assert_eq!(people.lines().count(), 10, "{people}");
+    assert!(people.contains("3\tDilnoza\tdilnoza@example.com\t300.25"));
+    ok(servers.change_person(3).await, "change");
+    let people = ok(servers.people().await, "people after the change");
+    assert!(
+        people.contains("3\tDilnoza\tdilnoza@example.com\t301.25"),
+        "{people}"
+    );
 
     // The client certificate account, with the written files, where the server has TLS.
     let client_key = ok(

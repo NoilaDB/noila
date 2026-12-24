@@ -3,9 +3,9 @@
 ## Now
 - Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
 - Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
-- Current task: T3.7 (performance), on `perf/T3.7-benchmark`; its pull request is merged when CI passes, at the maintainer's "T3.7 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). T3.6 (#42) was merged as `8aceea2` on 2026-12-24 with all required checks passed.
-- Next action: T3.8 (phase close, Checkpoint D), once T3.7 is merged. The maintainer on 2026-12-24: "T3.7 birlashtirilgach, T3.8 ni boshla"; "T3.8 tayyor bo'lgach, PR och va CI o'tsa birlashtir"; "T3.8 birlashtirilgach, Checkpoint qadamlarini ber"; "Checkpoint o'tgach, v0.3.0 ni e'lon qil". The checkpoint itself is the maintainer's, and the tag, which the draft to test needs before the checkpoint ends, is asked for separately.
-- Open for the maintainer before v0.3 is released: the visual checks of T3.2 (11 items), T3.3 (3 items), T3.4 (3 items), T3.5 (3 items) and T3.6 (4 items), in their entries under Done.
+- Current task: T3.8 (phase close), on `docs/T3.8-phase-close`; its pull request is merged when CI passes, at the maintainer's "T3.8 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). T3.7 (#43) was merged as `ce57b49` on 2026-12-24 with all required checks passed.
+- Next action: Checkpoint D for v0.3, with `docs/manual-tests/v0.3.md`. The agent gives the maintainer its steps ("T3.8 birlashtirilgach, Checkpoint qadamlarini ber") and waits for the results. Step 1.1, the release's own pull request, and the tag of step 1.2 come first and need the maintainer's word. After the checkpoint: "Checkpoint o'tgach, v0.3.0 ni e'lon qil", then "v0.3.0 e'lon qilingach, T4.1 ni boshla" (all 2026-12-24).
+- The visual checks of T3.2 to T3.6, open until now, are steps 4.1 to 8.4 of that script.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -59,6 +59,23 @@
 | F | pending | | |
 
 ## Done (newest first)
+
+### T3.8 — Phase close — 2026-12-24
+- Branch `docs/T3.8-phase-close`, from `main` at `ce57b49`, at the maintainer's "T3.7 birlashtirilgach, T3.8 ni boshla" (2026-12-24).
+- Scope: MASTER.md §13 T3.8, "Phase close", with Checkpoint D of §12. This task prepares the checkpoint; the checkpoint is the maintainer's.
+- The agent's choices are in ADR-0036: a script of about an hour with what is new since v0.2 and KI-64, a database of its own to edit, and commands of the helper for the password and for a second user.
+- What was built:
+  - `docs/manual-tests/v0.3.md` (new): ten parts, what the script does not cover, the coverage of the Phase 3 acceptance criteria, and an empty results table;
+  - `crates/test-support/sql/noila_manual.sql` (new), `src/manual.rs` and `src/bin/manual-servers.rs`: `noila_manual` on every server, `big_rows` with 1,000,000 rows on MySQL 8.4, and the commands `password`, `people` and `change`; `int_manual_servers` checks the data, `people` and `change`;
+  - docs: ADR-0036, `README.md` (the status for v0.3), `KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`, `CONTRIBUTING.md`.
+- Evidence:
+  - every text that the script quotes was compared with the sources by a script; those not found word for word are templates with values, such as "Rows 1–5,000", or texts of Windows and GitHub;
+  - the helper ran with `password`, `people`, `change`, `people`, `help` and `quit` piped in: `change` raised the balance from 300.25 to 301.25, and no container and no `target/manual-servers` was left. For `password`, a stand-in took the place of `clip.exe`, so that the maintainer's clipboard was not touched; it received the password;
+  - every open entry of `KNOWN_ISSUES.md` was read again: KI-27, KI-34, KI-36 and KI-37 were out of date.
+- `pnpm check`: 10/10 passed on Windows 11.
+- `pnpm check:int`: 4/4 passed, 16 test targets, no `noila-test` container left.
+- CHANGELOG: no entry, because nothing changes for users (`Changelog: skip`).
+- Not verified: the script itself in the installed app (Checkpoint D), and `password` with the real clipboard.
 
 ### T3.7 — Performance — 2026-12-24
 - Branch `perf/T3.7-benchmark`, from `main` at `8aceea2`, at the maintainer's "T3.6 birlashtirilgach, T3.7 ni boshla" (2026-12-24).

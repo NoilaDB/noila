@@ -1,9 +1,11 @@
-//! The test servers of the manual test scripts (Checkpoint D, `docs/manual-tests/v0.2.md`, ADR-0027). `pnpm
+//! The test servers of the manual test scripts (Checkpoint D, `docs/manual-tests/`, ADR-0027). `pnpm
 //! manual:servers` starts them for the maintainer, who connects to them from the installed Noila:
 //!
 //! - MySQL 8.0, MySQL 8.4 and MariaDB 11.8 with TLS from throwaway test certificates, and MariaDB 10.11 without TLS;
 //! - on each, `noila_fixture` and `noila_meta`, whose objects fill every folder of the object tree, and on the three
 //!   with TLS the account `noila_x509`, which signs in only with the client certificate;
+//! - on each, `noila_manual`, whose rows the script of v0.3 edits, copies and looks at; and on MySQL 8.4
+//!   `noila_fixture.big_rows` with 1,000,000 rows;
 //! - an OpenSSH server that forwards to the four, at their addresses on Docker's bridge network;
 //! - the certificate and key files in a directory of their own, which [`ManualServers::stop`] removes.
 //!
@@ -22,6 +24,19 @@ use crate::{
 
 /// One object of every kind, from the metadata tests.
 const NOILA_META: &str = include_str!("../../driver-mysql/tests/sql/noila_meta.sql");
+
+/// The tables that the script of v0.3 edits, copies and looks at.
+const NOILA_MANUAL: &str = include_str!("../sql/noila_manual.sql");
+
+/// The image in `noila_manual.documents`: the app's own icon.
+const PICTURE: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/128x128.png");
+
+/// The server with the large table, and the one that [`ManualServers::people`] and [`ManualServers::change_person`]
+/// use.
+const MAIN: ServerImage = ServerImage::MySql84;
+
+/// The rows of the large table (MASTER.md §11.2).
+const BIG_ROWS: u64 = 1_000_000;
 
 /// The account that signs in only with the client certificate.
 pub const X509_USER: &str = "noila_x509";
@@ -116,6 +131,16 @@ impl ManualServers {
             (mariadb_118, true),
         ] {
             server.query(NOILA_META).await?;
+            server.query(NOILA_MANUAL).await?;
+            let picture: String = PICTURE.iter().map(|byte| format!("{byte:02X}")).collect();
+            server
+                .query(&format!(
+                    "UPDATE noila_manual.documents SET picture = X'{picture}' WHERE id = 1"
+                ))
+                .await?;
+            if server.image() == MAIN {
+                server.generate_rows(BIG_ROWS).await?;
+            }
             if tls {
                 server
                     .query(&format!(
@@ -333,6 +358,55 @@ impl ManualServers {
             counts.push((manual.server.image(), count));
         }
         Ok(counts)
+    }
+
+    /// The server that the script of v0.3 uses most, MySQL 8.4.
+    fn main_server(&self) -> Result<&TestServer, HarnessError> {
+        self.servers
+            .iter()
+            .map(ManualServer::server)
+            .find(|server| server.image() == MAIN)
+            .ok_or_else(|| HarnessError::InvalidArgument(format!("{MAIN} is not running")))
+    }
+
+    /// The root password of MySQL 8.4.
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::InvalidArgument`] if the server is not running or has no password.
+    pub fn main_password(&self) -> Result<Secret, HarnessError> {
+        self.main_server()?
+            .secrets()
+            .password
+            .ok_or_else(|| HarnessError::InvalidArgument(format!("{MAIN} has no password")))
+    }
+
+    /// The rows of `noila_manual.people` on MySQL 8.4 as another connection sees them, one line each: only what was
+    /// committed.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`TestServer::query`].
+    pub async fn people(&self) -> Result<String, HarnessError> {
+        self.main_server()?
+            .query("SELECT id, name, email, balance, note FROM noila_manual.people ORDER BY id")
+            .await
+    }
+
+    /// Adds 1 to the balance of a person on MySQL 8.4, as another user would while Noila shows the row. Waits, and
+    /// fails after 5 seconds, if a transaction in Noila holds the row.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`TestServer::query`].
+    pub async fn change_person(&self, id: u32) -> Result<(), HarnessError> {
+        self.main_server()?
+            .query(&format!(
+                "SET SESSION innodb_lock_wait_timeout = 5; \
+                 UPDATE noila_manual.people SET balance = balance + 1 WHERE id = {id}"
+            ))
+            .await
+            .map(drop)
     }
 
     /// Gives the SSH server new host keys, and returns their fingerprints.
