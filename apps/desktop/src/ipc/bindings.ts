@@ -126,10 +126,17 @@ export const commands = {
 	/**  The SQL that applying `request` to the table `name` in `database` would run, in order, without running it. */
 	previewEdits: (sessionId: string, database: string, name: string, request: EditRequest, options?: InvokeOptions) => __TAURI_INVOKE<EditStatementItem[]>("preview_edits", { sessionId, database, name, request }, options),
 	/**
-	 *  Applies `request` to the table `name` in `database` in one transaction on the tab session `session_id`: all of
-	 *  it, or, with a report of the edit that failed, none of it.
+	 *  Applies `request` to the table `name` in `database` on the tab session `session_id`: all of it, or, with a report
+	 *  of the edit that failed, none of it. With `in_transaction` it runs in the tab's open transaction, and otherwise in
+	 *  one of its own.
 	 */
-	applyEdits: (sessionId: string, database: string, name: string, request: EditRequest, options?: InvokeOptions) => __TAURI_INVOKE<ApplyOutcomeItem_Serialize>("apply_edits", { sessionId, database, name, request }, options),
+	applyEdits: (sessionId: string, database: string, name: string, request: EditRequest, inTransaction: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ApplyOutcomeItem_Serialize>("apply_edits", { sessionId, database, name, request, inTransaction }, options),
+	/**  Begins a transaction on the tab session `session_id`, unless one is open. */
+	beginTransaction: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("begin_transaction", { sessionId }, options),
+	/**  Commits the open transaction of the tab session `session_id`. */
+	commitTransaction: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("commit_transaction", { sessionId }, options),
+	/**  Rolls back the open transaction of the tab session `session_id`. */
+	rollbackTransaction: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rollback_transaction", { sessionId }, options),
 };
 
 /* Types */
@@ -138,21 +145,35 @@ export type ApplyOutcomeItem = ApplyOutcomeItem_Serialize | ApplyOutcomeItem_Des
 
 /**  What an apply did. */
 export type ApplyOutcomeItem_Deserialize = 
-/**  Every edit is saved. */
-{ kind: "applied"; inserted: number; updated: number; deleted: number; elapsedMs: number } | 
-/**  Nothing is saved, because of the edit `edit`, counted from 0 in the order sent. */
+/**  Every edit is applied, and saved unless the tab's transaction is open. */
+{ kind: "applied"; inserted: number; updated: number; deleted: number; elapsedMs: number; 
+/**  The tab's transaction is open: the edits are saved only when it is committed. */
+transactionOpen: boolean } | 
+/**  Nothing is applied, because of the edit `edit`, counted from 0 in the order sent. */
 { kind: "rolledBack"; edit: number; 
 /**  The statement that did not do what it must. */
-sql: string; reason: RollbackReasonItem_Deserialize };
+sql: string; reason: RollbackReasonItem_Deserialize; 
+/**
+ *  The tab's transaction is still open. False for an apply in an open transaction means that the server
+ *  ended it, and nothing that it did is saved.
+ */
+transactionOpen: boolean };
 
 /**  What an apply did. */
 export type ApplyOutcomeItem_Serialize = 
-/**  Every edit is saved. */
-{ kind: "applied"; inserted: number; updated: number; deleted: number; elapsedMs: number } | 
-/**  Nothing is saved, because of the edit `edit`, counted from 0 in the order sent. */
+/**  Every edit is applied, and saved unless the tab's transaction is open. */
+{ kind: "applied"; inserted: number; updated: number; deleted: number; elapsedMs: number; 
+/**  The tab's transaction is open: the edits are saved only when it is committed. */
+transactionOpen: boolean } | 
+/**  Nothing is applied, because of the edit `edit`, counted from 0 in the order sent. */
 { kind: "rolledBack"; edit: number; 
 /**  The statement that did not do what it must. */
-sql: string; reason: RollbackReasonItem_Serialize };
+sql: string; reason: RollbackReasonItem_Serialize; 
+/**
+ *  The tab's transaction is still open. False for an apply in an open transaction means that the server
+ *  ended it, and nothing that it did is saved.
+ */
+transactionOpen: boolean };
 
 /**  A binary value: its length and its first bytes. */
 export type BinaryCell = {

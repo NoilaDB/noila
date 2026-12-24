@@ -3,6 +3,7 @@
 use std::fmt;
 use std::time::Instant;
 
+use mysql_async::consts::StatusFlags;
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Params, Row};
 use noila_core::{
@@ -370,6 +371,28 @@ impl DbSession for MySqlSession {
 
     async fn rollback(&mut self) -> Result<(), DbError> {
         self.simple("ROLLBACK").await
+    }
+
+    async fn in_transaction(&mut self) -> Result<bool, DbError> {
+        // The reply of any statement says whether a transaction is open; `DO 0` does nothing else, and does not
+        // depend on what the last statement's reply was.
+        let conn = self.begin_command()?;
+        let result = conn.query_drop("DO 0").await;
+        let open = conn.last_ok_packet().is_some_and(|ok| {
+            ok.status_flags()
+                .contains(StatusFlags::SERVER_STATUS_IN_TRANS)
+        });
+        self.end_command(result)?;
+        Ok(open)
+    }
+
+    async fn savepoint(&mut self) -> Result<(), DbError> {
+        // A savepoint of the same name replaces the last one.
+        self.simple("SAVEPOINT noila_apply").await
+    }
+
+    async fn rollback_to_savepoint(&mut self) -> Result<(), DbError> {
+        self.simple("ROLLBACK TO SAVEPOINT noila_apply").await
     }
 
     fn cancel_handle(&self) -> CancelHandle {

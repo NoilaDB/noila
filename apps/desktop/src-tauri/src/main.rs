@@ -16,6 +16,7 @@ mod sessions;
 #[cfg(test)]
 mod test_support;
 mod tls;
+mod transaction;
 mod tunnel;
 mod updater;
 

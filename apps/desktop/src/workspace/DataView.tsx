@@ -1,7 +1,8 @@
 // The data tab of a table or view (MASTER.md §4.1, §7.2, §7.3, §7.5, T3.2, T3.3, T3.4, ADR-0030, ADR-0031,
 // ADR-0032): its rows in the data grid, one page at a time, filtered and sorted on the server, and edited when the
 // table has a key. The tab has a session of its own on the connection, opened when the tab is first shown and closed
-// with the tab. Rust builds the SELECT and the edits' SQL through the engine's dialect.
+// with the tab. Rust builds the SELECT and the edits' SQL through the engine's dialect. The user can begin a
+// transaction on that session; edits are then applied in it, and saved when the user commits it (T3.5, ADR-0033).
 
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, FilterIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -51,7 +52,22 @@ import {
 } from "./edit-model";
 import { FilterPanel } from "./FilterPanel";
 import { Heading, Loading, RefreshButton } from "./tab-parts";
-import { setUnapplied, type TabTarget, tabId } from "./tabs-store";
+import {
+  cancelCloseTab,
+  closeTab,
+  endTransaction,
+  setTransaction,
+  setUnapplied,
+  type TabTarget,
+  tabId,
+  useTabsStore,
+} from "./tabs-store";
+import {
+  CloseTransactionDialog,
+  TransactionButtons,
+  TransactionNotes,
+  type TransactionReport,
+} from "./TransactionControls";
 
 /** A tab session: its ID and the session's time zone, which labels TIMESTAMP columns. */
 interface Session {
@@ -83,6 +99,15 @@ interface Dialog {
   request: EditRequest;
   rowOfEdit: number[];
 }
+
+/** The failures after which the tab's transaction is not open any more, and what it did is not saved. */
+const ENDS_TRANSACTION: ReadonlySet<string> = new Set([
+  "CONNECTION_LOST",
+  "SESSION_NOT_OPEN",
+  "EDIT_ROLLBACK_FAILED",
+  "TRANSACTION_ENDED",
+  "TRANSACTION_ROLLBACK_FAILED",
+]);
 
 const NO_PICK: GridPick = { cell: null, rows: [] };
 
@@ -148,6 +173,11 @@ export function DataView({ target }: { target: TabTarget }) {
   const tab = tabId("data", target);
   const edited = editCount(edits);
   const dirty = edited > 0;
+  // The store holds the transaction's state, because closing the tab or its connection depends on it.
+  const transaction = useTabsStore((state) => state.transactions[tab]);
+  const transactionOpen = transaction === "open";
+  const asksToClose = useTabsStore((state) => state.closing === tab) && transactionOpen;
+  const [transactionReport, setTransactionReport] = useState<TransactionReport | null>(null);
 
   // Closing the tab asks while edits are not applied (§7.2).
   useEffect(() => {
@@ -156,6 +186,7 @@ export function DataView({ target }: { target: TabTarget }) {
   useEffect(
     () => () => {
       setUnapplied(tab, 0);
+      setTransaction(tab, null);
     },
     [tab],
   );
@@ -211,7 +242,11 @@ export function DataView({ target }: { target: TabTarget }) {
         try {
           return await call(sessionId);
         } catch (error: unknown) {
-          if (attempt === 0 && failureOf(error).code === "SESSION_NOT_OPEN") {
+          const { code } = failureOf(error);
+          if (ENDS_TRANSACTION.has(code)) {
+            endTransaction(tab);
+          }
+          if (attempt === 0 && code === "SESSION_NOT_OPEN") {
             session.current = null;
             continue;
           }
@@ -219,7 +254,7 @@ export function DataView({ target }: { target: TabTarget }) {
         }
       }
     },
-    [openSession],
+    [openSession, tab],
   );
 
   useEffect(() => {
@@ -422,16 +457,84 @@ export function DataView({ target }: { target: TabTarget }) {
     );
   };
 
-  const runApply = (request: EditRequest, rowOfEdit: number[]) => {
-    setDialog(null);
-    setReport(null);
+  const begin = () => {
+    setTransactionReport(null);
+    setTransaction(tab, null);
     setBusy(true);
     onSession(
-      (sessionId) => commands.applyEdits(sessionId, database, name, request),
+      (sessionId) => commands.beginTransaction(sessionId),
+      () => !closed.current,
+    ).then(
+      () => {
+        // The transaction of a tab that closed meanwhile ended with its session.
+        if (!closed.current) {
+          setBusy(false);
+          setTransaction(tab, "open");
+        }
+      },
+      (error: unknown) => {
+        setBusy(false);
+        setTransactionReport({ kind: "failed", failure: failureOf(error) });
+      },
+    );
+  };
+
+  /** Commits the open transaction or rolls it back, and then closes the tab or reads the rows again. */
+  const endWith = (end: "commit" | "rollback", close: boolean) => {
+    setReport(null);
+    setTransactionReport(null);
+    setBusy(true);
+    onSession(
+      (sessionId) =>
+        end === "commit"
+          ? commands.commitTransaction(sessionId)
+          : commands.rollbackTransaction(sessionId),
+      () => !closed.current,
+    ).then(
+      () => {
+        if (close) {
+          closeTab(tab);
+          return;
+        }
+        setBusy(false);
+        setTransaction(tab, null);
+        setTransactionReport({ kind: end === "commit" ? "committed" : "rolledBack" });
+        reload();
+      },
+      (error: unknown) => {
+        const failure = failureOf(error);
+        setBusy(false);
+        if (close) {
+          cancelCloseTab();
+        }
+        if (failure.code === "TRANSACTION_COMMIT_FAILED") {
+          // Whether it was committed is not known, so the line that says that nothing was saved does not show.
+          setTransaction(tab, null);
+        }
+        // The line about the ended transaction already says this.
+        if (failure.code !== "TRANSACTION_ENDED") {
+          setTransactionReport({ kind: "failed", failure });
+        }
+      },
+    );
+  };
+
+  const runApply = (request: EditRequest, rowOfEdit: number[]) => {
+    // Rust applies nothing if the server does not agree: without the transaction, the edits would be saved at once.
+    const within = useTabsStore.getState().transactions[tab] === "open";
+    setDialog(null);
+    setReport(null);
+    setTransactionReport(null);
+    setBusy(true);
+    onSession(
+      (sessionId) => commands.applyEdits(sessionId, database, name, request, within),
       () => !closed.current,
     ).then(
       (outcome) => {
         setBusy(false);
+        if (within && !outcome.transactionOpen) {
+          endTransaction(tab);
+        }
         if (outcome.kind === "applied") {
           setReport({ kind: "applied", outcome });
           setEdits(NO_EDITS);
@@ -442,6 +545,9 @@ export function DataView({ target }: { target: TabTarget }) {
       },
       (error: unknown) => {
         setBusy(false);
+        if (failureOf(error).code === "TRANSACTION_OPEN" && !closed.current) {
+          setTransaction(tab, "open");
+        }
         setReport({ kind: "failed", failure: failureOf(error) });
       },
     );
@@ -489,8 +595,31 @@ export function DataView({ target }: { target: TabTarget }) {
           <FilterIcon aria-hidden="true" />
           {filters > 0 ? t("data.filterCount", { count: filters }) : t("data.filter")}
         </Button>
-        <RefreshButton onClick={reload} disabled={dirty || busy} />
+        <TransactionButtons
+          open={transactionOpen}
+          busy={busy}
+          staged={dirty}
+          onBegin={begin}
+          onCommit={() => {
+            endWith("commit", false);
+          }}
+          onRollback={() => {
+            endWith("rollback", false);
+          }}
+        />
+        <RefreshButton
+          onClick={() => {
+            // The rows that come are the saved ones, so the notes about the last transaction have been read.
+            setTransactionReport(null);
+            if (transaction === "ended") {
+              setTransaction(tab, null);
+            }
+            reload();
+          }}
+          disabled={dirty || busy}
+        />
       </Heading>
+      <TransactionNotes ended={transaction === "ended"} report={transactionReport} />
       {panelOpen && !dirty ? (
         <FilterPanel id={panelId} columns={columns} query={query} onApply={applyQuery} />
       ) : null}
@@ -672,8 +801,13 @@ export function DataView({ target }: { target: TabTarget }) {
         }
         intro={
           dialog?.kind === "production"
-            ? t("data.edit.productionIntro", { connection: connection?.settings.name ?? "" })
-            : t("data.edit.previewIntro")
+            ? t(
+                transactionOpen
+                  ? "data.edit.inTransaction.productionIntro"
+                  : "data.edit.productionIntro",
+                { connection: connection?.settings.name ?? "" },
+              )
+            : t(transactionOpen ? "data.edit.inTransaction.previewIntro" : "data.edit.previewIntro")
         }
         statements={dialog?.statements ?? []}
         warn={production}
@@ -688,6 +822,19 @@ export function DataView({ target }: { target: TabTarget }) {
           setDialog(null);
         }}
       />
+      <CloseTransactionDialog
+        open={asksToClose}
+        name={name}
+        staged={edited}
+        busy={busy}
+        onCommit={() => {
+          endWith("commit", true);
+        }}
+        onRollback={() => {
+          endWith("rollback", true);
+        }}
+        onClose={cancelCloseTab}
+      />
     </div>
   );
 }
@@ -700,7 +847,12 @@ function EditReport({ report, onReconnect }: { report: Report; onReconnect: () =
     case "applied":
       return (
         <p role="status" className={box}>
-          {t("data.edit.applied", report.outcome)}
+          {t(
+            report.outcome.transactionOpen
+              ? "data.edit.inTransaction.applied"
+              : "data.edit.applied",
+            report.outcome,
+          )}
         </p>
       );
     case "problem": {
@@ -712,16 +864,17 @@ function EditReport({ report, onReconnect }: { report: Report; onReconnect: () =
       );
     }
     case "rolledBack": {
-      const { reason, sql } = report.outcome;
+      const { reason, sql, transactionOpen } = report.outcome;
+      const texts = transactionOpen ? "data.edit.inTransaction.rolledBack" : "data.edit.rolledBack";
       const row = report.row + 1;
       return (
         <div role="alert" className={box}>
           <p className="text-destructive">
             {reason.kind === "rows"
-              ? t("data.edit.rolledBack.rows", { row, rows: reason.rows })
+              ? t(`${texts}.rows`, { row, rows: reason.rows })
               : reason.kind === "warnings"
-                ? t("data.edit.rolledBack.warnings", { row, count: reason.count })
-                : t("data.edit.rolledBack.failed", { row })}
+                ? t(`${texts}.warnings`, { row, count: reason.count })
+                : t(`${texts}.failed`, { row })}
           </p>
           {reason.kind === "failed" ? <p>{failureText(t, failureOf(reason.error))}</p> : null}
           <pre

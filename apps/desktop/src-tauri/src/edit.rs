@@ -7,8 +7,9 @@
 //! warning or a server error rolls the whole apply back, and the outcome names the edit.
 
 use noila_core::{
-    ApplyError, ApplyOutcome, Change, ColumnValue, DbError, EditError, EditPlan, EditValue,
-    RollbackReason, RowEdit, SqlDialect, TableDescription, TableRef, apply_plan, plan_edits,
+    ApplyError, ApplyIn, ApplyOutcome, Change, ColumnValue, DbError, EditError, EditPlan,
+    EditValue, RollbackReason, RowEdit, SqlDialect, TableDescription, TableRef, apply_plan,
+    plan_edits,
 };
 use noila_driver_mysql::MySqlDialect;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ use tauri::{AppHandle, Manager};
 use crate::connections::db_error;
 use crate::error::CommandError;
 use crate::sessions::{Sessions, Target};
+use crate::transaction::transaction_ended;
 
 /// Whether a table's rows can be edited, and how its columns may be set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -120,19 +122,24 @@ pub struct EditStatementItem {
     rename_all_fields = "camelCase"
 )]
 pub enum ApplyOutcomeItem {
-    /// Every edit is saved.
+    /// Every edit is applied, and saved unless the tab's transaction is open.
     Applied {
         inserted: u32,
         updated: u32,
         deleted: u32,
         elapsed_ms: u32,
+        /// The tab's transaction is open: the edits are saved only when it is committed.
+        transaction_open: bool,
     },
-    /// Nothing is saved, because of the edit `edit`, counted from 0 in the order sent.
+    /// Nothing is applied, because of the edit `edit`, counted from 0 in the order sent.
     RolledBack {
         edit: u32,
         /// The statement that did not do what it must.
         sql: String,
         reason: RollbackReasonItem,
+        /// The tab's transaction is still open. False for an apply in an open transaction means that the server
+        /// ended it, and nothing that it did is saved.
+        transaction_open: bool,
     },
 }
 
@@ -296,16 +303,21 @@ enum Applied {
     Outcome(ApplyOutcome),
     /// The transaction may still be open, or the commit's outcome is not known: the session is closed.
     CloseSession(CommandError),
+    /// The session's transaction was not as the webview said, and nothing ran.
+    Changed(CommandError),
     Failed(DbError),
 }
 
-/// Applies `request` to `table` in one transaction on the tab session `session_id`.
+/// Applies `request` to `table` on the tab session `session_id`: in a transaction of its own, or, with
+/// `in_transaction`, in the one that the user began, which stays open (T3.5, ADR-0033).
 ///
 /// # Errors
 ///
 /// - `TABLE_READ_ONLY` and `EDIT_INVALID` before anything runs;
 /// - `CONNECTION_LOST` if the session was lost: the server rolled the transaction back, and nothing is saved;
 /// - `EDIT_ROLLBACK_FAILED` if the rollback failed: the session is closed, which rolls the transaction back;
+/// - `TRANSACTION_ENDED` or `TRANSACTION_OPEN` if the session's transaction is not as `in_transaction` says:
+///   nothing ran;
 /// - `EDIT_COMMIT_FAILED` if the commit failed: the session is closed, and whether the edits were saved is not
 ///   known;
 /// - the driver's error if the transaction could not start.
@@ -315,7 +327,13 @@ pub async fn apply(
     session_id: &str,
     table: TableRef,
     request: EditRequest,
+    in_transaction: bool,
 ) -> Result<ApplyOutcomeItem, CommandError> {
+    let within = if in_transaction {
+        ApplyIn::OpenTransaction
+    } else {
+        ApplyIn::OwnTransaction
+    };
     let applied = sessions
         .run_sql(Target::Tab(session_id), move |session| {
             Box::pin(async move {
@@ -323,11 +341,20 @@ pub async fn apply(
                     Ok(plan) => plan,
                     Err(error) => return Ok(Applied::Refused(error)),
                 };
-                Ok(match apply_plan(session, &plan).await {
+                Ok(match apply_plan(session, &plan, within).await {
                     Ok(outcome) => Applied::Outcome(outcome),
                     // A lost session is marked lost by the session manager.
                     Err(ApplyError::NotApplied(error)) if error.ends_session() => return Err(error),
                     Err(ApplyError::NotApplied(error)) => Applied::Failed(error),
+                    Err(ApplyError::TransactionChanged { open: false }) => {
+                        Applied::Changed(transaction_ended())
+                    }
+                    Err(ApplyError::TransactionChanged { open: true }) => {
+                        Applied::Changed(CommandError::new(
+                            "TRANSACTION_OPEN",
+                            "A transaction is open on this tab's session. Commit it or roll it back first.",
+                        ))
+                    }
                     Err(ApplyError::RollbackFailed(error)) => {
                         Applied::CloseSession(CommandError::new(
                             "EDIT_ROLLBACK_FAILED",
@@ -353,6 +380,7 @@ pub async fn apply(
     match applied {
         Applied::Refused(error) => Err(refused(&error)),
         Applied::Failed(error) => Err(db_error(&error)),
+        Applied::Changed(error) => Err(error),
         Applied::CloseSession(error) => {
             sessions.close_tab(session_id).await;
             Err(error)
@@ -362,25 +390,31 @@ pub async fn apply(
             updated,
             deleted,
             elapsed,
+            transaction_open,
         }) => Ok(ApplyOutcomeItem::Applied {
             inserted,
             updated,
             deleted,
             elapsed_ms: count(elapsed.as_millis()),
+            transaction_open,
         }),
-        Applied::Outcome(ApplyOutcome::RolledBack { edit, sql, reason }) => {
-            Ok(ApplyOutcomeItem::RolledBack {
-                edit: count(edit),
-                sql,
-                reason: match reason {
-                    RollbackReason::Rows { rows } => RollbackReasonItem::Rows { rows: count(rows) },
-                    RollbackReason::Warnings { count } => RollbackReasonItem::Warnings { count },
-                    RollbackReason::Failed(error) => RollbackReasonItem::Failed {
-                        error: db_error(&error),
-                    },
+        Applied::Outcome(ApplyOutcome::RolledBack {
+            edit,
+            sql,
+            reason,
+            transaction_open,
+        }) => Ok(ApplyOutcomeItem::RolledBack {
+            edit: count(edit),
+            sql,
+            reason: match reason {
+                RollbackReason::Rows { rows } => RollbackReasonItem::Rows { rows: count(rows) },
+                RollbackReason::Warnings { count } => RollbackReasonItem::Warnings { count },
+                RollbackReason::Failed(error) => RollbackReasonItem::Failed {
+                    error: db_error(&error),
                 },
-            })
-        }
+            },
+            transaction_open,
+        }),
     }
 }
 
@@ -426,8 +460,9 @@ pub async fn preview_edits(
     .await
 }
 
-/// Applies `request` to the table `name` in `database` in one transaction on the tab session `session_id`: all of
-/// it, or, with a report of the edit that failed, none of it.
+/// Applies `request` to the table `name` in `database` on the tab session `session_id`: all of it, or, with a report
+/// of the edit that failed, none of it. With `in_transaction` it runs in the tab's open transaction, and otherwise in
+/// one of its own.
 #[tauri::command]
 #[specta::specta]
 pub async fn apply_edits(
@@ -436,6 +471,7 @@ pub async fn apply_edits(
     database: String,
     name: String,
     request: EditRequest,
+    in_transaction: bool,
 ) -> Result<ApplyOutcomeItem, CommandError> {
     apply(
         &app.state::<Sessions>(),
@@ -443,6 +479,7 @@ pub async fn apply_edits(
         &session_id,
         TableRef { database, name },
         request,
+        in_transaction,
     )
     .await
 }

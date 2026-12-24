@@ -476,10 +476,12 @@ pub enum ApplyOutcome {
         updated: u32,
         /// The rows deleted.
         deleted: u32,
-        /// The time from the transaction's start to its commit.
+        /// The time from the start of the apply to its end.
         elapsed: Duration,
+        /// Whether the user's transaction is open, so that the edits are saved only when it is committed.
+        transaction_open: bool,
     },
-    /// A statement did not, and the transaction is rolled back: nothing is applied.
+    /// A statement did not, and what the apply did is rolled back: nothing is applied.
     RolledBack {
         /// The index of its edit, in the order sent.
         edit: usize,
@@ -487,7 +489,20 @@ pub enum ApplyOutcome {
         sql: String,
         /// What went wrong.
         reason: RollbackReason,
+        /// Whether the user's transaction is still open, with what it did before the apply. False after
+        /// [`ApplyIn::OpenTransaction`] means that the server ended it, as for the victim of a deadlock: nothing
+        /// that it did is saved.
+        transaction_open: bool,
     },
+}
+
+/// The transaction that an apply runs in, as the user sees it (T3.5, ADR-0033).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyIn {
+    /// One of its own, committed at the end: no transaction is open.
+    OwnTransaction,
+    /// The transaction that the user began, which stays open: the user commits it or rolls it back.
+    OpenTransaction,
 }
 
 /// A failure of [`apply_plan`] around the statements.
@@ -501,22 +516,40 @@ pub enum ApplyError {
     RollbackFailed(DbError),
     /// The commit failed. If the session was lost, whether the edits were saved is not known.
     CommitFailed(DbError),
+    /// The session has a transaction open although the caller said that it has none, or the reverse. Nothing ran:
+    /// beginning a transaction would commit the open one, and running without one would save the edits at once.
+    TransactionChanged {
+        /// Whether a transaction is open.
+        open: bool,
+    },
 }
 
-/// Runs `plan` on `session` in one transaction (§7.2: the session is the tab's own).
+/// Runs `plan` on `session` (§7.2: the session is the tab's own): all of it, or none. In the user's open
+/// transaction, a savepoint before the first statement keeps what the transaction did before.
 ///
 /// # Errors
 ///
-/// [`ApplyError`] when the transaction cannot start, is lost, cannot be rolled back, or cannot be committed.
+/// [`ApplyError`] when the transaction is not as `within` says, cannot start, is lost, cannot be rolled back, or
+/// cannot be committed.
 pub async fn apply_plan(
     session: &mut dyn DbSession,
     plan: &EditPlan,
+    within: ApplyIn,
 ) -> Result<ApplyOutcome, ApplyError> {
     let started = Instant::now();
-    session
-        .begin(TxMode::ReadWrite)
+    let users = within == ApplyIn::OpenTransaction;
+    let open = session
+        .in_transaction()
         .await
         .map_err(ApplyError::NotApplied)?;
+    if open != users {
+        return Err(ApplyError::TransactionChanged { open });
+    }
+    match within {
+        ApplyIn::OwnTransaction => session.begin(TxMode::ReadWrite).await,
+        ApplyIn::OpenTransaction => session.savepoint().await,
+    }
+    .map_err(ApplyError::NotApplied)?;
     let mut counts = [0_u32; 3];
     for statement in &plan.statements {
         let mut sink = CountingSink::default();
@@ -549,15 +582,13 @@ pub async fn apply_plan(
             Err(error) => Some(RollbackReason::Failed(error)),
         };
         if let Some(reason) = reason {
-            return match session.rollback().await {
-                Ok(()) => Ok(ApplyOutcome::RolledBack {
-                    edit: statement.edit,
-                    sql: statement.sql.clone(),
-                    reason,
-                }),
-                Err(error) if error.ends_session() => Err(ApplyError::NotApplied(error)),
-                Err(error) => Err(ApplyError::RollbackFailed(error)),
-            };
+            let transaction_open = undo(session, within).await?;
+            return Ok(ApplyOutcome::RolledBack {
+                edit: statement.edit,
+                sql: statement.sql.clone(),
+                reason,
+                transaction_open,
+            });
         }
         if statement.expect != Expect::OneRow {
             let slot = match statement.kind {
@@ -568,14 +599,39 @@ pub async fn apply_plan(
             counts[slot] += 1;
         }
     }
-    session.commit().await.map_err(ApplyError::CommitFailed)?;
+    if !users {
+        session.commit().await.map_err(ApplyError::CommitFailed)?;
+    }
     let [inserted, updated, deleted] = counts;
     Ok(ApplyOutcome::Applied {
         inserted,
         updated,
         deleted,
         elapsed: started.elapsed(),
+        transaction_open: users,
     })
+}
+
+/// Undoes what an apply did, and returns whether the user's transaction is still open.
+async fn undo(session: &mut dyn DbSession, within: ApplyIn) -> Result<bool, ApplyError> {
+    let undone = match within {
+        ApplyIn::OwnTransaction => session.rollback().await,
+        ApplyIn::OpenTransaction => session.rollback_to_savepoint().await,
+    };
+    let error = match undone {
+        Ok(()) => return Ok(within == ApplyIn::OpenTransaction),
+        Err(error) if error.ends_session() => return Err(ApplyError::NotApplied(error)),
+        Err(error) => error,
+    };
+    // A server that ended the whole transaction, as after a deadlock, has no savepoint to go back to.
+    if within == ApplyIn::OpenTransaction {
+        match session.in_transaction().await {
+            Ok(false) => return Ok(false),
+            Err(lost) if lost.ends_session() => return Err(ApplyError::NotApplied(lost)),
+            _ => {}
+        }
+    }
+    Err(ApplyError::RollbackFailed(error))
 }
 
 /// Keeps the status of the one statement that runs; the rows of a lock are counted in it.

@@ -47,6 +47,7 @@ const APPLIED: ApplyOutcomeItem_Serialize = {
   updated: 1,
   deleted: 1,
   elapsedMs: 3,
+  transactionOpen: false,
 };
 
 function handlers(overrides: Record<string, Handler> = {}): Record<string, Handler> {
@@ -264,6 +265,7 @@ describe("editing in the data tab", () => {
           edit: 1,
           sql: "DELETE FROM `items` WHERE `id` = 2",
           reason: { kind: "rows", rows: 0 },
+          transactionOpen: false,
         }),
       }),
     );
@@ -297,6 +299,7 @@ describe("editing in the data tab", () => {
           serverCode: "1062",
         },
       },
+      transactionOpen: false,
     };
     respond(invoke, handlers({ apply_edits: () => outcome }));
     render(<DataView target={ITEMS} />);
@@ -312,6 +315,7 @@ describe("editing in the data tab", () => {
       edit: 0,
       sql: "UPDATE",
       reason: { kind: "warnings", count: 2 },
+      transactionOpen: false,
     };
     await click("Apply");
     expect((await screen.findByText(/would change a value/)).textContent).toBe(

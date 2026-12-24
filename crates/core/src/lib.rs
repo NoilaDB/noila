@@ -44,8 +44,9 @@ pub use browse::{
 pub use config::{ConnectionConfig, Endpoint, Secret, SecretBundle, TlsConfig, TlsMode};
 pub use driver::{CancelHandle, CancelQuery, DbDriver, DbSession, ResultSink, SqlDialect};
 pub use edit::{
-    ApplyError, ApplyOutcome, Change, ColumnValue, EditError, EditKind, EditPlan, EditProblem,
-    EditStatement, EditValue, Expect, NotEditable, RollbackReason, RowEdit, apply_plan, plan_edits,
+    ApplyError, ApplyIn, ApplyOutcome, Change, ColumnValue, EditError, EditKind, EditPlan,
+    EditProblem, EditStatement, EditValue, Expect, NotEditable, RollbackReason, RowEdit,
+    apply_plan, plan_edits,
 };
 pub use error::{DbError, ServerError, SqlPosition};
 pub use exec::{

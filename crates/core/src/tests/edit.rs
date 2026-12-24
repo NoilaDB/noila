@@ -5,11 +5,11 @@ use std::future::Future;
 use std::task::{Context, Poll, Waker};
 
 use crate::{
-    ApplyError, ApplyOutcome, CancelHandle, Change, ColumnDescription, ColumnValue, DatabaseInfo,
-    DbError, DbSession, EditError, EditProblem, EditValue, ExecOptions, ExecSummary, Expect,
-    IndexDescription, IndexPart, NotEditable, ObjectInfo, ObjectKind, ObjectRef, ResultColumn,
-    ResultSink, RollbackReason, RowEdit, Scope, ServerError, ServerInfo, StatementStatus,
-    TableDescription, TableRef, TxMode, apply_plan, async_trait, plan_edits,
+    ApplyError, ApplyIn, ApplyOutcome, CancelHandle, Change, ColumnDescription, ColumnValue,
+    DatabaseInfo, DbError, DbSession, EditError, EditProblem, EditValue, ExecOptions, ExecSummary,
+    Expect, IndexDescription, IndexPart, NotEditable, ObjectInfo, ObjectKind, ObjectRef,
+    ResultColumn, ResultSink, RollbackReason, RowEdit, Scope, ServerError, ServerInfo,
+    StatementStatus, TableDescription, TableRef, TxMode, apply_plan, async_trait, plan_edits,
 };
 
 use super::FakeDialect;
@@ -348,6 +348,10 @@ struct Scripted {
     ran: Vec<String>,
     rollback: Option<DbError>,
     commit: Option<DbError>,
+    /// Whether a transaction is open, as the server would say.
+    open: bool,
+    /// The statement that fails also ends the transaction, as a deadlock does.
+    deadlock: bool,
 }
 
 #[async_trait]
@@ -390,7 +394,10 @@ impl DbSession for Scripted {
             .pop_front()
             .expect("an answer for each statement")
         {
-            Answer::Fail(error) => Err(error),
+            Answer::Fail(error) => {
+                self.open = self.open && !self.deadlock;
+                Err(error)
+            }
             Answer::Status {
                 rows,
                 affected,
@@ -434,6 +441,24 @@ impl DbSession for Scripted {
         self.rollback.take().map_or(Ok(()), Err)
     }
 
+    async fn in_transaction(&mut self) -> Result<bool, DbError> {
+        Ok(self.open)
+    }
+
+    async fn savepoint(&mut self) -> Result<(), DbError> {
+        self.ran.push("SAVEPOINT".to_owned());
+        Ok(())
+    }
+
+    async fn rollback_to_savepoint(&mut self) -> Result<(), DbError> {
+        self.ran.push("UNDO".to_owned());
+        if self.open {
+            self.rollback.take().map_or(Ok(()), Err)
+        } else {
+            Err(server_error("1305", "SAVEPOINT noila_apply does not exist"))
+        }
+    }
+
     fn cancel_handle(&self) -> CancelHandle {
         unreachable!("edits are not cancelled")
     }
@@ -460,9 +485,26 @@ fn three_edits() -> Vec<RowEdit> {
 }
 
 fn apply(session: &mut Scripted, answers: Vec<Answer>) -> Result<ApplyOutcome, ApplyError> {
+    apply_in(session, answers, ApplyIn::OwnTransaction)
+}
+
+fn apply_in(
+    session: &mut Scripted,
+    answers: Vec<Answer>,
+    within: ApplyIn,
+) -> Result<ApplyOutcome, ApplyError> {
     session.answers = answers.into();
     let plan = plan_edits(&FakeDialect, &table(), &orders(), &three_edits()).unwrap();
-    block_on(apply_plan(session, &plan))
+    block_on(apply_plan(session, &plan, within))
+}
+
+fn server_error(code: &str, message: &str) -> DbError {
+    DbError::Server(ServerError {
+        code: code.to_owned(),
+        sql_state: None,
+        message: message.to_owned(),
+        position: None,
+    })
 }
 
 fn short(ran: &[String]) -> Vec<&str> {
@@ -483,6 +525,7 @@ fn applies_every_edit_in_one_transaction_when_each_statement_touches_one_row() {
             inserted: 1,
             updated: 1,
             deleted: 1,
+            transaction_open: false,
             ..
         }) => {}
         other => panic!("not applied: {other:?}"),
@@ -499,7 +542,12 @@ fn rolls_back_everything_and_names_the_edit_when_a_statement_does_not_touch_one_
         let mut session = Scripted::default();
         let outcome = apply(&mut session, answers);
         match outcome {
-            Ok(ApplyOutcome::RolledBack { edit, sql, reason }) => {
+            Ok(ApplyOutcome::RolledBack {
+                edit,
+                sql,
+                reason,
+                transaction_open: false,
+            }) => {
                 assert_eq!(session.ran.last().map(String::as_str), Some("ROLLBACK"));
                 assert_eq!(session.ran[session.ran.len() - 2], sql);
                 (edit, reason)
@@ -596,4 +644,117 @@ fn says_what_is_known_when_the_session_fails_around_the_statements() {
         ),
         Err(ApplyError::CommitFailed(lost))
     );
+}
+
+/// A session with the user's transaction open.
+fn in_a_transaction() -> Scripted {
+    Scripted {
+        open: true,
+        ..Scripted::default()
+    }
+}
+
+#[test]
+fn applies_in_the_users_transaction_after_a_savepoint_and_leaves_the_commit_to_the_user() {
+    let mut session = in_a_transaction();
+    let outcome = apply_in(
+        &mut session,
+        vec![affected(1), rows(1), affected(1), affected(1)],
+        ApplyIn::OpenTransaction,
+    );
+    assert!(
+        matches!(
+            outcome,
+            Ok(ApplyOutcome::Applied {
+                inserted: 1,
+                updated: 1,
+                deleted: 1,
+                transaction_open: true,
+                ..
+            })
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        short(&session.ran),
+        ["SAVEPOINT", "DELETE", "SELECT", "UPDATE", "INSERT"]
+    );
+}
+
+#[test]
+fn undoes_only_the_failed_apply_in_the_users_transaction() {
+    let mut session = in_a_transaction();
+    let outcome = apply_in(
+        &mut session,
+        vec![affected(1), rows(0)],
+        ApplyIn::OpenTransaction,
+    );
+    assert!(
+        matches!(
+            outcome,
+            Ok(ApplyOutcome::RolledBack {
+                edit: 0,
+                reason: RollbackReason::Rows { rows: 0 },
+                transaction_open: true,
+                ..
+            })
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        short(&session.ran),
+        ["SAVEPOINT", "DELETE", "SELECT", "UNDO"]
+    );
+
+    // The rollback to the savepoint fails while the transaction is open: the caller must close the session.
+    let refused = server_error("1105", "unknown error");
+    let mut session = Scripted {
+        rollback: Some(refused.clone()),
+        ..in_a_transaction()
+    };
+    assert_eq!(
+        apply_in(&mut session, vec![affected(0)], ApplyIn::OpenTransaction),
+        Err(ApplyError::RollbackFailed(refused))
+    );
+}
+
+#[test]
+fn says_that_the_server_ended_the_users_transaction() {
+    let deadlock = server_error("1213", "Deadlock found when trying to get lock");
+    let mut session = Scripted {
+        deadlock: true,
+        ..in_a_transaction()
+    };
+    let outcome = apply_in(
+        &mut session,
+        vec![affected(1), Answer::Fail(deadlock.clone())],
+        ApplyIn::OpenTransaction,
+    );
+    match outcome {
+        Ok(ApplyOutcome::RolledBack {
+            edit: 0,
+            reason: RollbackReason::Failed(error),
+            transaction_open: false,
+            ..
+        }) => assert_eq!(error, deadlock),
+        other => panic!("not ended by the deadlock: {other:?}"),
+    }
+}
+
+#[test]
+fn runs_nothing_when_the_transaction_is_not_as_the_caller_says() {
+    // Beginning a transaction would commit the open one.
+    let mut session = in_a_transaction();
+    assert_eq!(
+        apply(&mut session, Vec::new()),
+        Err(ApplyError::TransactionChanged { open: true })
+    );
+    assert!(session.ran.is_empty());
+    // The server ended the transaction since: the edits would be saved at once.
+    let mut session = Scripted::default();
+    assert_eq!(
+        apply_in(&mut session, Vec::new(), ApplyIn::OpenTransaction),
+        Err(ApplyError::TransactionChanged { open: false })
+    );
+    assert!(session.ran.is_empty());
 }
