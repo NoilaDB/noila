@@ -34,14 +34,26 @@ function rows(from: number, count: number): Cell[][] {
   return Array.from({ length: count }, (_, index) => [from + index, `row ${String(from + index)}`]);
 }
 
-/** A table of `total` rows, of which browse_table sends those that its options ask for. */
+/** A table of `total` rows, of which browse_table sends the page that its request asks for. */
 function table(total: number): Handler {
   return streams((args) => {
-    const options = args.options as { rowLimit: number; skipRows?: number };
-    const skip = options.skipRows ?? 0;
-    const count = Math.max(0, Math.min(options.rowLimit, total - skip));
-    return resultEvents(COLUMNS, rows(skip + 1, count), skip + count < total);
+    const { pageSize, offset } = args.request as { pageSize: number; offset: number };
+    const count = Math.max(0, Math.min(pageSize, total - offset));
+    return resultEvents(COLUMNS, rows(offset + 1, count), offset + count < total);
   });
+}
+
+const FIRST_REQUEST = {
+  filters: [],
+  matchAny: false,
+  condition: null,
+  order: [],
+  pageSize: 1_000,
+  offset: 0,
+};
+
+function requests(): unknown[] {
+  return argsOf(invoke, "browse_table").map((args) => args.request);
 }
 
 function handlers(overrides: Record<string, Handler> = {}): Record<string, Handler> {
@@ -94,14 +106,17 @@ describe("the data tab", () => {
     ]);
     expect(screen.getByRole("status").textContent).toBe("3 rows");
     expect(screen.getByText("Session time zone: +05:00")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Load more/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Previous page" }).hasAttribute("disabled")).toBe(
+      true,
+    );
     expect(argsOf(invoke, "open_tab_session")).toEqual([{ connectionId: LOCAL.id }]);
     expect(argsOf(invoke, "browse_table")).toEqual([
       expect.objectContaining({
         sessionId: "tab-1",
         database: "noila_fixture",
         name: "texts",
-        options: { rowLimit: 1_000 },
+        request: FIRST_REQUEST,
       }),
     ]);
 
@@ -109,22 +124,202 @@ describe("the data tab", () => {
     expect(argsOf(invoke, "close_tab_session")).toEqual([{ sessionId: "tab-1" }]);
   });
 
-  it("loads 1,000 more rows on request, and runs the table's SELECT again on Refresh", async () => {
-    respond(invoke, handlers({ browse_table: table(1_500) }));
+  it("pages through the table, and runs the page's SELECT again on Refresh", async () => {
+    respond(invoke, handlers({ browse_table: table(2_500) }));
     render(<DataView target={TEXTS} />);
 
-    expect(await screen.findByText("The first 1,000 rows; more follow")).toBeTruthy();
-    await click("Load more");
-    expect(await screen.findByText("1,500 rows")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
-    const options = argsOf(invoke, "browse_table").map((args) => args.options);
-    expect(options).toEqual([{ rowLimit: 1_000 }, { rowLimit: 1_000, skipRows: 1_000 }]);
-
+    expect(await screen.findByText("Rows 1–1,000")).toBeTruthy();
+    await click("Next page");
+    expect(await screen.findByText("Rows 1,001–2,000")).toBeTruthy();
+    expect(shownRows()[0]).toEqual(["1001", "row 1001"]);
+    await click("Next page");
+    expect(await screen.findByText("Rows 2,001–2,500")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(true);
+    await click("Previous page");
+    expect(await screen.findByText("Rows 1,001–2,000")).toBeTruthy();
     await click("Refresh");
-    expect(await screen.findByText("The first 1,000 rows; more follow")).toBeTruthy();
-    expect(argsOf(invoke, "browse_table")).toHaveLength(3);
+    expect(await screen.findByText("Rows 1,001–2,000")).toBeTruthy();
+    await click("First page");
+    expect(await screen.findByText("Rows 1–1,000")).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(screen.getByRole("combobox", { name: "Rows per page" }), {
+        target: { value: "500" },
+      });
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("Rows 1–500")).toBeTruthy();
+
+    const pages = argsOf(invoke, "browse_table").map((args) => {
+      const { pageSize, offset } = args.request as { pageSize: number; offset: number };
+      return [pageSize, offset];
+    });
+    expect(pages).toEqual([
+      [1_000, 0],
+      [1_000, 1_000],
+      [1_000, 2_000],
+      [1_000, 1_000],
+      [1_000, 1_000],
+      [1_000, 0],
+      [500, 0],
+    ]);
     // The session stays open between the runs.
     expect(argsOf(invoke, "open_tab_session")).toHaveLength(1);
+  });
+
+  it("sorts by a column when its header is clicked, then the other way, then not, from the first page", async () => {
+    respond(invoke, handlers({ browse_table: table(2_500) }));
+    render(<DataView target={TEXTS} />);
+    await screen.findByText("Rows 1–1,000");
+    await click("Next page");
+    await screen.findByText("Rows 1,001–2,000");
+
+    const clickHeader = async (index: number) => {
+      await act(async () => {
+        fakeDataEditor.props?.onHeaderClicked?.(index, {} as never);
+        await Promise.resolve();
+      });
+    };
+    await clickHeader(0);
+    expect(await screen.findByText("Sorted by id, ascending")).toBeTruthy();
+    expect(screen.getByText("Rows 1–1,000")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "id, sorted ascending" })).toBeTruthy();
+    await clickHeader(0);
+    expect(await screen.findByText("Sorted by id, descending")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "id, sorted descending" })).toBeTruthy();
+    await clickHeader(1);
+    expect(await screen.findByText("Sorted by body, ascending")).toBeTruthy();
+    await clickHeader(1);
+    await clickHeader(1);
+    await waitFor(() => {
+      expect(screen.queryByText(/Sorted by/)).toBeNull();
+    });
+    expect(screen.getByRole("columnheader", { name: "body" })).toBeTruthy();
+
+    expect(requests().slice(2)).toEqual([
+      { ...FIRST_REQUEST, order: [{ column: "id", descending: false }] },
+      { ...FIRST_REQUEST, order: [{ column: "id", descending: true }] },
+      { ...FIRST_REQUEST, order: [{ column: "body", descending: false }] },
+      { ...FIRST_REQUEST, order: [{ column: "body", descending: true }] },
+      FIRST_REQUEST,
+    ]);
+  });
+
+  it("filters with the builder and a condition, checks each value first, and clears them", async () => {
+    respond(invoke, handlers({ browse_table: table(2_500) }));
+    render(<DataView target={TEXTS} />);
+    await screen.findByText("Rows 1–1,000");
+    await click("Next page");
+    await screen.findByText("Rows 1,001–2,000");
+
+    await click("Filter");
+    const panel = screen.getByRole("form", { name: "Filters and sort" });
+    const inPanel = within(panel);
+    expect(screen.getByRole("button", { name: "Filter" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    const change = async (label: string, value: string) => {
+      await act(async () => {
+        fireEvent.change(inPanel.getByLabelText(label), { target: { value } });
+        await Promise.resolve();
+      });
+    };
+    await click("Add filter");
+    // A number column offers comparisons and NULL checks, not text patterns.
+    expect(
+      within(inPanel.getByLabelText("Comparison of filter 1"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "equals",
+      "does not equal",
+      "is less than",
+      "is at most",
+      "is greater than",
+      "is at least",
+      "is NULL",
+      "is not NULL",
+    ]);
+    await change("Comparison of filter 1", "greater");
+    await change("Value of filter 1", "1 OR 1=1");
+    await click("Add filter");
+    await change("Column of filter 2", "body");
+    await change("Comparison of filter 2", "contains");
+    await change("Value of filter 2", "50%");
+    await change("Rows match", "any");
+    await change("SQL condition", "  id < 8  ");
+    await change("Sort by", "body");
+    await change("Order", "descending");
+
+    await click("Apply");
+    expect(inPanel.getByText("Enter a number, such as -12.5 or 1e6.")).toBeTruthy();
+    expect(inPanel.getByLabelText("Value of filter 1").getAttribute("aria-invalid")).toBe("true");
+    expect(requests()).toHaveLength(2);
+
+    await change("Value of filter 1", " 2 ");
+    await click("Apply");
+    expect(await screen.findByRole("button", { name: "Filter (3)" })).toBeTruthy();
+    expect(requests().at(-1)).toEqual({
+      filters: [
+        { column: "id", operator: "greater", value: { kind: "number", text: "2" } },
+        { column: "body", operator: "contains", value: { kind: "text", text: "50%" } },
+      ],
+      matchAny: true,
+      condition: "id < 8",
+      order: [{ column: "body", descending: true }],
+      pageSize: 1_000,
+      offset: 0,
+    });
+
+    await click("Remove filter 2");
+    await change("Comparison of filter 1", "isNull");
+    expect(inPanel.queryByLabelText("Value of filter 1")).toBeNull();
+    await click("Apply");
+    await waitFor(() => {
+      expect(requests().at(-1)).toMatchObject({
+        filters: [{ column: "id", operator: "isNull", value: null }],
+      });
+    });
+
+    await click("Clear all");
+    await waitFor(() => {
+      expect(requests().at(-1)).toEqual(FIRST_REQUEST);
+    });
+    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+  });
+
+  it("shows why Rust refused the condition, with Rust's own message", async () => {
+    respond(
+      invoke,
+      handlers({
+        browse_table: (args) => {
+          const { condition } = args.request as { condition: string | null };
+          if (condition !== null) {
+            throw commandError(
+              "CONDITION_INVALID",
+              "The condition holds a semicolon. It is one condition, not a statement. (at character 6)",
+            );
+          }
+          return table(3)(args);
+        },
+      }),
+    );
+    render(<DataView target={TEXTS} />);
+    await screen.findByText("3 rows");
+    await click("Filter");
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("SQL condition"), {
+        target: { value: "id = 1; DROP TABLE texts" },
+      });
+      await Promise.resolve();
+    });
+    await click("Apply");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("The SQL condition cannot be used.");
+    expect(alert.textContent).toContain("(at character 6)");
+    // The panel keeps the condition, to be corrected.
+    expect(screen.getByLabelText<HTMLInputElement>("SQL condition").value).toBe(
+      "id = 1; DROP TABLE texts",
+    );
   });
 
   it("keeps showing the rows while Refresh loads them again, so that the column widths stay", async () => {
@@ -158,7 +353,7 @@ describe("the data tab", () => {
     await click("Refresh");
     expect(screen.getByRole("status").textContent).toBe("Loading…");
     expect(shownRows()).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(true);
     await act(async () => {
       answer();
       await Promise.resolve();
@@ -192,7 +387,7 @@ describe("the data tab", () => {
     expect(await screen.findByText("3 rows")).toBeTruthy();
   });
 
-  it("shows a failed run's error, and a failed load of more rows under the rows", async () => {
+  it("shows a failed page's error, and tries the page again on request", async () => {
     let calls = 0;
     respond(
       invoke,
@@ -214,15 +409,13 @@ describe("the data tab", () => {
     );
     render(<DataView target={TEXTS} />);
 
-    await screen.findByText("The first 1,000 rows; more follow");
-    await click("Load more");
+    await screen.findByText("Rows 1–1,000");
+    await click("Next page");
     expect((await screen.findByRole("alert")).textContent).toContain(
       "The server did not answer in time.",
     );
-    // The rows that it holds stay.
-    expect(shownRows()).toHaveLength(50);
-    await click("Load more");
-    expect(await screen.findByText("1,500 rows")).toBeTruthy();
+    await click("Try again");
+    expect(await screen.findByText("Rows 1,001–1,500")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -283,7 +476,7 @@ describe("the data tab", () => {
     expect(argsOf(invoke, "browse_table")).toHaveLength(2);
   });
 
-  it("reconnects before it loads more rows when the session was lost", async () => {
+  it("reconnects and loads the page again when the session was lost on the way to it", async () => {
     let calls = 0;
     respond(
       invoke,
@@ -298,12 +491,12 @@ describe("the data tab", () => {
       }),
     );
     render(<DataView target={TEXTS} />);
-    await screen.findByText("The first 1,000 rows; more follow");
+    await screen.findByText("Rows 1–1,000");
 
-    await click("Load more");
+    await click("Next page");
     await screen.findByRole("alert");
-    await click("Reconnect and load more");
-    expect(await screen.findByText("1,500 rows")).toBeTruthy();
+    await click("Reconnect");
+    expect(await screen.findByText("Rows 1,001–1,500")).toBeTruthy();
     expect(argsOf(invoke, "reconnect_tab_session")).toEqual([{ sessionId: "tab-1" }]);
   });
 

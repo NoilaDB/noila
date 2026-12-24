@@ -1,20 +1,31 @@
-// The data tab of a table or view (MASTER.md §4.1, §7.2, §7.3, T3.2, ADR-0030): its rows in the data grid, the first
-// 1,000 and then more on request. The tab has a session of its own on the connection, opened when the tab is first
-// shown and closed with the tab. Rust builds the SELECT through the engine's dialect; sorting, filters and paging
-// come with T3.3.
+// The data tab of a table or view (MASTER.md §4.1, §7.2, §7.3, T3.2, T3.3, ADR-0030, ADR-0031): its rows in the
+// data grid, one page at a time, filtered and sorted on the server. The tab has a session of its own on the
+// connection, opened when the tab is first shown and closed with the tab. Rust builds the SELECT through the
+// engine's dialect.
 
-import { ListPlusIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, FilterIcon } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button";
 import { requestHostKeyDecision } from "../connections/host-key-store";
-import { commands, type TabSessionOutcome } from "../ipc/bindings";
+import { commands, type ResultColumnItem, type TabSessionOutcome } from "../ipc/bindings";
 import { FailureMessage } from "../ipc/FailureMessage";
 import { type Failure, failureOf } from "../ipc/failure";
 import { DataGrid } from "../results/DataGrid";
-import { DEFAULT_ROW_LIMIT, loadMore, type StatementResult, tableRows } from "../results/execute";
+import { browseRows, type StatementResult } from "../results/execute";
 import { withSecrets } from "../secrets/vault-actions";
 import { withOpen } from "../tree/tree-actions";
+import {
+  activeCount,
+  browseRequest,
+  EMPTY_QUERY,
+  FIRST_PAGE,
+  nextSort,
+  PAGE_SIZES,
+  type Page,
+  type Query,
+} from "./browse-model";
+import { FilterPanel } from "./FilterPanel";
 import { Heading, Loading, RefreshButton } from "./tab-parts";
 import type { TabTarget } from "./tabs-store";
 
@@ -39,11 +50,6 @@ function shownResult(load: Load): StatementResult | null {
     case "failed":
       return null;
   }
-}
-
-interface More {
-  loading: boolean;
-  failure: Failure | null;
 }
 
 /** An Error with the fields of a command error, so that `failureOf` keeps its code. */
@@ -75,7 +81,13 @@ export function DataView({ target }: { target: TabTarget }) {
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [load, setLoad] = useState<Load>({ kind: "loading", previous: null });
   const [round, setRound] = useState(0);
-  const [more, setMore] = useState<More>({ loading: false, failure: null });
+  const [query, setQuery] = useState<Query>(EMPTY_QUERY);
+  const [page, setPage] = useState<Page>(FIRST_PAGE);
+  const [panelOpen, setPanelOpen] = useState(false);
+  // The columns of the last result: the filters name them, and their types choose each value's literal.
+  const [columns, setColumns] = useState<readonly ResultColumnItem[]>([]);
+  const knownColumns = useRef<readonly ResultColumnItem[]>([]);
+  const panelId = useId();
   const { connectionId, database, name } = target;
 
   // The session closes with the tab. One that is still opening closes when it opens.
@@ -137,9 +149,10 @@ export function DataView({ target }: { target: TabTarget }) {
 
   useEffect(() => {
     let current = true;
+    const request = browseRequest(query, page, knownColumns.current);
     onSession(
       async (sessionId) => {
-        const run = await tableRows(sessionId, database, name).run({ rowLimit: DEFAULT_ROW_LIMIT });
+        const run = await browseRows(sessionId, database, name, request);
         if (run.end.kind === "failed") {
           throw Object.assign(new Error(run.end.error.message), run.end.error);
         }
@@ -154,6 +167,10 @@ export function DataView({ target }: { target: TabTarget }) {
       (result) => {
         if (current) {
           setLoad({ kind: "ready", result });
+          if (result.columns !== null) {
+            knownColumns.current = result.columns;
+            setColumns(result.columns);
+          }
         }
       },
       (error: unknown) => {
@@ -165,16 +182,26 @@ export function DataView({ target }: { target: TabTarget }) {
     return () => {
       current = false;
     };
-  }, [onSession, database, name, round]);
+  }, [onSession, database, name, round, query, page]);
 
-  // Each load counts, so that rows that come after a Refresh do not replace its result.
-  const generation = useRef(0);
-  const reload = useCallback(() => {
-    generation.current += 1;
+  // A new load shows the rows that it replaces until its own come.
+  const loading = () => {
     setLoad((current) => ({ kind: "loading", previous: shownResult(current) }));
-    setMore({ loading: false, failure: null });
+  };
+  const reload = () => {
+    loading();
     setRound((value) => value + 1);
-  }, []);
+  };
+  const showPage = (next: Page) => {
+    loading();
+    setPage(next);
+  };
+  // Other filters or another sort start again at the first page.
+  const applyQuery = (next: Query) => {
+    loading();
+    setQuery(next);
+    setPage((current) => ({ ...current, offset: 0 }));
+  };
 
   /**
    * Replaces the lost session with a new one, then runs `after`. Only the user's click does this (ADR-0026). A session
@@ -205,33 +232,45 @@ export function DataView({ target }: { target: TabTarget }) {
     });
   };
 
-  const showMore = (result: StatementResult) => {
-    const started = generation.current;
-    const wanted = () => !closed.current && generation.current === started;
-    setMore({ loading: true, failure: null });
-    onSession((sessionId) => loadMore(tableRows(sessionId, database, name), result), wanted).then(
-      (next) => {
-        if (wanted()) {
-          setLoad({ kind: "ready", result: next });
-          setMore({ loading: false, failure: null });
-        }
-      },
-      (error: unknown) => {
-        if (wanted()) {
-          setMore({ loading: false, failure: failureOf(error) });
-        }
-      },
-    );
-  };
-
   const getRow = useCallback((index: number) => shownResult(load)?.rows[index], [load]);
   const shown = shownResult(load);
+
+  const filters = activeCount(query);
+  const first = page.offset + 1;
+  const status = () => {
+    if (load.kind === "loading" || shown === null) {
+      return t("tree.status.loading");
+    }
+    const count = shown.rows.length;
+    if (page.offset === 0 && shown.status?.truncated !== true) {
+      return t("data.rows", { count });
+    }
+    return count === 0
+      ? t("data.noRowsOnPage")
+      : t("data.rowsRange", { first, last: page.offset + count });
+  };
 
   return (
     <div className="flex h-full flex-col">
       <Heading target={target}>
+        <Button
+          variant={filters > 0 ? "secondary" : "outline"}
+          size="xs"
+          aria-expanded={panelOpen}
+          aria-controls={panelOpen ? panelId : undefined}
+          disabled={columns.length === 0}
+          onClick={() => {
+            setPanelOpen((open) => !open);
+          }}
+        >
+          <FilterIcon aria-hidden="true" />
+          {filters > 0 ? t("data.filterCount", { count: filters }) : t("data.filter")}
+        </Button>
         <RefreshButton onClick={reload} />
       </Heading>
+      {panelOpen ? (
+        <FilterPanel id={panelId} columns={columns} query={query} onApply={applyQuery} />
+      ) : null}
       {load.kind === "loading" && load.previous === null ? <Loading /> : null}
       {load.kind === "failed" ? (
         <div className="flex flex-col gap-2 p-3 text-sm">
@@ -265,55 +304,77 @@ export function DataView({ target }: { target: TabTarget }) {
               getRow={getRow}
               sessionTimeZone={timeZone}
               label={t("data.label", { name })}
+              sort={query.sort}
+              onHeaderClick={(column) => {
+                applyQuery({ ...query, sort: nextSort(query.sort, column) });
+              }}
             />
           </div>
           <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-1.5 text-xs text-muted-foreground">
             <span role="status" className="select-text">
-              {load.kind === "loading"
-                ? t("tree.status.loading")
-                : shown.status?.truncated === true
-                  ? t("data.rowsAndMore", { count: shown.rows.length })
-                  : t("data.rows", { count: shown.rows.length })}
+              {status()}
             </span>
+            {query.sort === null ? null : (
+              <span className="select-text">
+                {t(query.sort.descending ? "data.sortedDescending" : "data.sortedAscending", {
+                  column: query.sort.column,
+                })}
+              </span>
+            )}
             {timeZone === null ? null : (
               <span className="select-text">{t("data.timeZone", { zone: timeZone })}</span>
             )}
             <span className="flex-1" />
-            {more.failure === null ? null : (
-              <div className="w-full basis-full text-sm text-foreground">
-                <FailureMessage failure={more.failure} />
-              </div>
-            )}
-            {shown.status?.truncated === true ? (
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={more.loading || load.kind === "loading"}
-                onClick={() => {
-                  const result = shown;
-                  if (more.failure?.code === "CONNECTION_LOST") {
-                    setMore({ loading: true, failure: null });
-                    reconnect(
-                      () => {
-                        showMore(result);
-                      },
-                      (failure) => {
-                        setMore({ loading: false, failure });
-                      },
-                    );
-                  } else {
-                    showMore(result);
-                  }
+            <label className="flex items-center gap-1">
+              {t("data.pageSize")}
+              <select
+                className="h-6 rounded-md border bg-background px-1 text-xs text-foreground"
+                value={page.size}
+                disabled={load.kind === "loading"}
+                onChange={(event) => {
+                  showPage({ size: Number(event.target.value), offset: 0 });
                 }}
               >
-                <ListPlusIcon aria-hidden="true" />
-                {more.loading
-                  ? t("data.loadingMore")
-                  : more.failure?.code === "CONNECTION_LOST"
-                    ? t("data.reconnectAndLoadMore")
-                    : t("data.loadMore")}
-              </Button>
-            ) : null}
+                {PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size.toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              variant="outline"
+              size="icon-xs"
+              aria-label={t("data.firstPage")}
+              disabled={load.kind === "loading" || page.offset === 0}
+              onClick={() => {
+                showPage({ ...page, offset: 0 });
+              }}
+            >
+              <ChevronsLeftIcon aria-hidden="true" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-xs"
+              aria-label={t("data.previousPage")}
+              disabled={load.kind === "loading" || page.offset === 0}
+              onClick={() => {
+                showPage({ ...page, offset: Math.max(0, page.offset - page.size) });
+              }}
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-xs"
+              aria-label={t("data.nextPage")}
+              disabled={load.kind === "loading" || shown.status?.truncated !== true}
+              onClick={() => {
+                showPage({ ...page, offset: page.offset + page.size });
+              }}
+            >
+              <ChevronRightIcon aria-hidden="true" />
+            </Button>
           </footer>
         </>
       ) : null}

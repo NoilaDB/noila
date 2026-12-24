@@ -2,7 +2,7 @@
 
 This file lists known bugs, limitations, untested platforms and server versions, flaky tests and performance gaps. An entry is removed only by a linked fix. At each release, the current list is copied into that version's section of `CHANGELOG.md`.
 
-Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish before it closes, with `int_ssh_tunnel` checking `Aborted_clients`, ADR-0022). Before that: 2026-12-24 (Checkpoint D: KI-64 added; its number follows KI-40 to KI-63, which Phase 3 uses; KI-2 and KI-18 updated). Before that: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
+Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish before it closes, with `int_ssh_tunnel` checking `Aborted_clients`, ADR-0022). Before that: 2026-12-24 (Checkpoint D: KI-64 added; its number follows KI-40 to KI-63, which Phase 3 uses; KI-2 and KI-18 updated). Before that: 2026-12-16 (T3.3: sorting, filtering and paging the data tab, KI-54 to KI-58 added; KI-40, KI-48 and KI-50 updated, ADR-0031). Before that: 2026-12-16 (T3.2: the data grid, KI-49 to KI-53 added; KI-40, KI-41 and KI-43 to KI-48 updated, ADR-0030). Before that: 2026-12-16 (T3.1b: streaming results to the webview, KI-44 to KI-48 added, ADR-0029). Before that: 2026-12-16 (T3.1a: streaming in the MySQL driver, KI-40 to KI-43 added, ADR-0028). Before that: 2026-12-15 (T2.10: the Phase 2 close, KI-38 and KI-39 added, KI-39 with its cause and a fix in the smoke test; KI-2, KI-18, KI-27 and KI-36 updated for the manual test script `docs/manual-tests/v0.2.md`, ADR-0027). Before that: 2026-12-15 (T2.9: the session manager, KI-37 added; KI-33 closed by reconnecting and by closing the connections at exit, ADR-0026; KI-36 updated). Before that: 2026-12-14 (T2.8: the object tree, KI-33 to KI-36 added; KI-25 closed by the tree's arrow keys, ADR-0025; KI-2 and KI-27 updated). Before that: 2026-12-14 (T2.7: metadata, KI-30 to KI-32 added). Before that: 2026-12-14 (T2.6b: SSH in the app, KI-29 added; KI-27 and KI-28 updated). Before that: 2026-12-14 (T2.6a: the SSH crate, KI-28 added). Before that: 2026-12-14 (T2.5: the connection manager, KI-24 to KI-27 added; KI-21 and KI-23 now apply to the app). Before that: 2026-12-13 (T2.4: the secrets crate, KI-22 and KI-23 added). Before that: 2026-12-13 (two fixes in the app database, each in its own change, so neither has an entry, ADR-0011: the storage test `waits_for_another_instance_that_is_migrating_the_same_file` failed once on Linux CI, because a stalled disk made the other connection's commit outlast the 5-second lock wait, fixed in the test; and a race in the identity check, where an instance that started at the same moment as another could refuse a new database as not Noila's, fixed in the code). Before that: 2026-12-12 (T2.3: the MySQL driver connects, KI-21 added; before it, KI-20 was closed by the CI job `check:int (ubuntu-22.04)`, ADR-0013).
 
 ## Open
 
@@ -212,8 +212,8 @@ Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish be
 ### KI-40: A result cut at the row limit is still read to its end from the server
 - Area: SQL execution (MySQL driver)
 - Since: 2026-12-16 (T3.1a)
-- Detail: When a result set has more rows than the row limit, 1,000 by default, the driver passes the first rows on and then reads the rest from the server and drops it, so that the statement ends, its locks go, and the session can run the next command (ADR-0028). The server still sends every row. In `int_stream_memory`, `SELECT * FROM noila_fixture.big_rows` with 1,000,000 rows took 2.7 s on MySQL 8.4 and 3.2 s on MariaDB 11.8 with the default limit, in a debug build with the servers on the same machine (`docs/perf.md`); over a slow link or an SSH tunnel it takes longer. Since T3.2 the data tab runs `SELECT *` on the table it opens, with the row limit, so opening a table of a million rows reads all of them from the server (ADR-0030).
-- Closed by: for the data tab, paging with LIMIT in its SELECT (T3.3); for SQL that the user writes, stopping the statement with `KILL QUERY` once the limit is reached (T4.4, §7.4). Each with a test that a cut result ends early.
+- Detail: When a result set has more rows than the row limit, 1,000 by default, the driver passes the first rows on and then reads the rest from the server and drops it, so that the statement ends, its locks go, and the session can run the next command (ADR-0028). The server still sends every row. In `int_stream_memory`, `SELECT * FROM noila_fixture.big_rows` with 1,000,000 rows took 2.7 s on MySQL 8.4 and 3.2 s on MariaDB 11.8 with the default limit, in a debug build with the servers on the same machine (`docs/perf.md`); over a slow link or an SSH tunnel it takes longer. Since T3.3 the data tab is not affected: its SELECT has a LIMIT of one row more than its page, so the server sends at most that (ADR-0031).
+- Closed by: for SQL that the user writes, stopping the statement with `KILL QUERY` once the limit is reached (T4.4, §7.4). Each with a test that a cut result ends early.
 
 ### KI-41: A failed receiver does not stop the rest of a batch
 - Area: SQL execution (MySQL driver)
@@ -260,8 +260,8 @@ Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish be
 ### KI-48: "Load more" runs the query again
 - Area: SQL execution (app)
 - Since: 2026-12-16 (T3.1b)
-- Detail: "Load more" runs the same SELECT again and receives only the rows after those that the webview holds, as the maintainer chose on 2026-12-16 (ADR-0029). The server reads the held rows again, and the new rows do not continue the held ones exactly if the data changed in between or the query has no ORDER BY. Only SELECT statements that the app writes may load more: since T3.2, the data tab's `SELECT *` of a table, which Rust writes (ADR-0030).
-- Closed by: paging a table's rows by its key (T3.3); for SQL that the user writes, Phase 4 decides. Each with a test.
+- Detail: "Load more" runs the same SELECT again and receives only the rows after those that the webview holds, as the maintainer chose on 2026-12-16 (ADR-0029). The server reads the held rows again, and the new rows do not continue the held ones exactly if the data changed in between or the query has no ORDER BY. Only SELECT statements that the app writes may load more. Since T3.3 the data tab pages with LIMIT and OFFSET in the order of the table's key instead (ADR-0031), so no UI uses "load more" now.
+- Closed by: Phase 4 deciding how the SQL editor's results load more, with a test.
 
 ### KI-49: Nothing can be copied from the data grid yet
 - Area: data grid
@@ -272,8 +272,8 @@ Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish be
 ### KI-50: Going to a row of a large result is not offered yet
 - Area: data grid
 - Since: 2026-12-16 (T3.2)
-- Detail: ADR-0005 found that Glide's `scrollTo` lands short past 33,554,432 px of grid height (6,640 rows short at row 500,000 of 1,000,000), and asks for scrollTop to be set proportionally there. Nothing goes to a row yet, so the workaround is not written and the test at rows 500,000 and 999,999 of 1,000,000 has not run (ADR-0030). The data tab holds up to the rows that it loaded, 1,000 more on each "Load more".
-- Closed by: the first feature that goes to a row (T3.3's paging, T3.7's benchmark or a "go to row"), with the workaround and the test.
+- Detail: ADR-0005 found that Glide's `scrollTo` lands short past 33,554,432 px of grid height (6,640 rows short at row 500,000 of 1,000,000), and asks for scrollTop to be set proportionally there. Nothing goes to a row yet, so the workaround is not written and the test at rows 500,000 and 999,999 of 1,000,000 has not run (ADR-0030). Since T3.3 the data tab holds one page of at most 5,000 rows, 150,000 px, far below the limit (ADR-0031); a grid of more than 1,118,481 rows of 30 px would reach it.
+- Closed by: the first grid that can hold that many rows, or a "go to row" (T3.7's benchmark at the latest), with the workaround and the test.
 
 ### KI-51: Column widths and order are not kept
 - Area: data grid
@@ -292,3 +292,33 @@ Last reviewed: 2026-12-24 (KI-64 closed: a tunnel lets its connections finish be
 - Since: 2026-12-16 (T3.2)
 - Detail: `@glideapps/glide-data-grid` is pinned at 6.0.4-alpha24, a pre-release; there was still no stable 6.0.4 on 2026-12-16 (ADR-0005, ADR-0030). It declares `marked` ^16.0.10 as a peer, and the app has `marked` 18, which `pnpm-workspace.yaml` allows. Glide uses `marked` only for Markdown cells and their editor, which Noila never creates; nothing tests Glide's Markdown code with `marked` 18.
 - Closed by: a stable Glide release that supports React 19 and passes the license check, adopted with `pnpm check` and `pnpm check:int`; or Glide's peer range including `marked` 18.
+
+### KI-54: The data tab does not count a table's rows
+- Area: data tab
+- Since: 2026-12-16 (T3.3)
+- Detail: The data tab shows which rows a page holds, such as "Rows 1,001–2,000", and enables Next when the page came with one row more than it shows (ADR-0031). It does not say how many rows the table has, or how many match the filters, because `COUNT(*)` reads the whole table on InnoDB.
+- Closed by: a count on request, with the filters, and an estimate from the table's statistics, with tests.
+
+### KI-55: The data tab sorts by one column
+- Area: data tab
+- Since: 2026-12-16 (T3.3)
+- Detail: A header click, and the filter panel, sort by one column. Rust's browse takes several sort keys (ADR-0031), but the UI offers one.
+- Closed by: sorting by more columns (Shift and a header click, and more keys in the panel), with tests.
+
+### KI-56: Pages of a view or of a table without a key can repeat or miss rows
+- Area: data tab
+- Since: 2026-12-16 (T3.3)
+- Detail: The rows of a page follow the sort keys and then the table's key: its primary key, or a unique key of NOT NULL columns, so each row is on exactly one page (ADR-0031). A view has no key, and neither has a table like `noila_fixture.no_primary_key`; their pages are in the order that the server chooses, which may change between pages, so a row may show on two pages or on none, mostly where rows tie on the sort.
+- Closed by: a stable order for them, such as all columns after the sort keys, measured on large views first, with an integration test.
+
+### KI-57: The SQL condition cannot hold a semicolon, a backslash or a comment
+- Area: data tab
+- Since: 2026-12-16 (T3.3)
+- Detail: The data tab's SQL condition is checked before it runs, so that it stays one condition of one SELECT (ADR-0031): a semicolon and a backslash are refused anywhere, even inside a string, and comments outside strings. Text with a backslash can be searched with a filter, whose literal is always safe.
+- Closed by: checking strings with the session's SQL mode, read with each page, or a parser that knows it, with tests in both modes.
+
+### KI-58: Each page reads the table's key first
+- Area: data tab (performance)
+- Since: 2026-12-16 (T3.3)
+- Detail: Before each page, `browse_table` describes the table on the tab session to find its key (ADR-0031): one more round trip and the metadata queries of `describe_table` for each page. Over a slow link or an SSH tunnel each page waits for them.
+- Closed by: keeping the key with the tab until Refresh, if T3.7's measurements show that it matters, with a test.
