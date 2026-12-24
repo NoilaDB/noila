@@ -3,8 +3,8 @@
 ## Now
 - Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
 - Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
-- Current task: merge the pull requests of T3.1 to T3.4 into `main`, one after another, each at the maintainer's word. #34 (T3.1a) is the first; then #35 (T3.1b, which also contains T3.2, because #36 was squash-merged into its branch on 2026-12-16 and not into `main`), #37 (T3.3) and #38 (T3.4).
-- Next action: the fix of KI-64 in its own pull request, then #35, #37 and #38, each with `main` merged into its branch and its CI run again. Then T3.5.
+- Current task: merge the pull requests of T3.1 to T3.4 into `main`, one after another, each at the maintainer's word. #34 (T3.1a) was merged on 2026-12-24 as `39bc407`; #40 (the fix of KI-64) is this change. Next is #35 (T3.1b, which also contains T3.2, because #36 was squash-merged into its branch on 2026-12-16 and not into `main`), at the maintainer's "#40 dan keyin #35 ni ham main ga birlashtir"; then #37 (T3.3) and #38 (T3.4).
+- Next action: #35, #37 and #38, each with `main` merged into its branch, its base changed to `main`, and its CI run again. Then T3.5.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -58,6 +58,16 @@
 | F | pending | | |
 
 ## Done (newest first)
+### KI-64 fixed — SSH tunnels close cleanly — 2026-12-24
+- Started at the maintainer's "KI-64 ni tuzatishni boshla" on 2026-12-24; branch `fix/ssh-tunnel-clean-close` from `main` at `4e90cff`.
+- Cause: `Tunnel::close` stopped the forwarder at once. The goodbye (`COM_QUIT`) that the session had just written to the tunnel's local port was then often not passed on, and the server saw the connection end without it.
+- Fix, in `crates/ssh/src/tunnel.rs`: `close()` tells the forwarder to stop accepting connections and to wait up to 1 s for the open ones to end; then it ends the SSH connection as before (ADR-0022, decision on closing). Dropping a tunnel does not wait.
+- Evidence:
+  - `int_ssh_tunnel` now closes ten sessions through tunnels, five with TLS and five without, and drops one. Without the fix it failed on MySQL 8.4.13 and MariaDB 11.8.10 with `Aborted_clients` 6 higher instead of 1; with the fix it passed three times in a row on both, and again in `pnpm check:int`. So the fault was not only MariaDB's, as step 10.7 may have looked;
+  - `int_tunnel` checks that closing with a client that keeps its connection open takes less than 2.5 s and ends that connection.
+- `pnpm check`: all ten steps pass. `pnpm check:int`: all four steps pass (docker, smoke app, integration tests, leftover containers).
+- Not verified: step 10.7 again in an installed build; the smoke test quits the app without a tunnel.
+
 ### Checkpoint D, the short route — 2026-12-24
 - Steps 5.1, 6.1 and 6.2 passed, as reported by the maintainer; Noila's log has the test and the saved connection at 05:20 UTC. Before it, the log has failed tests to `172.17.0.5`, the address on Docker's network, which Windows cannot reach; that is not a fault of Noila.
 - Steps 6.3 to 6.10 were reported as passed too, but the log has no connection test and no save after 6.1, and the app database had one connection instead of four. The agent did not record them as passed and told the maintainer.
