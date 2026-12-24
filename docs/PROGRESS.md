@@ -3,8 +3,8 @@
 ## Now
 - Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
 - Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
-- Current task: T3.8 (phase close), on `docs/T3.8-phase-close`; its pull request is merged when CI passes, at the maintainer's "T3.8 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). T3.7 (#43) was merged as `ce57b49` on 2026-12-24 with all required checks passed.
-- Next action: Checkpoint D for v0.3, with `docs/manual-tests/v0.3.md`. The agent gives the maintainer its steps ("T3.8 birlashtirilgach, Checkpoint qadamlarini ber") and waits for the results. Step 1.1, the release's own pull request, and the tag of step 1.2 come first and need the maintainer's word. After the checkpoint: "Checkpoint o'tgach, v0.3.0 ni e'lon qil", then "v0.3.0 e'lon qilingach, T4.1 ni boshla" (all 2026-12-24).
+- Current task: Checkpoint D for v0.3, with `docs/manual-tests/v0.3.md`. Part 1 is on `chore/release-v0.3.0`, at the maintainer's "Ha, PR och, CI o'tsa birlashtir va v0.3.0 tag'ini qo'y" (2026-12-24): the pull request, its merge when CI passes, and the tag, by the agent. T3.8 (#44) was merged as `3bdd0ba` on 2026-12-24 with all required checks passed.
+- Next action: the maintainer approves the release run (step 1.3) and runs parts 2 to 10; the agent checks the draft (1.4) and the log (9.2). After the checkpoint: "Checkpoint o'tgach, v0.3.0 ni e'lon qil", then "v0.3.0 e'lon qilingach, T4.1 ni boshla", and "T4.1 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (all 2026-12-24).
 - The visual checks of T3.2 to T3.6, open until now, are steps 4.1 to 8.4 of that script.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
@@ -55,10 +55,17 @@
 | B | passed | 2026-12-05 | Part 1 (2026-12-04): the maintainer created the organization and chose a public repository; the agent created `NoilaDB/noila` and pushed `main`. Part 2 (2026-12-05): the maintainer chose the branch rules and the release environment, which the agent applied; the maintainer generated the signing key, set the two secrets and gave the public key; 2FA is on. Details in the "Checkpoint B" entries under Done. |
 | C | passed | 2026-12-12 | Steps 1.1 to 3.8 passed: v0.1.0 tagged (by the agent, at the maintainer's request), built in run 47879470659, checked by the agent and tested from the draft by the maintainer ("Sinovlar o'tdi"). Steps 4.1 to 6.6: v0.1.0 published (by the maintainer, as a pre-release; the agent set it as the latest release at the maintainer's request); v0.1.1 tagged, built in run 48039628864 and published, by the agent at the maintainer's request; the in-app update from v0.1.0 to v0.1.1 passed on Windows 11 ("Hammasi o'tdi"). Steps 4.2 and 5.3 were not run, by the maintainer's decision. Step 7.1, uninstalling, passed ("7.1 ham o'tdi"). Details in "Checkpoint C, part 1" and "part 2" under Done. |
 | D | passed, 10.7 failed through SSH (KI-64) | 2026-12-24 | The script, `docs/manual-tests/v0.2.md`, is written in T2.10. Part 1 (2026-12-15): v0.2.0 prepared by the agent and merged (#33). Part 2 (2026-12-15): the maintainer tagged `v0.2.0` and approved the release run, run 49521280866 passed, and the agent checked the draft. Details in "Checkpoint D, part 1" and "part 2" under Done. Parts 3 to 12 (2026-12-24): the short route passed except 10.7 through SSH (KI-64); v0.2.0 published. Closed by the maintainer with the merge of #39. |
+| D (v0.3) | in progress | 2026-12-24 | The script, `docs/manual-tests/v0.3.md`, is written in T3.8. Part 1: v0.3.0 prepared by the agent. |
 | E | pending | | |
 | F | pending | | |
 
 ## Done (newest first)
+
+### Checkpoint D for v0.3, part 1 — v0.3.0 prepared — 2026-12-24
+- Step 1.1 of `docs/manual-tests/v0.3.md`, on `chore/release-v0.3.0` from `main` at `3bdd0ba`.
+- `KNOWN_ISSUES.md` and the status line of `README.md` were reviewed in T3.8, the change before this one.
+- `pnpm release:prepare 0.3.0`: "Known issues: 57 open entries copied from KNOWN_ISSUES.md", "Release notes for 0.3.0: 78 lines", "PASS release:prepare 0.3.0 (2026-12-24)". The version is 0.3.0 in `Cargo.toml`, in the seven workspace packages of `Cargo.lock` and in nothing else there, in `tauri.conf.json` and in both `package.json` files. A script compared each of the 57 entries with its title and detail in `KNOWN_ISSUES.md`: no differences.
+- `pnpm check`: 10/10 passed on Windows 11. `pnpm check:int` was NOT RUN here: only versions and texts changed since its run in T3.8, and CI runs it on the pull request.
 
 ### T3.8 — Phase close — 2026-12-24
 - Branch `docs/T3.8-phase-close`, from `main` at `ce57b49`, at the maintainer's "T3.7 birlashtirilgach, T3.8 ni boshla" (2026-12-24).
