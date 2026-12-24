@@ -77,6 +77,17 @@ pub trait DbSession: Send {
     /// Rolls back the open transaction.
     async fn rollback(&mut self) -> Result<(), DbError>;
 
+    /// Whether a transaction is open, as the server says: a server can end one by itself, as MySQL does for the
+    /// victim of a deadlock (T3.5, ADR-0033).
+    async fn in_transaction(&mut self) -> Result<bool, DbError>;
+
+    /// Marks a point in the open transaction for [`rollback_to_savepoint`](DbSession::rollback_to_savepoint). A
+    /// later call replaces the point (T3.5, ADR-0033).
+    async fn savepoint(&mut self) -> Result<(), DbError>;
+
+    /// Undoes what the open transaction did since [`savepoint`](DbSession::savepoint). The transaction stays open.
+    async fn rollback_to_savepoint(&mut self) -> Result<(), DbError>;
+
     /// A handle that cancels the statement this session is running, from another task (§7.4). Take it
     /// before the statement starts, because the session is borrowed while it runs.
     fn cancel_handle(&self) -> CancelHandle;

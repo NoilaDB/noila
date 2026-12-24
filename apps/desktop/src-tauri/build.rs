@@ -42,6 +42,9 @@ fn main() {
             "table_editing",
             "preview_edits",
             "apply_edits",
+            "begin_transaction",
+            "commit_transaction",
+            "rollback_transaction",
         ]));
     if let Err(error) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {error:#}");

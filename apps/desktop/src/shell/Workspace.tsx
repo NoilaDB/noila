@@ -38,11 +38,13 @@ function panelElementId(index: number): string {
 
 /**
  * The tab strip, as in the tabs pattern of the ARIA Authoring Practices: the arrows, Home and End move between tabs
- * and select them, Delete or a middle click closes one. A tab with edits that are not applied asks first.
+ * and select them, Delete or a middle click closes one. A tab with edits that are not applied or an open transaction
+ * asks first, and a dot marks an open transaction (T3.5).
  */
 function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) {
   const { t } = useTranslation();
   const elements = useRef(new Map<string, HTMLButtonElement>());
+  const transactions = useTabsStore((state) => state.transactions);
 
   const moveTo = (tab: Tab | undefined, event: KeyboardEvent) => {
     if (tab === undefined) {
@@ -125,6 +127,14 @@ function TabStrip({ tabs, activeId }: { tabs: Tab[]; activeId: string | null }) 
             >
               <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{title}</span>
+              {transactions[tab.id] === "open" ? (
+                <span
+                  role="img"
+                  aria-label={t("workspace.transactionOpen")}
+                  title={t("workspace.transactionOpen")}
+                  className="size-2 shrink-0 rounded-full bg-amber-500"
+                />
+              ) : null}
             </button>
             <button
               type="button"
@@ -156,6 +166,7 @@ export function Workspace() {
   const activeId = useTabsStore((state) => state.activeId);
   const closing = useTabsStore((state) => state.closing);
   const unapplied = useTabsStore((state) => state.unapplied);
+  const transactions = useTabsStore((state) => state.transactions);
   if (tabs.length === 0) {
     return (
       <main className="flex h-full flex-col bg-background">
@@ -170,7 +181,8 @@ export function Workspace() {
       </main>
     );
   }
-  const closingTab = tabs.find((tab) => tab.id === closing);
+  // A tab with an open transaction asks itself (T3.5).
+  const closingTab = tabs.find((tab) => tab.id === closing && transactions[tab.id] !== "open");
   return (
     <main className="flex h-full flex-col bg-background">
       <ConfirmDialog

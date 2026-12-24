@@ -8,7 +8,7 @@
 //! They need Docker and the four images, so `pnpm check` compiles and ignores them; `pnpm check:int` runs them.
 
 use noila_core::{
-    ApplyOutcome, Change, ColumnValue, DbError, DbSession, DbValue, EditError, EditValue,
+    ApplyIn, ApplyOutcome, Change, ColumnValue, DbError, DbSession, DbValue, EditError, EditValue,
     ExecOptions, NotEditable, ResultColumn, ResultSink, RollbackReason, RowEdit, StatementStatus,
     TableRef, apply_plan, async_trait, plan_edits,
 };
@@ -177,7 +177,7 @@ async fn apply(
         plan_edits(&MySqlDialect, &table(name), &description, edits),
         &format!("{image}: planning the edits"),
     );
-    match apply_plan(session, &plan).await {
+    match apply_plan(session, &plan, ApplyIn::OwnTransaction).await {
         Ok(outcome) => outcome,
         Err(error) => panic!("{image}: applying the edits: {error:?}"),
     }
@@ -378,6 +378,7 @@ async fn conflicts(session: &mut MySqlSession, other: &mut MySqlSession, image: 
             edit: 1,
             sql,
             reason: RollbackReason::Rows { rows: 0 },
+            transaction_open: false,
         } => assert!(sql.starts_with("SELECT 1 FROM"), "{image}: {sql}"),
         other => panic!("{image}: not rolled back for the change: {other:?}"),
     }

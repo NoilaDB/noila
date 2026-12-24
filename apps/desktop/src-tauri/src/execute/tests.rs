@@ -388,6 +388,18 @@ impl DbSession for FakeSession {
         unsupported()
     }
 
+    async fn in_transaction(&mut self) -> Result<bool, DbError> {
+        unsupported()
+    }
+
+    async fn savepoint(&mut self) -> Result<(), DbError> {
+        unsupported()
+    }
+
+    async fn rollback_to_savepoint(&mut self) -> Result<(), DbError> {
+        unsupported()
+    }
+
     fn cancel_handle(&self) -> CancelHandle {
         CancelHandle::new(NoCancel)
     }

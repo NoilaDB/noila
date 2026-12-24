@@ -497,6 +497,42 @@ async fn the_tree_opens_a_table_of_a_saved_connection() {
         "the saved value, read again",
     )
     .await;
+    // A transaction on the tab's session (T3.5): the tab shows it, closing the tab asks how to end it, and a
+    // rollback ends it.
+    let begin =
+        "//*[@role='tabpanel' and not(@hidden)]//button[normalize-space(.) = 'Begin transaction']";
+    click(&app, begin).await;
+    find(
+        &app,
+        "//*[@role='tab' and @aria-selected='true']//*[@aria-label='Transaction open']",
+        "the open transaction's mark on the tab",
+    )
+    .await;
+    click(&app, "//button[@aria-label='Close texts']").await;
+    find(
+        &app,
+        "//dialog[@open]//*[normalize-space(.) = 'End the transaction before closing?']",
+        "the question before closing a tab with a transaction",
+    )
+    .await;
+    click(
+        &app,
+        "//dialog[@open]//button[normalize-space(.) = 'Cancel']",
+    )
+    .await;
+    click(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//button[normalize-space(.) = 'Rollback']",
+    )
+    .await;
+    find(
+        &app,
+        "//*[@role='tabpanel' and not(@hidden)]//*[@role='status' and starts-with(normalize-space(.), 'Rolled back:')]",
+        "the rolled back transaction",
+    )
+    .await;
+    find(&app, begin, "Begin, offered again").await;
+
     // A staged new row makes closing the tab ask; that is checked at the end, when the tab closes.
     click(
         &app,

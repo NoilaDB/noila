@@ -434,6 +434,24 @@ impl DbSession for FakeSession {
         })
     }
 
+    async fn in_transaction(&mut self) -> Result<bool, DbError> {
+        Err(DbError::NotSupportedYet {
+            operation: "transactions",
+        })
+    }
+
+    async fn savepoint(&mut self) -> Result<(), DbError> {
+        Err(DbError::NotSupportedYet {
+            operation: "transactions",
+        })
+    }
+
+    async fn rollback_to_savepoint(&mut self) -> Result<(), DbError> {
+        Err(DbError::NotSupportedYet {
+            operation: "transactions",
+        })
+    }
+
     fn cancel_handle(&self) -> CancelHandle {
         CancelHandle::new(FakeCanceller(Arc::clone(&self.cancelled)))
     }

@@ -10,7 +10,7 @@ import { commands } from "../ipc/bindings";
 import { isCommandError } from "../ipc/command-error";
 import { failureOf } from "../ipc/failure";
 import { withSecrets } from "../secrets/vault-actions";
-import { openTab, type TabTarget } from "../workspace/tabs-store";
+import { endTransactionsOf, openTab, type TabTarget } from "../workspace/tabs-store";
 import type { OpenOutcome } from "../ipc/bindings";
 import type { Failure } from "../ipc/failure";
 import type { Row, RowOf } from "./tree-model";
@@ -372,6 +372,8 @@ export async function closeConnection(connectionId: string): Promise<void> {
   forgetConnection(connectionId);
   try {
     await commands.closeConnection(connectionId);
+    // The server rolls back the transactions of the sessions that closed.
+    endTransactionsOf(connectionId);
   } catch (error: unknown) {
     useConnectionsStore.setState({ actionFailure: failureOf(error) });
   }

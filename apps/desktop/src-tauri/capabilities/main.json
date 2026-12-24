@@ -43,6 +43,9 @@
     "allow-acknowledge-rows",
     "allow-table-editing",
     "allow-preview-edits",
-    "allow-apply-edits"
+    "allow-apply-edits",
+    "allow-begin-transaction",
+    "allow-commit-transaction",
+    "allow-rollback-transaction"
   ]
 }

@@ -3,9 +3,9 @@
 ## Now
 - Phase: 3 — v0.3 Data grid. Phase 2 closed with Checkpoint D on 2026-12-24.
 - Checkpoint D: closed on 2026-12-24 by the maintainer, who approved closing it with the merge of its results (#39) and with KI-64 open. T3.1 to T3.4 were built before it passed, by the maintainer's decision of 2026-12-16 ("Ha, T3.1ni boshla"); their pull requests waited for it.
-- Current task: merge the pull requests of T3.1 to T3.4 into `main`, at the maintainer's word of 2026-12-24. #34 (T3.1a), #40 (the fix of KI-64), #35 (T3.1b, with T3.2 of #36) and #37 (T3.3) are merged; #38 (T3.4) is this change and the last.
-- Next action: T3.5 (manual transaction mode), at the maintainer's "#38 dan keyin T3.5 ni boshla", on a branch from `main`.
-- Open for the maintainer before v0.3 is released: the visual checks of T3.2 (11 items), T3.3 (3 items) and T3.4, in their entries under Done.
+- Current task: T3.5 (manual transaction mode), on `feat/T3.5-transactions`; its pull request is merged when CI passes, at the maintainer's "T3.5 tayyor bo'lgach, PR och va CI o'tsa birlashtir" (2026-12-24). The pull requests of T3.1 to T3.4 (#34, #35 with #36, #37, #38) and the fix of KI-64 (#40) were merged on 2026-12-24.
+- Next action: T3.6 (copying and the cell viewer), when the maintainer says so.
+- Open for the maintainer before v0.3 is released: the visual checks of T3.2 (11 items), T3.3 (3 items), T3.4 (3 items) and T3.5 (3 items), in their entries under Done.
 - Watch:
   - five advisory entries in `deny.toml` expire: `paste` on 2027-03-05 (KI-13), `astral-tokio-tar` on 2027-03-12 (KI-19), and the three zbus crates on 2027-03-13 (KI-22). Before then, adopt releases without them or ask the maintainer;
   - `mysql_async` comes from a git commit until a release has the verify-CA fix and the fix for upstream issue #406 (KI-21). When one does, adopt it and run `pnpm check:int` again (ADR-0019).
@@ -59,6 +59,33 @@
 | F | pending | | |
 
 ## Done (newest first)
+### T3.5 — Manual transaction mode — 2026-12-24
+- Branch `feat/T3.5-transactions`, from `main` at `4cb239f`. The maintainer said "#38 dan keyin T3.5 ni boshla" on 2026-12-24.
+- Scope: MASTER.md §13 T3.5, with §7.2. AC: integration tests (below).
+- The agent's choices are in ADR-0033:
+  - Apply in an open transaction sets a savepoint instead of `START TRANSACTION`, which would commit the open transaction; a failed Apply undoes only itself;
+  - whether a transaction is open is asked of the server (`DO 0` and its status flag) before each Apply and Commit; if it does not agree with the webview, nothing runs;
+  - Commit has no time limit and does not ask on a production connection, because Apply asked; Commit and Rollback are disabled while edits are staged, because they read the rows again.
+- Found on the way:
+  - MariaDB 11.8 rolls back the whole transaction, not only the statement, when an edit locks a row that another session changed since the transaction's snapshot (error 1020, `innodb_snapshot_isolation`). MySQL 8.0 and 8.4 and MariaDB 10.11 keep it open. `int_transaction` holds both behaviours;
+  - tables without transactions, such as MyISAM, cannot be rolled back, which also concerns T3.4's Apply: KI-65;
+  - a tab closed while Begin ran left its transaction in the store, so the table opened again would have said "Transaction open": fixed. The first version of its test passed without the fix, because it compared with `toMatchObject({ transactions: {} })`, which any object matches.
+- What was built:
+  - `crates/core/src/driver.rs`: `in_transaction`, `savepoint` and `rollback_to_savepoint`; `edit.rs`: `ApplyIn` and `ApplyError::TransactionChanged`; 4 tests;
+  - `crates/driver-mysql/src/session.rs`; `tests/int_transaction.rs` (new);
+  - `apps/desktop/src-tauri/src/transaction.rs` (new, 3 tests): `begin_transaction`, `commit_transaction`, `rollback_transaction`; `edit.rs`: `inTransaction` (1 test); `ipc.rs`, `main.rs`, `build.rs`, the capability; `src/ipc/bindings.ts`;
+  - `apps/desktop/src/workspace/TransactionControls.tsx` (new), `DataView.tsx`, `tabs-store.ts`, `shell/Workspace.tsx`, `tree/tree-actions.ts`, `i18n/en.ts`; `DataView.transaction.test.tsx` (new, 13 tests);
+  - docs: ADR-0033, `docs/ARCHITECTURE.md`, `KNOWN_ISSUES.md` (KI-65 added, KI-62 updated), `CHANGELOG.md`, `CLAUDE.md`.
+- Evidence:
+  - **integration** (`int_transaction`, MySQL 8.0 and 8.4, MariaDB 10.11 and 11.8): another session sees the changes only after the commit; a rollback saves none; a duplicate key undoes its own Apply and keeps the earlier one; another session's change is not overwritten; after a deadlock (error 1213) the transaction is reported as ended and an Apply that expects it runs nothing; a killed connection saves nothing;
+  - **end to end** (`int_smoke`): in the built app, Begin marks the tab, closing the tab asks, Cancel keeps it, and Rollback ends the transaction;
+  - **mutations**, each restored after: Apply that does not say that a transaction is open, ignoring that the server ended it, and Begin without the closed-tab guard each failed 1 test.
+- `pnpm check`: 10/10 passed on Windows 11 (Vitest 37 files, 391 tests).
+- `pnpm check:int`: 4/4 passed: 15 test targets, `int_transaction` 4 passed in 9.84 s, `int_smoke` 1 passed in 12.98 s; no `noila-test` container left.
+- CHANGELOG: "Added" (manual transactions).
+- Visual items for the human check, with those of T3.2 to T3.4: (1) "Transaction open", Commit and Rollback in the tab's heading and the dot on the tab, in the light and the dark theme; (2) the heading in a narrow window; (3) the question when closing the tab, also with staged edits.
+- Not verified: macOS, Narrator, isolation levels other than the servers' defaults, and MyISAM tables (KI-65).
+
 ### KI-64 fixed — SSH tunnels close cleanly — 2026-12-24
 - Started at the maintainer's "KI-64 ni tuzatishni boshla" on 2026-12-24; branch `fix/ssh-tunnel-clean-close` from `main` at `4e90cff`.
 - Cause: `Tunnel::close` stopped the forwarder at once. The goodbye (`COM_QUIT`) that the session had just written to the tunnel's local port was then often not passed on, and the server saw the connection end without it.

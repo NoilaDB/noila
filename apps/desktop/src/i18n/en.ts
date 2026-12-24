@@ -189,6 +189,42 @@ export const en = {
       discardMessage_other:
         "{{name}} has {{count, number}} edited rows that are not applied. Closing the tab discards them.",
       discardAndClose: "Discard and close",
+      inTransaction: {
+        applied:
+          "Applied in the open transaction: {{inserted, number}} added, {{updated, number}} changed, {{deleted, number}} deleted. Commit to save.",
+        rolledBack: {
+          rows: "These edits were not applied; the transaction is still open. Row {{row, number}} was changed or deleted since it was read: the statement found {{rows, number}} rows instead of one. Discard the edits, then commit or roll back to see the row as it is now.",
+          warnings:
+            "These edits were not applied; the transaction is still open. The server would change a value of row {{row, number}} to fit its column ({{count, number}} warnings).",
+          failed:
+            "These edits were not applied; the transaction is still open. The server refused the edit of row {{row, number}}.",
+        },
+        previewIntro:
+          "These statements run in the open transaction, and are saved when you commit it. If one of them does not touch exactly one row, none of them is applied.",
+        productionIntro:
+          "{{connection}} is marked as production. These statements run in the open transaction, and are saved when you commit it:",
+      },
+    },
+    transaction: {
+      label: "Transaction",
+      begin: "Begin transaction",
+      commit: "Commit",
+      rollback: "Rollback",
+      open: "Transaction open",
+      staged: "Apply or discard the edits first.",
+      committed: "Committed: the transaction's changes are saved.",
+      rolledBack: "Rolled back: none of the transaction's changes were saved.",
+      ended:
+        "The transaction ended before you committed it. None of its changes were saved. Refresh to see the saved rows.",
+      closeTitle: "End the transaction before closing?",
+      closeMessage:
+        "{{name}} has an open transaction. Its changes are saved only if you commit it.",
+      closeStaged_one:
+        "{{count, number}} edited row is not applied. Closing the tab discards it either way.",
+      closeStaged_other:
+        "{{count, number}} edited rows are not applied. Closing the tab discards them either way.",
+      commitAndClose: "Commit and close",
+      rollbackAndClose: "Roll back and close",
     },
   },
   grid: {
@@ -439,6 +475,11 @@ export const en = {
     EDIT_INVALID: "The edits cannot be applied.",
     EDIT_ROLLBACK_FAILED: "The edits were not saved, and the tab's session was closed.",
     EDIT_COMMIT_FAILED: "It is not known whether the edits were saved.",
+    TRANSACTION_ENDED: "The transaction is not open any more, so nothing was done.",
+    TRANSACTION_OPEN: "A transaction is open in this tab. Commit it or roll it back first.",
+    TRANSACTION_COMMIT_FAILED: "It is not known whether the transaction was committed.",
+    TRANSACTION_ROLLBACK_FAILED:
+      "The rollback failed, and the tab's session was closed, which rolls the transaction back.",
     UNKNOWN: "Something went wrong.",
   },
   workspace: {
@@ -448,6 +489,7 @@ export const en = {
     },
     tabs: "Open tabs",
     closeTab: "Close {{name}}",
+    transactionOpen: "Transaction open",
     ddlTitle: "{{name}} DDL",
     structureTitle: "{{name}} structure",
   },

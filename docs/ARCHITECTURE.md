@@ -127,6 +127,11 @@ Since T3.4 (ADR-0032):
 - `apply_plan` runs them on the tab's session between `START TRANSACTION READ WRITE` and `COMMIT`. A statement that finds or affects another number of rows, warns, or fails rolls everything back, and the outcome names the edit and its statement. A failed rollback or COMMIT closes the tab's session.
 - On a production connection, Apply shows the statements and asks first. Closing a tab with staged edits asks too (§7.2).
 
+Since T3.5 (ADR-0033):
+- `begin_transaction`, `commit_transaction` and `rollback_transaction` (`transaction.rs`) act on a tab's session. While its transaction is open, Apply sets a savepoint instead of beginning a transaction, a failed Apply goes back to it, and only the user's Commit saves.
+- Whether a transaction is open is asked of the server before each Apply and Commit, because the server can end one by itself, as after a deadlock. If it does not agree with the webview, nothing runs.
+- The webview keeps each tab's transaction in the tabs store. Closing a tab with an open one asks whether to commit or roll back.
+
 ### 3.4 AI assistant tool call
 
 ```
@@ -271,5 +276,6 @@ The runtime-dependency gate (T1.8) checks every built binary against the allowli
 | [0030](adr/0030-data-grid-component.md) | The data grid component and the data tab: the wrapper, cell renderers, NULL, the theme, `browse_table` | accepted |
 | [0031](adr/0031-sort-filter-paginate.md) | Sorting, filtering and paging the data tab: `Browse` in `noila-core`, the dialect's literals and condition check, the row key | accepted |
 | [0032](adr/0032-staged-edits.md) | Editing a table's rows: staged edits, the lock-then-update plan, one transaction, rollback reports, the cell editor | accepted |
+| [0033](adr/0033-manual-transactions.md) | Manual transactions in a tab: Begin, Commit and Rollback, a savepoint for each Apply, the transaction's state from the server, and the question before closing | accepted |
 
 New ADRs use the [template](adr/0000-template.md).
