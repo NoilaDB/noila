@@ -4,7 +4,7 @@
 //!
 //! They need Docker, so `pnpm check` compiles and ignores them; `pnpm check:int` runs them.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use noila_core::{DbError, DbSession, Endpoint, TlsMode};
 use noila_driver_mysql::MySqlDriver;
@@ -160,6 +160,8 @@ async fn through_a_tunnel(image: ServerImage) {
     ok(Box::new(session).close().await, "closes the session");
     tunnel.close().await;
 
+    clean_close(&bastion, &password, &target, &database).await;
+
     // A server port that the SSH server does not forward to: the driver's connection closes at once, and the tunnel
     // keeps the SSH server's reason, which "Test connection" reports.
     let refused_target = Endpoint {
@@ -180,6 +182,76 @@ async fn through_a_tunnel(image: ServerImage) {
 
     ok(bastion.server.stop().await, "stops the SSH server");
     ok(database.stop().await, "stops the database server");
+}
+
+/// The server's count of clients that went away without saying so.
+async fn aborted_clients(server: &TestServer) -> u64 {
+    let output = ok(
+        server
+            .query("SHOW GLOBAL STATUS LIKE 'Aborted_clients'")
+            .await,
+        "Aborted_clients",
+    );
+    let value = output.trim().split('\t').nth(1).unwrap_or_default();
+    ok(value.parse(), &format!("Aborted_clients in {output:?}"))
+}
+
+/// Closing a session and then its tunnel, as the app does, passes the session's goodbye on to the server, so the
+/// server does not count an aborted client, with TLS or without (KI-64). A session dropped with its tunnel is
+/// counted, which shows that the count would see a lost goodbye.
+async fn clean_close(
+    bastion: &Bastion,
+    secrets: &SshSecrets,
+    target: &Endpoint,
+    database: &TestServer,
+) {
+    let driver = MySqlDriver::new();
+    let before = aborted_clients(database).await;
+    for mode in [TlsMode::Required, TlsMode::Disabled] {
+        for _ in 0..5 {
+            let tunnel = bastion.open(AuthMethod::Password, secrets, target).await;
+            let mut config = ok(
+                database
+                    .connection_config_through(tunnel.local_endpoint())
+                    .await,
+                "the tunnel reaches the database container",
+            );
+            config.tls.mode = mode;
+            let session = ok(
+                driver.open(&config, &database.secrets()).await,
+                "connects through the tunnel",
+            );
+            ok(Box::new(session).close().await, "closes the session");
+            tunnel.close().await;
+        }
+    }
+    let tunnel = bastion.open(AuthMethod::Password, secrets, target).await;
+    let mut config = ok(
+        database
+            .connection_config_through(tunnel.local_endpoint())
+            .await,
+        "the tunnel reaches the database container",
+    );
+    config.tls.mode = TlsMode::Required;
+    let dropped = ok(
+        driver.open(&config, &database.secrets()).await,
+        "connects through the tunnel",
+    );
+    drop(dropped);
+    drop(tunnel);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut after = aborted_clients(database).await;
+    while after == before && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        after = aborted_clients(database).await;
+    }
+    // The dropped session is the last one, so the closed ones are counted by now.
+    assert_eq!(
+        after,
+        before + 1,
+        "{}: only the dropped session is an aborted client",
+        database.image()
+    );
 }
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>, what: &str) -> T {
